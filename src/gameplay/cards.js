@@ -47,7 +47,7 @@
     EV_HOLD2_FOUND: 'hold2_support_gap', EV_HOLD2_FOUND_CAPT: 'hold2_support_gap', EV_HOLD2_MAREK: 'hold2_support_gap', EV_HOLD2_TEAM: 'hold2_support_gap'
   };
   const ARTS = window.VOYAGE_CARD_ART || {};
-  const art = id => { const k = ARTMAP[id], a = k && ARTS[k]; return a ? { key: k, src: a.src, w: a.w, h: a.h } : null; };
+  const art = id => { const k = ARTMAP[id], a = k && ARTS[k]; return a ? { key: k, src: a.src, w: a.w, h: a.h, previewBox: a.previewBox } : null; };
 
   const cards = {}, order = [], listeners = [];
   let seenUpTo = 0;

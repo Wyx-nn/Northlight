@@ -44,20 +44,23 @@
 .jr-v[aria-pressed="true"] .jr-vn { background: #ffffff2e; }
 .jr-cards { list-style: none; margin: 0; padding: 4px 4px 8px 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px 8px; overflow: auto; align-content: start; }
 .jr-card { position: relative; display: block; width: 100%; padding: 4px; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; text-align: center; color: inherit; }
-.jr-card img { display: block; width: 100%; height: auto; filter: drop-shadow(0 3px 4px rgba(60, 40, 10, .35)); }
+svg.jr-preview, .jr-card-plain { width: 100%; aspect-ratio: 640 / 920; }
+svg.jr-preview { display: block; }
+.jr-card svg.jr-preview { filter: drop-shadow(0 3px 4px rgba(60, 40, 10, .35)); }
 .jr-card:hover { border-color: #b9a878; } .jr-card:focus-visible { outline: 2px solid #b0441d; outline-offset: 1px; }
 .jr-card[aria-current="true"] { border-color: #b0441d; background: #f8edcf; }
-.jr-card-t { display: block; margin-top: 3px; font: 700 11.5px/1.2 var(--f-body); }
-.jr-card.is-plain .jr-card-t { display: none; }
-.jr-card-plain { aspect-ratio: 640 / 860; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 8px; background: #f4e9cb; border: 1px solid #b9a878; border-radius: 7px; box-shadow: 0 2px 0 #c9b98a; }
+.jr-card-t { display: -webkit-box; height: 2.4em; margin-top: 3px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font: 700 11.5px/1.2 var(--f-body); overflow-wrap: anywhere; }
+.jr-card.is-plain .jr-card-t { visibility: hidden; }
+.jr-card-plain { display: grid; align-content: center; justify-items: center; gap: 6px; padding: 8px; background: #f4e9cb; border: 1px solid #b9a878; border-radius: 7px; box-shadow: 0 2px 0 #c9b98a; overflow-wrap: anywhere; }
 .jr-card-plain i { font: 700 8.5px/1 var(--f-mono); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: #8a4a22; }
 .jr-card-plain b { font: 700 12.5px/1.2 var(--f-serif, 'Alegreya', Georgia, serif); }
 .jr-card .jr-flag { position: absolute; right: 2px; top: 0; }
 .jr-evrow { display: flex; gap: 16px; align-items: flex-start; }
 .jr-evtext { flex: 1; min-width: 0; }
 .jr-face { flex: none; width: clamp(118px, 12.5vw, 176px); padding: 0; border: 0; background: none; cursor: zoom-in; text-align: center; color: #6b4a22; }
-.jr-face img { display: block; width: 100%; height: auto; transform: rotate(-1.5deg); filter: drop-shadow(0 5px 7px rgba(60, 40, 10, .4)); transition: transform .15s; }
-.jr-face:hover img { transform: rotate(0) scale(1.03); }
+.jr-face svg.jr-preview { transform: rotate(-1.5deg); filter: drop-shadow(0 5px 7px rgba(60, 40, 10, .4)); transition: transform .15s; }
+.jr-face:hover svg.jr-preview { transform: rotate(0) scale(1.03); }
 .jr-face span { display: block; margin-top: 4px; font: 700 12px/1 var(--f-body); text-decoration: underline; }
 .jr-face:focus-visible { outline: 2px solid #b0441d; outline-offset: 3px; }
 .jr-what { margin: 2px 0 6px; font: italic 400 13.5px/1.35 Alegreya, Georgia, serif; color: #5e5743; }

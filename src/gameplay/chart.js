@@ -1870,6 +1870,12 @@
   }
   const inkRead = r => (r ? `<p class="jr-ink"><span>${esc(t('read_then'))}</span>${esc(readText(r))}</p>` : '');
 
+  // Fit the visible artwork in a common frame. The enlarge action still opens the full image.
+  function journalPreview(art) {
+    const box = art.previewBox || `0 0 ${art.w} ${art.h}`;
+    return `<svg class="jr-preview" viewBox="${box}" aria-hidden="true"><image href="${art.src}" width="${art.w}" height="${art.h}"/></svg>`;
+  }
+
   function detailHtml(r) {
     if (!r) return `<p class="jr-empty">${esc(t('jr_pick'))}</p>`;
     return withDay(r.day, () => {
@@ -1882,7 +1888,7 @@
         // List view: the card face sits beside the text. Evidence-cards view: the face is already selected on the left
         // page, so the record shows only an "Enlarge card" link in the heading row (no second copy of the picture).
         const inGrid = J.view === 'cards';
-        const face = a && !inGrid ? `<button type="button" class="jr-face" data-jcard="${r.id}" aria-label="${esc(t('jr_enlarge'))}: ${esc(r.title)}"><img src="${a.src}" width="${a.w}" height="${a.h}" alt=""><span>${esc(t('jr_enlarge'))}</span></button>` : '';
+        const face = a && !inGrid ? `<button type="button" class="jr-face" data-jcard="${r.id}" aria-label="${esc(t('jr_enlarge'))}: ${esc(r.title)}">${journalPreview(a)}<span>${esc(t('jr_enlarge'))}</span></button>` : '';
         const zlink = a && inGrid ? `<button type="button" class="jr-zlink" data-jcard="${r.id}">${esc(t('jr_enlarge'))}</button>` : '';
         return `${head(e ? foundWhere(e) : '')}${face ? `<div class="jr-evrow">${face}<div class="jr-evtext">` : ''}<h3 class="jr-bh${zlink ? ' has-link' : ''}">${esc(t('jr_says'))}${zlink}</h3>
           <div class="jr-doc note--${esc(n.style || 'pencil')}"><div class="note-head">${esc(n.heading || '')}</div>${figureHtml(def.figure)}<p class="note-text">${esc(n.text || '')}</p></div>
@@ -1962,7 +1968,7 @@
     // Evidence cards as a collection: the card faces the team supplied; evidence without artwork is a plain paper card.
     // A card here is the same record as its row in the list (same selection, same "new" mark, same log events).
     const grid = cardView ? `<ul class="jr-cards">${shown.map(r => { const a = Cards && Cards.art(r.id);
-      return `<li><button type="button" class="jr-card${a ? '' : ' is-plain'}" data-jrec="${r.id}" aria-current="${r.id === J.sel && !J.edit}">${a ? `<img src="${a.src}" width="${a.w}" height="${a.h}" alt="" loading="lazy">` : `<span class="jr-card-plain"><i>${esc(t('jr_plain'))}</i><b>${esc(r.title)}</b></span>`}<span class="jr-card-t">${esc(r.title)}</span>${r.isNew ? `<span class="jr-flag is-new">${esc(t('new'))}</span>` : ''}</button></li>`; }).join('')}</ul>` : '';
+      return `<li><button type="button" class="jr-card${a ? '' : ' is-plain'}" data-jrec="${r.id}" aria-current="${r.id === J.sel && !J.edit}">${a ? journalPreview(a) : `<span class="jr-card-plain"><i>${esc(t('jr_plain'))}</i><b>${esc(r.title)}</b></span>`}<span class="jr-card-t">${esc(r.title)}</span>${r.isNew ? `<span class="jr-flag is-new">${esc(t('new'))}</span>` : ''}</button></li>`; }).join('')}</ul>` : '';
     const left = `<section class="jb-left"><h1>${esc(t('journal_title'))}</h1><p class="cb-sub">${esc(t('jr_sub'))}</p>${filters}${viewSw}
       ${cardView ? (shown.length ? grid : `<p class="jr-empty">${esc(t('jr_cards_none'))}</p>`) : recs.length ? (list ? `<ul class="jr-list">${list}</ul>` : `<p class="jr-empty">${esc(t('jr_none_cat', { category: t('cat_' + J.filter) }))}</p>`) : `<p class="jr-empty">${esc(t('journal_empty'))}</p>`}</section>`;
     const right = `<section class="jb-right">${J.edit ? editorHtml() : `<div class="jr-detail">${detailHtml(sel)}</div><div class="jr-bottom is-solo">${slipHtml()}</div>
