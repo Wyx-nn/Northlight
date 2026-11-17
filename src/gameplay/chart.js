@@ -10,7 +10,7 @@
  * Reads window.VOYAGE_CONTENT.days.<day> (crew, tasks, rules, cards, resolution). Day 23 may still
  * arrive as VOYAGE_CONTENT.day23. Plugs into the engine through Voyage.registerAction:
  *   { briefingNotes: 'EV_ID' }                                 Day 23: the Captain's briefing notes become an Evidence Card
- *   { evidence: 'EV_ID' }  /  { evidence: 'EV_ID', via: 'task' }  records an Evidence Card (stamped automatically)
+ *   { evidence: 'EV_ID' }  /  { evidence: 'EV_ID', via: 'task' }  records and reveals an Evidence Card
  *   { memory: 'MEMORY_ID' }                                    records a Memory Card (stamped automatically)
  *   { chart: 'plan' | 'report_mid' | 'revise' | 'report_end', day }  opens the board, resolves when the player is done
  *   { resolve: 'mid' | 'end' | <step>, day }                   runs the day's resolution (Day 23: mid / end; other days: X.resolve(step))
@@ -320,7 +320,7 @@
     if (atChart) d.plan.chartOpened.push(id);
     if (Cards && (where === 'journal' || where === 'chart')) Cards.viewed(id, where);
   }
-  // Records a card for the current day. Returns the stamp animation (a promise) when the card is new.
+  // Records a card for the current day. New cards return a promise for the end of their presentation.
   function discover(id, via) {
     if (hasEv(id)) return false;
     const def = X.evidence[id] || {};
@@ -800,7 +800,7 @@
   V.registerAction('history', async (o, a) => {
     useDay((o && o.day) || actionDay(a));
     const ids = ((o && o.cards) || []).filter(id => X.evidence[id]);
-    for (const id of ids) await settle(discover(id, 'record'));
+    await Promise.all(ids.map(id => discover(id, 'record')));
     historyCards = ids; historyAt = now();
     log('history_open', { day: curDay, cards: ids });
     await new Promise(res => {
@@ -1655,7 +1655,7 @@
       D.midT = now();
       D.midStatus = Object.assign({}, r.status); D.status = Object.assign({}, r.status);
       D.lines = r.lines; D.cargo = r.cargo; Object.assign(D.knowledge, r.knowledge);
-      r.evidence.forEach(id => discover(id, X.evidence[id] ? X.evidence[id].origin : 'task'));
+      const findings = r.evidence.map(id => discover(id, X.evidence[id] ? X.evidence[id].origin : 'task'));
       D.commitments.push(...r.commitments);
       Object.assign(V.state.flags, r.flags);
       D.revision = r.revision;
@@ -1664,6 +1664,7 @@
       if (!r.revision.available) { log('revision_not_offered', { reason: r.revision.reason, conditions: r.revision.conditions });
         log('decision_context_snapshot', { stage: 'revision_1410', outcome: 'not_offered', reason: r.revision.reason, new_findings: r.evidence.slice(), evidence_available: D.evidence.map(x => x.id), evidence_opened_by_player: openedByPlayer(D),
           assignments_before: (D.plan.snapshot || {}).assignments || null, assignments_after: JSON.parse(JSON.stringify(D.assign)), my_read: readCopy() }); }
+      await Promise.all(findings);
       return;
     }
     if (curDay === 'd23' && which === 'end') {
@@ -1691,7 +1692,7 @@
       D.end = { status: Object.assign({}, D.status), results: Object.assign({}, D.results), hidden: Object.assign({}, D.hidden), knowledge: Object.assign({}, D.knowledge) };
       lg('outcome', Object.assign({ day: curDay }, D.end));
     }
-    for (const id of r.evidence || []) await settle(discover(id, 'task'));
+    await Promise.all((r.evidence || []).map(id => discover(id, 'task')));
   });
   V.registerAction('endSlice', async o => {
     useDay('d23');

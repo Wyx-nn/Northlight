@@ -1,26 +1,53 @@
 /* revision 11-17: evidence card artwork, spotlight guidance, board and Journal adjustments */
 
-/* ── New evidence: the card face is revealed under the Journal button, stamped, then filed ── */
-.stamp-host { display: grid; gap: 8px; }
-.stamp.is-new { width: 236px; margin-left: auto; margin-right: auto; text-align: center; justify-items: center; gap: 6px; padding: 11px 12px 12px;
-  background: #10262d; color: #f3e9cc; border: 1px solid #c8a25a; border-left: 1px solid #c8a25a; border-radius: 8px;
-  box-shadow: 0 0 0 1px #0a181d, 0 18px 40px -12px #000, 0 0 34px -6px rgba(255, 196, 96, .45); animation: stampIn .34s ease both; }
-.stamp.is-new .stamp-kind { color: #f2c14e; font: 700 11px/1 var(--f-mono); letter-spacing: .2em; }
-.stamp.is-new .stamp-title { font: 700 16px/1.2 var(--f-serif, 'Alegreya', Georgia, serif); color: #f3e9cc; }
-.stamp-added { font: 400 12.5px/1.2 var(--f-body); color: #b9c8c8; }
-.stamp-art { display: block; width: 172px; perspective: 700px; }
-.stamp-art img { display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, .45)); transform-origin: 50% 60%; animation: cardReveal .62s cubic-bezier(.2, .9, .3, 1.12) both; }
-.stamp.is-new .stamp-mark { right: 14px; top: auto; bottom: 58px; background: #f6ead0e6; animation: stampMark 1.05s ease .25s both; }
-.stamp.is-new:not(.has-art) .stamp-mark { position: static; justify-self: center; margin-top: 2px; }
-.stamp.is-out { animation: stampOut .32s ease both; }
-@keyframes stampIn { from { opacity: 0; transform: translateY(-10px) scale(.96); } }
-@keyframes stampOut { to { opacity: 0; transform: translateY(-34px) scale(.5); } }
-@keyframes cardReveal { 0% { opacity: 0; transform: rotateY(75deg) rotate(-5deg) scale(.82); } 100% { opacity: 1; transform: rotate(-1.2deg); } }
-@media (prefers-reduced-motion: reduce) { .stamp.is-new, .stamp.is-out, .stamp-art img { animation: none !important; } }
+/* ── New evidence ── */
+#evidence-reveal {
+  position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh;
+  max-width: none; max-height: none; margin: 0; border: 0; background: transparent; color: #f3e9cc;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+}
+#evidence-reveal[open] { display: grid; place-items: safe center; }
+#evidence-reveal::backdrop { background: rgba(5, 12, 16, .83); }
+.evidence-reveal-content {
+  display: grid; justify-items: center; gap: clamp(6px, 2dvh, 14px); width: 100%; pointer-events: none;
+}
+#evidence-reveal-title {
+  margin: 0; font: 700 clamp(15px, 4dvh, 25px)/1.1 var(--f-serif); color: #f2c14e;
+}
+.evidence-reveal-cards {
+  display: flex; justify-content: center; gap: clamp(6px, 2vw, 18px); width: 100%;
+}
+.evidence-reveal-card {
+  flex: 0 1 min(236px, 45dvh); min-width: 0; display: grid; grid-template-rows: auto 1fr;
+  gap: clamp(4px, 1vw, 9px); padding: clamp(4px, 1.35vw, 10px); text-align: center;
+  border: 1px solid #c8a25a; border-radius: 8px; background: #10262d; box-shadow: 0 12px 26px -10px #000;
+  pointer-events: auto; animation: evidenceReveal .4s cubic-bezier(.22, 1, .36, 1) var(--reveal-delay) both;
+}
+.evidence-reveal-art {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 640 / 920; max-height: 48dvh;
+  min-height: 0; overflow: hidden; border-radius: 4px; background: #0b1d24;
+}
+.evidence-reveal-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.evidence-reveal-art span { padding: 4px; font: 700 clamp(9px, 2.5vw, 12px)/1.2 var(--f-mono); color: #f2c14e; }
+.evidence-reveal-card-title {
+  align-self: center; overflow-wrap: anywhere; font: 700 clamp(11px, 2.8vw, 16px)/1.2 var(--f-serif);
+}
+.evidence-reveal-footer {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px;
+  font: 400 12px/1.2 var(--f-body); color: #b9c8c8; text-align: center;
+}
+.evidence-reveal-footer .evidence-reveal-close { min-height: 36px; padding: 6px 12px; pointer-events: auto; }
+@keyframes evidenceReveal {
+  from { opacity: 0; transform: translate(var(--reveal-from), 8px) scale(.94); }
+}
+@media (prefers-reduced-motion: reduce) { .evidence-reveal-card { animation: none; } }
 
 /* ── Enlarged card ── */
 #card-zoom { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(5, 12, 16, .84); padding: 18px; }
 .cz-inner { position: relative; display: grid; justify-items: center; gap: 10px; animation: stampIn .22s ease both; }
+@keyframes stampIn { from { opacity: 0; transform: translateY(-10px) scale(.96); } }
 .cz-img { display: block; width: auto; height: auto; max-width: min(92vw, 560px); max-height: calc(100vh - 150px); filter: drop-shadow(0 20px 30px rgba(0, 0, 0, .6)); }
 .cz-x { justify-self: end; min-height: 40px; padding: 8px 14px; border-radius: 6px; border: 1px solid #c8a25a; background: #10262d; color: #f3e9cc; font: 700 14px/1 var(--f-body); cursor: pointer; }
 .cz-x:hover { background: #1b3540; } .cz-x:focus-visible { outline: 2px solid #f2c14e; outline-offset: 2px; }

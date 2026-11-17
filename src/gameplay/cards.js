@@ -1,7 +1,6 @@
 /* cards.js */
-/* cards.js */
 /*
- * Voyage Game — card lifecycle and the "stamped into the Journal" animation (shared by every day)
+ * Voyage Game — card lifecycle and presentation (shared by every day)
  *
  * The game has exactly three card types [CONFIRMED]: Crew Cards (chart.js), Evidence Cards and
  * Memory Cards. This file keeps the record for Evidence and Memory Cards:
@@ -10,8 +9,8 @@
  *   obtainedAt     when it went into the Journal (always automatic)
  *   firstViewedAt  when the player first opened it in the Journal or on the board (null until then)
  * Times are ms from session start, plus ship time. Logged as card_available, card_obtained and
- * card_first_viewed. A new card plays a short stamp (about 1 s) and never opens the Journal;
- * viewing an old card again never replays it.
+ * card_first_viewed. New evidence stays on screen until dismissed. Memory cards play a short
+ * stamp by the Journal. Viewing an old card again does not replay either presentation.
  *
  * API (window.VoyageCards): obtain(id, { type, day, via, title }) → Promise · viewed(id, where)
  *   available(id, data) · snapshot() · unseen() · seenAll() · onChange(fn)
@@ -80,7 +79,7 @@
     V.log.log('card_obtained', { card_id: id, card_type: r.type, day: r.day, via: r.via, auto_recorded: true, ship_time: r.obtainedShip, period: h.period, available_ms: r.availableAt });
     notify();
     const title = typeof o.title === 'function' ? o.title() : (o.title || id);
-    return stamp(r, title);
+    return r.type === 'EVIDENCE' ? revealEvidence(r, title) : stamp(r, title);
   }
 
   function viewed(id, where) {
@@ -102,7 +101,85 @@
       obtained_ms: r.obtainedAt, obtained_ship: r.obtainedShip, obtained_scene: r.obtainedScene, obtained_period: r.obtainedPeriod, first_viewed_ms: r.firstViewedAt, first_viewed_where: r.firstViewedWhere, views: r.views };
   });
 
-  /* ── The stamp: a small card drops in by the Journal button, gets stamped, and is filed ── */
+  const reveal = document.createElement('dialog');
+  reveal.id = 'evidence-reveal';
+  reveal.setAttribute('aria-labelledby', 'evidence-reveal-title');
+  reveal.innerHTML = `<div class="evidence-reveal-content">
+    <h2 id="evidence-reveal-title"></h2>
+    <div class="evidence-reveal-cards" role="list"></div>
+    <div class="evidence-reveal-footer"><span></span><button type="button" class="evidence-reveal-close cz-x" autofocus></button></div>
+  </div>`;
+  document.body.appendChild(reveal);
+  const revealTitle = reveal.querySelector('h2');
+  const revealCards = reveal.querySelector('.evidence-reveal-cards');
+  const revealAdded = reveal.querySelector('.evidence-reveal-footer span');
+  const revealClose = reveal.querySelector('.evidence-reveal-close');
+  const pendingEvidence = [], shownEvidence = [];
+
+  function revealEvidence(r, title) {
+    return new Promise(resolve => {
+      pendingEvidence.push({ r, title, resolve });
+      if (pendingEvidence.length === 1) queueMicrotask(showEvidence);
+    });
+  }
+
+  function showEvidence() {
+    // A task resolution may record several findings in a single turn. Lay out the whole batch before animating.
+    const batch = pendingEvidence.splice(0);
+    const first = revealCards.children.length;
+    const center = (first + batch.length - 1) / 2;
+    batch.forEach(({ r, title, resolve }, i) => {
+      const a = art(r.id);
+      const card = document.createElement('article');
+      card.className = 'evidence-reveal-card';
+      card.dataset.card = r.id;
+      card.setAttribute('role', 'listitem');
+      card.style.setProperty('--reveal-delay', `${i * 120}ms`);
+      card.style.setProperty('--reveal-from', `${(center - first - i) * 20}px`);
+      card.innerHTML = `<div class="evidence-reveal-art">
+        ${a ? `<img src="${a.src}" width="${a.w}" height="${a.h}" alt="">` : `<span>${esc(ui('card_EVIDENCE'))}</span>`}
+      </div><b class="evidence-reveal-card-title">${esc(title)}</b>`;
+      revealCards.appendChild(card);
+      r.stampPlayed = true;
+      shownEvidence.push(resolve);
+      V.log.log('card_reveal_shown', { card_id: r.id, card_type: r.type, artwork: a ? a.key : null });
+    });
+    if (!reveal.open) {
+      revealTitle.textContent = ui('card_new');
+      revealAdded.textContent = ui('card_added');
+      revealClose.textContent = ui('card_close');
+      reveal.showModal();
+      if (window.VoyageSfx) window.VoyageSfx.play('stamp');
+    }
+  }
+
+  function dismissEvidence() {
+    reveal.close();
+    revealCards.replaceChildren();
+    shownEvidence.splice(0).forEach(resolve => resolve(true));
+    journalFeedback();
+  }
+
+  revealClose.addEventListener('click', dismissEvidence);
+  reveal.addEventListener('click', e => {
+    e.stopPropagation();
+    if (e.target === reveal) dismissEvidence();
+  });
+  reveal.addEventListener('cancel', e => { e.preventDefault(); dismissEvidence(); });
+  window.addEventListener('keydown', e => {
+    if (!reveal.open) return;
+    // Game shortcuts listen globally, outside the inert game UI.
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); dismissEvidence(); }
+  }, true);
+
+  function journalFeedback() {
+    if (V.guideRefresh) V.guideRefresh();
+    const b = document.getElementById('btn-journal');
+    if (b && !reduce) { b.classList.remove('is-bump'); void b.offsetWidth; b.classList.add('is-bump'); }
+  }
+
+  /* ── Memory cards stamp in by the Journal button ── */
   const host = document.createElement('div');
   host.className = 'stamp-host'; host.setAttribute('aria-live', 'polite');
   document.body.appendChild(host);
@@ -114,15 +191,10 @@
   }
   async function play(r, title) {
     r.stampPlayed = true;
-    const a = r.type === 'EVIDENCE' ? art(r.id) : null, ev = r.type === 'EVIDENCE';
     const n = document.createElement('div');
-    n.className = 'stamp is-' + r.type.toLowerCase() + (ev ? ' is-new' : '') + (a ? ' has-art' : '');
+    n.className = 'stamp is-memory';
     n.setAttribute('role', 'status'); n.dataset.card = r.id;
-    // Evidence: "NEW EVIDENCE" + the card face (when artwork exists) + "Added to Captain's Journal". Memory cards keep
-    // their own plain slip, so the two families never look alike.
-    n.innerHTML = ev
-      ? `<span class="stamp-kind">${esc(ui('card_new'))}</span>${a ? `<span class="stamp-art"><img src="${a.src}" width="${a.w}" height="${a.h}" alt=""></span>` : ''}<b class="stamp-title">${esc(title)}</b><span class="stamp-added">${esc(ui('card_added'))}</span><span class="stamp-mark" aria-hidden="true">${esc(ui('card_recorded'))}</span>`
-      : `<span class="stamp-kind">${esc(ui('card_' + r.type))}</span><b class="stamp-title">${esc(title)}</b><span class="stamp-mark" aria-hidden="true">${esc(ui('card_recorded'))}</span>`;
+    n.innerHTML = `<span class="stamp-kind">${esc(ui('card_' + r.type))}</span><b class="stamp-title">${esc(title)}</b><span class="stamp-mark" aria-hidden="true">${esc(ui('card_recorded'))}</span>`;
     // Drop in just under the Journal button, so the card visibly goes "into" it.
     const jb = document.getElementById('btn-journal'), w = Math.min(280, innerWidth - 32);
     const rr = jb ? jb.getBoundingClientRect() : { left: innerWidth - w - 16, width: w, bottom: 48 };
@@ -130,13 +202,10 @@
     host.style.left = Math.round(Math.max(16, Math.min(innerWidth - w - 16, rr.left + rr.width / 2 - w / 2))) + 'px';
     host.appendChild(n);
     if (window.VoyageSfx) window.VoyageSfx.play('stamp');
-    V.log.log('card_reveal_shown', { card_id: r.id, card_type: r.type, artwork: a ? a.key : null });
-    // The game carries on after ~1 s as before; an evidence card stays on screen a little longer, then files itself.
-    const stay = ev ? (a ? 3000 : 2200) : 0;
-    const file = () => { n.remove(); if (V.guideRefresh) V.guideRefresh(); const b = document.getElementById('btn-journal');
-      if (b && !reduce) { b.classList.remove('is-bump'); void b.offsetWidth; b.classList.add('is-bump'); } };
+    V.log.log('card_reveal_shown', { card_id: r.id, card_type: r.type, artwork: null });
     await sleep(reduce ? 900 : 1050);
-    if (stay) setTimeout(() => { n.classList.add('is-out'); setTimeout(file, reduce ? 0 : 320); }, stay - 1050); else file();
+    n.remove();
+    journalFeedback();
     return true;
   }
 

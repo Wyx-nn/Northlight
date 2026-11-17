@@ -744,7 +744,7 @@
   const READ_SPEED = { slow: 1.35, normal: 1, fast: 0.8, instant: 0.8 };
   const readMs = text => Math.max(READ.min, Math.round((READ.base + String(text || '').length * (Settings.lang === 'zh' ? READ.zh : READ.en)) * (READ_SPEED[Settings.speed] || 1)));
   // Something on top that the player is reading or using: timed delivery waits while it is open.
-  const overlayOpen = () => !!(Panel.open || document.querySelector('.cb-sheet:not([hidden]), #cb:not([hidden]), #docinsp:not([hidden]), .hud-pop:not([hidden])'));
+  const overlayOpen = () => !!(Panel.open || document.querySelector('#evidence-reveal[open], .cb-sheet:not([hidden]), #cb:not([hidden]), #docinsp:not([hidden]), .hud-pop:not([hidden])'));
 
   /* Recorded voice (optional): a line may name `voice: 'key'`; the file is C.voice[key] (or the language file's voice[key]).
      When it loads and sound is on, the line lasts as long as the recording; otherwise the reading-time fallback applies. */
