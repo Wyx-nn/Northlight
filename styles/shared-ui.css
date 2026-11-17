@@ -4,6 +4,7 @@
 
 /* Foreground art drawn over the crew (e.g. the mess table they sit behind) */
 .art.fg { z-index: 3; pointer-events: none; }
+.art.fg .actor-occluder { pointer-events: visiblePainted; }
 
 /* Long overnight fade (Day 22 → Day 23) */
 .veil.night { transition-duration: 2.4s; }

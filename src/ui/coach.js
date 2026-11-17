@@ -62,7 +62,7 @@
       elT.textContent = tx(cur); if (!place()) hide();
       return;
     }
-    if (blocked() || quiet() || sceneBusy() || !document.querySelector('#hotspots [data-id]')) return;
+    if (blocked() || quiet() || sceneBusy() || !document.querySelector('#scene-motion button[data-id]:not([hidden])')) return;
     const id = ORDER.find(k => ob()['hint:' + k] === 'pending'); if (!id) return;
     cur = id; home = V.state.scene; elT.textContent = tx(id);
     if (!place()) { cur = null; home = null; return; }

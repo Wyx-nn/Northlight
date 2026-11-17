@@ -18,6 +18,7 @@
   }
 
   const SW = 1600, SH = 1000;
+  const ACTOR_W = 200, ACTOR_H = 400;
   // [V2.2 UI shell] Choice-type icons (talk / document / leave), from the UI style guide preview.
   const CHOICE_ICON = {
     talk: '<svg class="choice-kind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h16v11H10l-4 3.5V16H4z"/></svg>',
@@ -273,14 +274,14 @@
 
   /* ── Actors (placeholder crew figures) ──────────────────────────────── */
   const Actors = {
-    nodes: {}, specs: {},
+    nodes: {}, specs: {}, exitTimers: new WeakMap(),
     render(list) {
       dom.actors.innerHTML = ''; this.nodes = {}; this.specs = {};
       const patch = State.actorPatch[State.scene] || {};
       for (const base of list || []) {
         const a = Object.assign({}, base, patch[base.id] || {});
         const ch = C.characters[a.id]; if (!ch) continue;
-        const wPct = a.h * 0.3125; // figure is 1:2, stage is 16:10
+        const wPct = a.h * SH / SW * ACTOR_W / ACTOR_H;
         const n = document.createElement('div');
         n.className = 'actor' + (a.hidden ? ' is-hidden' : '');
         n.style.left = (a.x - wPct / 2) + '%';
@@ -289,9 +290,21 @@
         n.style.bottom = (a.bottom || 0) + '%';
         n.style.setProperty('--c', ch.color);
         n.innerHTML = ART.actor(a.id, ch, a) + `<span class="actor-name">${esc(ch.name)}</span>`;
+        n.addEventListener('animationend', e => {
+          if (e.target !== n) return;
+          if (e.animationName === 'enterUp') n.classList.remove('enter-up');
+          if (e.animationName === 'fadeIn') n.classList.remove('enter-fade');
+        });
         dom.actors.appendChild(n);
         this.nodes[a.id] = n; this.specs[a.id] = a;
       }
+    },
+    stageRect(id, rect) {
+      const a = this.specs[id], [x, y, w, h] = rect;
+      const scale = SH * a.h / 100 / ACTOR_H;
+      const left = SW * a.x / 100 - ACTOR_W * scale / 2;
+      const top = SH * (100 - (a.bottom || 0) - a.h) / 100;
+      return [left + x * scale, top + y * scale, w * scale, h * scale];
     },
     speaking(id) {
       const onStage = id && this.nodes[id] && !this.nodes[id].classList.contains('is-hidden');
@@ -310,12 +323,29 @@
       if ('prop' in o) {
         const spec = Object.assign({}, this.specs[o.id], { prop: o.prop });
         this.specs[o.id] = spec;
-        const svgEl = n.querySelector('svg');
+        const svgEl = n.querySelector(':scope > svg');
         if (svgEl) svgEl.outerHTML = ART.actor(o.id, C.characters[o.id], spec);
+        n.querySelectorAll('[data-actor-prop]').forEach(button => { button.hidden = button.dataset.actorProp !== spec.prop; });
         this.remember(o.id, { prop: o.prop });
       }
-      if (o.show) { n.classList.remove('is-hidden', 'exit-down', 'exit-fade'); n.classList.add('enter-' + (o.enter || 'fade')); this.remember(o.id, { hidden: false }); }
-      if (o.hide) { n.classList.remove('enter-up', 'enter-fade'); n.classList.add('exit-' + (o.exit || 'fade')); setTimeout(() => n.classList.add('is-hidden'), D(650)); this.remember(o.id, { hidden: true }); }
+      if (o.show || o.hide) {
+        clearTimeout(this.exitTimers.get(n));
+        this.exitTimers.delete(n);
+      }
+      if (o.show) {
+        n.classList.remove('is-hidden', 'exit-down', 'exit-fade');
+        n.classList.add('enter-' + (o.enter || 'fade'));
+        this.remember(o.id, { hidden: false });
+      }
+      if (o.hide) {
+        n.classList.remove('enter-up', 'enter-fade');
+        n.classList.add('exit-' + (o.exit || 'fade'));
+        this.exitTimers.set(n, setTimeout(() => {
+          n.classList.add('is-hidden');
+          this.exitTimers.delete(n);
+        }, D(650)));
+        this.remember(o.id, { hidden: true });
+      }
     }
   };
 
@@ -349,7 +379,11 @@
     </svg>`;
   }
   const Hotspots = {
-    clear() { dom.hotspots.innerHTML = ''; dom.hotspots.classList.remove('is-revealed', 'has-spot'); },
+    clear() {
+      dom.hotspots.innerHTML = '';
+      dom.actors.querySelectorAll('.hs').forEach(button => button.remove());
+      dom.motion.classList.remove('is-revealed', 'has-spot');
+    },
     render() {
       this.clear();
       if (!State.started || State.busy || State.ended) return;
@@ -357,12 +391,19 @@
       let spotlight = '', shipHotspots = null;
       for (const h of sc.hotspots || []) {
         if (!test(h.when)) continue;
+        const actor = h.actor ? Actors.nodes[h.actor] : null;
+        if (h.actor && !actor) continue;
+        const stageRect = actor ? Actors.stageRect(h.actor, h.rect) : h.rect;
         const kind = h.kind || 'optional';
         const avKey = State.scene + ':' + h.id;
         if (!State.availSeen[avKey]) { State.availSeen[avKey] = true; Log.log('hotspot_available', { id: h.id, kind }); }
         const label = hotspotLabel(State.scene, h);
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.kind = kind; b.dataset.id = h.id;
+        if (h.actorProp) {
+          b.dataset.actorProp = h.actorProp;
+          b.hidden = Actors.specs[h.actor].prop !== h.actorProp;
+        }
         let path = '';
         if (h.type === 'button') {
           b.className = 'hs-btn';
@@ -370,10 +411,12 @@
         } else {
           const [x, y, w, hh] = h.rect;
           b.className = 'hs';
-          b.style.left = pct(x, SW); b.style.top = pct(y, SH); b.style.width = pct(w, SW); b.style.height = pct(hh, SH);
-          if (y < 140) b.classList.add('label-below');
-          if (x + w / 2 < 240) b.classList.add('label-left');
-          else if (x + w / 2 > SW - 240) b.classList.add('label-right');
+          const width = actor ? ACTOR_W : SW, height = actor ? ACTOR_H : SH;
+          b.style.left = pct(x, width); b.style.top = pct(y, height); b.style.width = pct(w, width); b.style.height = pct(hh, height);
+          const [sx, sy, sw] = stageRect;
+          if (sy < 140) b.classList.add('label-below');
+          if (sx + sw / 2 < 240) b.classList.add('label-left');
+          else if (sx + sw / 2 > SW - 240) b.classList.add('label-right');
           b.setAttribute('aria-label', label);
           path = hotspotPath(h.id);
           const outline = path ? `<svg class="hs-outline" viewBox="${h.rect.join(' ')}" preserveAspectRatio="none" aria-hidden="true" focusable="false">${path}</svg>` : '';
@@ -385,20 +428,20 @@
           // The spotlight uses the same silhouette as the outline, in stage coordinates.
           const gid = State.guide.id, tipEn = C.prompts ? C.prompts[gid] : '', tipZh = at(['prompts', gid]);
           const tip = (Settings.lang !== 'en' && tipZh) || tipEn || '';
-          if (tip && h.rect) {
-            const [gx, gy, gw, gh] = h.rect, cx = gx + gw / 2;
+          if (tip && stageRect) {
+            const [gx, gy, gw, gh] = stageRect, cx = gx + gw / 2;
             const sp = document.createElement('span');
             sp.className = 'hs-tip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
             sp.textContent = tip; b.appendChild(sp); b.classList.add('has-tip');
-            if (State.guide.soft) b.classList.add('is-soft');
+            if (State.guide.soft || actor) b.classList.add('is-soft');
             else spotlight = path;
-            dom.hotspots.classList.add('has-spot');
+            dom.motion.classList.add('has-spot');
           }
         }
         // [11-17c] Overview ("tour"): several places lit at once, each with a short label, nothing dimmed, nothing required.
         const chip = Guide.tourTip(h);
-        if (chip && h.rect) {
-          const [gx, gy, gw, gh] = h.rect, cx = gx + gw / 2;
+        if (chip && stageRect) {
+          const [gx, gy, gw, gh] = stageRect, cx = gx + gw / 2;
           const sp = document.createElement('span');
           sp.className = 'hs-chip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
           sp.textContent = chip; b.appendChild(sp); b.classList.add('is-tour');
@@ -409,7 +452,7 @@
           shipHotspots.className = 'ship-hotspots';
           dom.hotspots.appendChild(shipHotspots);
         }
-        (h.shipMotion ? shipHotspots : dom.hotspots).appendChild(b);
+        (actor || (h.shipMotion ? shipHotspots : dom.hotspots)).appendChild(b);
       }
       if (spotlight) dom.hotspots.insertAdjacentHTML('afterbegin', spotlightLayer(spotlight));
       if (sc.back) {
@@ -430,7 +473,7 @@
     if (State.guide && State.guide.target === h.id && State.guide.scene === State.scene) Guide.done('target_used');
     else Guide.used(h.id);
     const kind = h.kind || 'optional';
-    State.lastRect = h.rect || null;
+    State.lastRect = (h.actor ? Actors.stageRect(h.actor, h.rect) : h.rect) || null;
     let repeat = false;
     if (kind === 'required') State.stats.required.push({ id: h.id, step: h.step || null, t: Log.now() });
     else { State.stats.optional[h.id] = (State.stats.optional[h.id] || 0) + 1; State.stats.optionalClicks++; repeat = State.stats.optional[h.id] > 1; }
@@ -1153,6 +1196,7 @@
       const g = dom.world.cloneNode(true);
       g.id = ''; g.className = 'scene-ghost';
       g.style.filter = getComputedStyle(dom.world).filter;
+      g.querySelectorAll('.hs').forEach(button => button.remove());
       g.querySelectorAll('#art, #actors, #fg').forEach(n => n.removeAttribute('id'));
       // ownDefs: give the copy's SVG gradients their own ids, so the frozen picture keeps its own colours while the
       // repainted scene underneath (same art, same ids) changes. Used by the artState cross-fade only.
@@ -1437,10 +1481,10 @@
       State.guide = null;
       Log.log(done ? 'guide_done' : 'guide_cleared', { id: g.id, reason });
       if (State.prompt === g.id) Tut.show(null);
-      dom.hotspots.querySelectorAll('.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip', 'is-soft'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
-      dom.hotspots.querySelectorAll('.is-tour').forEach(n => { n.classList.remove('is-tour'); const tp = n.querySelector('.hs-chip'); if (tp) tp.remove(); });
+      dom.motion.querySelectorAll('.hs.is-guide, .hs-btn.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip', 'is-soft'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
+      dom.motion.querySelectorAll('.hs.is-tour').forEach(n => { n.classList.remove('is-tour'); const tp = n.querySelector('.hs-chip'); if (tp) tp.remove(); });
       dom.hotspots.querySelector('.hs-shade')?.remove();
-      dom.hotspots.classList.remove('has-spot');
+      dom.motion.classList.remove('has-spot');
     }
   };
   registerAction('guide', o => Guide.show(o));
@@ -1466,13 +1510,13 @@
       if (!ms || !State.started || State.ended) return;
       this.timer = setTimeout(() => this.fire(), ms);
     },
-    stop() { clearTimeout(this.timer); dom.hotspots.querySelectorAll('.is-nudge').forEach(n => n.classList.remove('is-nudge')); },
+    stop() { clearTimeout(this.timer); dom.motion.querySelectorAll('.is-nudge').forEach(n => n.classList.remove('is-nudge')); },
     fire() {
       if (State.busy || Panel.open) return;
       // While a contextual hint is up, the nudge reinforces that one target instead of every required hotspot.
       const g = State.guide;
-      let req = g && g.target && g.scene === State.scene ? dom.hotspots.querySelectorAll('[data-id="' + String(g.target).replace(/"/g, '') + '"]') : null;
-      if (!req || !req.length) req = dom.hotspots.querySelectorAll('[data-kind="required"]');
+      let req = g && g.target && g.scene === State.scene ? dom.motion.querySelectorAll('button[data-id="' + String(g.target).replace(/"/g, '') + '"]') : null;
+      if (!req || !req.length) req = dom.motion.querySelectorAll('button[data-kind="required"]');
       if (!req.length) return;
       req.forEach(n => n.classList.add('is-nudge'));
       State.stats.nudges++;
@@ -1483,13 +1527,13 @@
 
   function lookAround() {
     if (!State.started || State.busy || State.ended) return;
-    const n = dom.hotspots.querySelectorAll('.hs, .hs-btn').length;
-    dom.hotspots.classList.add('is-revealed'); dom.actors.classList.add('show-names');
+    const n = dom.motion.querySelectorAll('.hs:not([hidden]), .hs-btn').length;
+    dom.motion.classList.add('is-revealed'); dom.actors.classList.add('show-names');
     State.stats.looks++;
     Log.log('look_around', { visible: n });
-    Guide.used(null); if (Guide.flush()) { Hotspots.render(); dom.hotspots.classList.add('is-revealed'); }
+    Guide.used(null); if (Guide.flush()) { Hotspots.render(); dom.motion.classList.add('is-revealed'); }
     clearTimeout(lookAround.t);
-    lookAround.t = setTimeout(() => { dom.hotspots.classList.remove('is-revealed'); dom.actors.classList.remove('show-names'); }, 2600);
+    lookAround.t = setTimeout(() => { dom.motion.classList.remove('is-revealed'); dom.actors.classList.remove('show-names'); }, 2600);
   }
 
   /* ── Panels: settings, history, test summary ────────────────────────── */
@@ -1756,7 +1800,7 @@
   }
 
   function applySettings() {
-    dom.hotspots.classList.toggle('outlines-static', Settings.outlines === 'static');
+    dom.motion.classList.toggle('outlines-static', Settings.outlines === 'static');
     dom.btnAuto.setAttribute('aria-pressed', String(!!Settings.auto));
     dom.btnSound.setAttribute('aria-pressed', String(!!Settings.sound));
     (dom.btnSound.querySelector('.nav-l') || dom.btnSound).textContent = Settings.sound ? ui('sound_on') : ui('sound_off'); dom.btnSound.setAttribute('aria-label', Settings.sound ? ui('sound_on') : ui('sound_off'));

@@ -67,7 +67,7 @@ svg.jr-preview { display: block; }
 .jr-ed h4 small { font-weight: 400; text-transform: none; letter-spacing: 0; }
 
 /* ── Spotlight guidance: keep the target and its label above other hotspots ── */
-.hotspots.has-spot .hs.is-guide { z-index: 3; }
+.scene-motion.has-spot .hs.is-guide { z-index: 3; }
 .hs.has-tip .hs-label { display: none; }
 .hs-tip { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(360px, 34cqw); padding: 10px 14px; border-radius: 8px; pointer-events: none;
   background: #f6e7bf; color: #18272d; border: 2px solid #e0a83c; box-shadow: 0 12px 26px -10px #000; text-align: left; text-wrap: balance;
@@ -79,7 +79,7 @@ svg.jr-preview { display: block; }
 .hs-tip.is-left::after { left: 44px; } .hs-tip.is-right::after { left: auto; right: 44px; }
 :root:lang(zh) .hs-tip { letter-spacing: .02em; }
 /* the same sentence is beside the target, so the top banner steps aside while the spotlight is on */
-.frame:has(.hotspots.has-spot) .tut, .tut.is-sr { opacity: 0 !important; animation: none; }
+.frame:has(.scene-motion.has-spot) .tut, .tut.is-sr { opacity: 0 !important; animation: none; }
 
 /* ── Day 11 practice board: the step to take is lit and the rest of the page dims ── */
 .cb.is-replay:has(.cb-guide) .jb-paper::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: rgba(28, 20, 6, .3); }

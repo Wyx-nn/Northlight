@@ -104,15 +104,15 @@ window.VOYAGE_CONTENT = {
       hotspots: [
         // The id stays 'chart_table' (logs, tests and the Journal's Today's Work tab use it); the object is now the Journal
         // book on the desk. The chart beside it opens the Map; Jonas's night watch log is its own notebook on the console.
-        { id: 'chart_table', label: 'Captain’s Journal · today’s work', kind: 'required', step: 1, rect: [232, 690, 290, 172],
+        { id: 'chart_table', label: 'Captain’s Journal · today’s work', kind: 'required', step: 1, rect: [230.5, 690, 291.5, 172],
           // [V2] Opens "Today's Assignments" over the wheelhouse at 08:30, with the draft kept. Leaving it ("Back to the
           // wheelhouse") just closes it: no scene change, so the clock never goes back. Only RUN TURN moves on to 09:00.
           onClick: [{ chart: 'plan' }, { goto: 'd23_chart', transition: 'zoom', if: 'plan_committed' }] },
-        { id: 'desk_chart', label: 'Chart · open the Map', kind: 'optional', rect: [0, 690, 228, 250],
+        { id: 'desk_chart', label: 'Chart · open the Map', kind: 'optional', rect: [0, 690, 230.5, 250],
           onClick: [{ map: 'desk_chart' }] },
         { id: 'night_log', label: 'Night Watch Log · Jonas', kind: 'optional', rect: [266, 452, 236, 84],
           onClick: [{ note: 'EV_NIGHT_LOG' }, { evidence: 'EV_NIGHT_LOG' }] },
-        { id: 'claire_talk', label: 'Claire', kind: 'optional', rect: [600, 440, 270, 560],
+        { id: 'claire_talk', label: 'Claire', kind: 'optional', actor: 'claire', rect: [0, 0, 200, 400],
           onClick: [{ dialogue: 'ask_claire' }] },
         { id: 'weather_fax', label: 'Weather fax', kind: 'optional', rect: [995, 695, 120, 90],
           // d23_fax_viewed records that the player has read the fax (set only after the note is closed). It unlocks
@@ -149,7 +149,7 @@ window.VOYAGE_CONTENT = {
         // [v0.9.2] Larger target (the machine, its lamp and the mugs); on the first visit galley.js shows its label briefly.
         { id: 'mess_coffee_corner', label: 'Coffee corner · pour a drink', kind: 'optional', rect: [132, 282, 236, 206],
           onClick: [{ galley: 'pour' }] },
-        { id: 'marek_talk', label: 'Marek', kind: 'optional', rect: [906, 326, 172, 270],
+        { id: 'marek_talk', label: 'Marek', kind: 'optional', actor: 'marek', rect: [9, 6, 182, 394],
           onClick: [{ dialogue: 'ask_marek' }] },
         { id: 'mess_thermos', label: 'Marek’s thermos', kind: 'optional', rect: [1030, 528, 62, 150],
           onClick: [{ dialogue: 'obs_thermos', mode: 'ambient' }] }
@@ -176,7 +176,7 @@ window.VOYAGE_CONTENT = {
           onClick: [{ note: 'EV_HOLD2_TAG' }, { evidence: 'EV_HOLD2_TAG' }] },
         { id: 'hold2_below', label: 'Go below to Hold 2', kind: 'optional', rect: [428, 792, 156, 176], shipMotion: true,
           onClick: [{ goto: 'd23_hold2', transition: 'down' }] },
-        { id: 'sam_talk', label: 'Sam', kind: 'optional', rect: [972, 728, 120, 214],
+        { id: 'sam_talk', label: 'Sam', kind: 'optional', actor: 'sam', rect: [-14, -4, 228, 408],
           onClick: [{ dialogue: 'ask_sam' }] }
       ]
     },

@@ -39,6 +39,7 @@
  *   scene.audio        ambient levels { engine, sea, wind, muffle }  (0 = silent, 1 = normal)
  *   scene.actors       [{ id, x, h, bottom, prop, hidden }]  x = centre %, h = height %, bottom = % from stage foot
  *   scene.hotspots     [{ id, label, kind, step, rect:[x,y,w,h] | type:"button", icon, when, onClick:[actions] }]
+ *                      An actor hotspot uses that figure's 200 × 400 coordinates; actorProp can require a held prop.
  *                      rect is in stage units (1600 × 1000). kind "required" = main path, "optional" = exploration.
  *                      Two hotspots may share an id when they do the same thing (counted once);
  *                      give one of them `lkey` so its label can be translated separately.
@@ -206,7 +207,7 @@ window.VOYAGE_CONTENT = {
         { id: 'peach_label', label: 'Peach can label', kind: 'optional', rect: [36, 176, 160, 142],
           onClick: [{ inspect: 'peach_label' }] },
         // Sam's checks since Terskel Cove, read today (optional)
-        { id: 'sam_checks', label: 'Sam’s clipboard · Crate 04 checks', kind: 'optional', rect: [848, 686, 148, 182],
+        { id: 'sam_checks', label: 'Sam’s clipboard · Crate 04 checks', kind: 'optional', actor: 'sam', actorProp: 'clipboard', rect: [24, 186, 100, 126],
           onClick: [{ inspect: 'clipboard_d22' }, { evidence: 'EV_P_CHECKS' }] },
         { id: 'wheelhouse_door', label: 'Wheelhouse door · step outside', kind: 'required', step: 3, rect: [1400, 220, 200, 700],
           when: 'talk_done',
