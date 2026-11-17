@@ -104,16 +104,16 @@
   const reveal = document.createElement('dialog');
   reveal.id = 'evidence-reveal';
   reveal.setAttribute('aria-labelledby', 'evidence-reveal-title');
+  reveal.setAttribute('autofocus', '');
   reveal.innerHTML = `<div class="evidence-reveal-content">
     <h2 id="evidence-reveal-title"></h2>
     <div class="evidence-reveal-cards" role="list"></div>
-    <div class="evidence-reveal-footer"><span></span><button type="button" class="evidence-reveal-close cz-x" autofocus></button></div>
+    <p class="evidence-reveal-footer"></p>
   </div>`;
   document.body.appendChild(reveal);
   const revealTitle = reveal.querySelector('h2');
   const revealCards = reveal.querySelector('.evidence-reveal-cards');
-  const revealAdded = reveal.querySelector('.evidence-reveal-footer span');
-  const revealClose = reveal.querySelector('.evidence-reveal-close');
+  const revealAdded = reveal.querySelector('.evidence-reveal-footer');
   const pendingEvidence = [], shownEvidence = [];
 
   function revealEvidence(r, title) {
@@ -147,7 +147,6 @@
     if (!reveal.open) {
       revealTitle.textContent = ui('card_new');
       revealAdded.textContent = ui('card_added');
-      revealClose.textContent = ui('card_close');
       reveal.showModal();
       if (window.VoyageSfx) window.VoyageSfx.play('stamp');
     }
@@ -160,7 +159,6 @@
     journalFeedback();
   }
 
-  revealClose.addEventListener('click', dismissEvidence);
   reveal.addEventListener('click', e => {
     e.stopPropagation();
     if (e.target === reveal) dismissEvidence();

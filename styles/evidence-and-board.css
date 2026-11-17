@@ -35,10 +35,9 @@
   align-self: center; overflow-wrap: anywhere; font: 700 clamp(11px, 2.8vw, 16px)/1.2 var(--f-serif);
 }
 .evidence-reveal-footer {
-  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px;
+  margin: 0;
   font: 400 12px/1.2 var(--f-body); color: #b9c8c8; text-align: center;
 }
-.evidence-reveal-footer .evidence-reveal-close { min-height: 36px; padding: 6px 12px; pointer-events: auto; }
 @keyframes evidenceReveal {
   from { opacity: 0; transform: translate(var(--reveal-from), 8px) scale(.94); }
 }
