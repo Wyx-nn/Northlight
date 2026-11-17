@@ -46,8 +46,9 @@
   };
 
   /* ── Settings (remembered per browser when storage is available) ─────── */
-  const Settings = { lang: 'en', speed: 'normal', auto: false, sound: true, outlines: 'hover', placeholders: true, testMode: false, chapter: '' };
+  const Settings = { lang: 'en', speed: 'normal', auto: false, sound: true, outlines: 'breathing', placeholders: true, testMode: false, chapter: '' };
   try { Object.assign(Settings, JSON.parse(localStorage.getItem('voyage.proto.settings') || '{}')); } catch (_) { /* storage unavailable */ }
+  if (Settings.outlines !== 'static') Settings.outlines = 'breathing';
   if (location.hash === '#test') Settings.testMode = true;
   if (location.hash === '#zh') Settings.lang = 'zh';
   if (location.hash === '#en') Settings.lang = 'en';
@@ -65,7 +66,7 @@
     history: 'History', auto: 'Auto', continue: 'Continue ▸', placeholder: 'Placeholder', close: 'Close', back: 'Back',
     you_said: 'You: “{t}”', you: 'You', your_reply: 'Your reply', choose_reply: 'Choose a reply.',
     language: 'Language', text_speed: 'Text speed', slow: 'Slow', normal: 'Normal', fast: 'Fast', instant: 'Instant',
-    auto_advance: 'Auto-advance', off: 'Off', on: 'On', sound: 'Sound', outlines: 'Hotspot outlines', on_hover: 'On hover', always: 'Always',
+    auto_advance: 'Auto-advance', off: 'Off', on: 'On', sound: 'Sound', outlines: 'Hotspot outlines', breathing: 'Breathing', static: 'Static',
     fullscreen: 'Fullscreen', fullscreen_enter: 'Enter fullscreen', fullscreen_exit: 'Exit fullscreen',
     fullscreen_unavailable: 'Fullscreen is unavailable in this view. Try opening the game in a browser tab.',
     fullscreen_failed: 'The browser could not change fullscreen mode.',
@@ -331,13 +332,28 @@
   const ICONS = {
     log: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 4.5h6.5a2 2 0 0 1 2 2V20a1.6 1.6 0 0 0-1.6-1.6H4z M20 4.5h-6.5a2 2 0 0 0-2 2V20a1.6 1.6 0 0 1 1.6-1.6H20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
   };
+  function hotspotPath(id) {
+    const outline = ART.hotspotOutlines?.[id];
+    if (!outline) return '';
+    const [path, transform] = outline;
+    return `<path d="${path}"${transform ? ` transform="${transform}"` : ''}/>`;
+  }
+  function spotlightLayer(path) {
+    return `<svg class="hs-shade" viewBox="0 0 ${SW} ${SH}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <mask id="hs-spotlight-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${SW}" height="${SH}">
+        <rect width="${SW}" height="${SH}" fill="white"/>
+        <g fill="black" stroke="black" stroke-width="22" stroke-linejoin="round">${path}</g>
+      </mask>
+      <rect width="${SW}" height="${SH}" mask="url(#hs-spotlight-mask)"/>
+    </svg>`;
+  }
   const Hotspots = {
     clear() { dom.hotspots.innerHTML = ''; dom.hotspots.classList.remove('is-revealed', 'has-spot'); },
     render() {
       this.clear();
-      dom.hotspots.classList.toggle('outlines-always', Settings.outlines === 'always');
       if (!State.started || State.busy || State.ended) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
+      let spotlight = '';
       for (const h of sc.hotspots || []) {
         if (!test(h.when)) continue;
         const kind = h.kind || 'optional';
@@ -346,6 +362,7 @@
         const label = hotspotLabel(State.scene, h);
         const b = document.createElement('button');
         b.type = 'button'; b.dataset.kind = kind; b.dataset.id = h.id;
+        let path = '';
         if (h.type === 'button') {
           b.className = 'hs-btn';
           b.innerHTML = `${h.icon && ICONS[h.icon] ? ICONS[h.icon] : ''}<span>${esc(label)}</span>`;
@@ -357,14 +374,14 @@
           if (x + w / 2 < 240) b.classList.add('label-left');
           else if (x + w / 2 > SW - 240) b.classList.add('label-right');
           b.setAttribute('aria-label', label);
-          b.innerHTML = `<span class="hs-label">${esc(label)}</span>`;
+          path = hotspotPath(h.id);
+          const outline = path ? `<svg class="hs-outline" viewBox="${h.rect.join(' ')}" preserveAspectRatio="none" aria-hidden="true" focusable="false">${path}</svg>` : '';
+          b.innerHTML = outline + `<span class="hs-label">${esc(label)}</span>`;
         }
-        // Contextual guidance: only the hotspot the current hint is about is highlighted (outline + label, no hover needed).
+        // Contextual guidance gives the relevant object a stronger outline and a nearby hint.
         if (Guide.isTarget(h)) {
           b.classList.add('is-guide'); if (dom.tut) b.setAttribute('aria-describedby', 'tut');
-          // [revision 11-17] Spotlight: the instruction sits beside its target (not only in the top banner) and the rest of
-          // the room dims around it. Both are part of the hotspot itself, so they stay aligned at any window size and
-          // appear and leave with the guide (event-driven, no timer).
+          // The spotlight uses the same silhouette as the outline, in stage coordinates.
           const gid = State.guide.id, tipEn = C.prompts ? C.prompts[gid] : '', tipZh = at(['prompts', gid]);
           const tip = (Settings.lang !== 'en' && tipZh) || tipEn || '';
           if (tip && h.rect) {
@@ -372,7 +389,8 @@
             const sp = document.createElement('span');
             sp.className = 'hs-tip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
             sp.textContent = tip; b.appendChild(sp); b.classList.add('has-tip');
-            if (State.guide.soft) b.classList.add('is-soft');   // lit, but the room does not dim: the player may do other things first
+            if (State.guide.soft) b.classList.add('is-soft');
+            else spotlight = path;
             dom.hotspots.classList.add('has-spot');
           }
         }
@@ -387,6 +405,7 @@
         b.addEventListener('click', e => { e.stopPropagation(); onHotspot(h); });
         dom.hotspots.appendChild(b);
       }
+      if (spotlight) dom.hotspots.insertAdjacentHTML('afterbegin', spotlightLayer(spotlight));
       if (sc.back) {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'hs-back'; b.dataset.kind = 'nav';
@@ -1409,6 +1428,7 @@
       if (State.prompt === g.id) Tut.show(null);
       dom.hotspots.querySelectorAll('.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip', 'is-soft'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
       dom.hotspots.querySelectorAll('.is-tour').forEach(n => { n.classList.remove('is-tour'); const tp = n.querySelector('.hs-chip'); if (tp) tp.remove(); });
+      dom.hotspots.querySelector('.hs-shade')?.remove();
       dom.hotspots.classList.remove('has-spot');
     }
   };
@@ -1547,7 +1567,7 @@
       seg(ui('auto_advance'), 'auto', [[false, ui('off')], [true, ui('on')]]),
       seg(ui('sound'), 'sound', [[true, ui('on')], [false, ui('off')]]),
       fullscreenRow(),
-      seg(ui('outlines'), 'outlines', [['hover', ui('on_hover')], ['always', ui('always')]]),
+      seg(ui('outlines'), 'outlines', [['breathing', ui('breathing')], ['static', ui('static')]]),
       window.VoyageCoach ? `<div class="p-actions"><button type="button" class="btn ghost" data-act="tips">${esc(window.VoyageCoach.label('tips'))}</button></div>` : ''
     ].join('');
     const tools = Settings.testMode
@@ -1725,7 +1745,7 @@
   }
 
   function applySettings() {
-    dom.hotspots.classList.toggle('outlines-always', Settings.outlines === 'always');
+    dom.hotspots.classList.toggle('outlines-static', Settings.outlines === 'static');
     dom.btnAuto.setAttribute('aria-pressed', String(!!Settings.auto));
     dom.btnSound.setAttribute('aria-pressed', String(!!Settings.sound));
     (dom.btnSound.querySelector('.nav-l') || dom.btnSound).textContent = Settings.sound ? ui('sound_on') : ui('sound_off'); dom.btnSound.setAttribute('aria-label', Settings.sound ? ui('sound_on') : ui('sound_off'));

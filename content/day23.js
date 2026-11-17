@@ -112,7 +112,7 @@ window.VOYAGE_CONTENT = {
           onClick: [{ map: 'desk_chart' }] },
         { id: 'night_log', label: 'Night Watch Log · Jonas', kind: 'optional', rect: [266, 452, 236, 84],
           onClick: [{ note: 'EV_NIGHT_LOG' }, { evidence: 'EV_NIGHT_LOG' }] },
-        { id: 'claire_talk', label: 'Claire', kind: 'optional', rect: [600, 440, 270, 400],
+        { id: 'claire_talk', label: 'Claire', kind: 'optional', rect: [600, 440, 270, 560],
           onClick: [{ dialogue: 'ask_claire' }] },
         { id: 'weather_fax', label: 'Weather fax', kind: 'optional', rect: [995, 695, 120, 90],
           // d23_fax_viewed records that the player has read the fax (set only after the note is closed). It unlocks
@@ -142,7 +142,7 @@ window.VOYAGE_CONTENT = {
       hotspots: [
         // The door the mess art already shows (art.js mess: x 1328–1546, y 98–618), back up to the wheelhouse.
         // Same destination and transition as the Back button, which stays as the accessible alternative.
-        { id: 'mess_door_wheelhouse', label: 'Door · back to the wheelhouse', kind: 'optional', rect: [1340, 112, 196, 500],
+        { id: 'mess_door_wheelhouse', label: 'Door · back to the wheelhouse', kind: 'optional', rect: [1340, 112, 196, 506],
           onClick: [{ goto: 'd23_bridge', transition: 'fade' }] },
         // [v0.9.1] Coffee corner (art.js galleyCorner, x 140–358): "Pouring at Sea", optional, galley.js. Making a drink uses
         // no assignment, moves no clock and changes no flag, card, morale or risk. Content: content/galley.js.
@@ -151,7 +151,7 @@ window.VOYAGE_CONTENT = {
           onClick: [{ galley: 'pour' }] },
         { id: 'marek_talk', label: 'Marek', kind: 'optional', rect: [906, 326, 172, 270],
           onClick: [{ dialogue: 'ask_marek' }] },
-        { id: 'mess_thermos', label: 'Marek’s thermos', kind: 'optional', rect: [1020, 606, 180, 96],
+        { id: 'mess_thermos', label: 'Marek’s thermos', kind: 'optional', rect: [1030, 528, 62, 150],
           onClick: [{ dialogue: 'obs_thermos', mode: 'ambient' }] }
       ]
     },
@@ -192,7 +192,7 @@ window.VOYAGE_CONTENT = {
       actors: [],
       back: { to: 'd23_deck', label: 'Back up to the foredeck', transition: 'up' },
       hotspots: [
-        { id: 'h2_racks', label: 'Cargo racks', kind: 'optional', rect: [70, 250, 420, 380],
+        { id: 'h2_racks', label: 'Cargo racks', kind: 'optional', rect: [50, 250, 440, 380],
           onClick: [{ dialogue: 'obs_h2_racks', mode: 'ambient' }] },
         { id: 'h2_supports', label: 'Support frames', kind: 'optional', rect: [1090, 640, 420, 280],
           onClick: [{ dialogue: 'obs_h2_supports', mode: 'ambient' }] },
@@ -200,7 +200,7 @@ window.VOYAGE_CONTENT = {
           onClick: [{ note: 'EV_HOLD2_TAG' }] },
         { id: 'h2_pouch', label: 'Document pouch', kind: 'optional', rect: [596, 418, 112, 138], when: '!card:EV_HOLD2_TAG',
           onClick: [{ dialogue: 'obs_h2_pouch', mode: 'ambient' }] },
-        { id: 'h2_ladder', label: 'Ladder · back up to the foredeck', kind: 'optional', rect: [896, 60, 124, 580],
+        { id: 'h2_ladder', label: 'Ladder · back up to the foredeck', kind: 'optional', rect: [896, 0, 124, 640],
           onClick: [{ goto: 'd23_deck', transition: 'up' }] }
       ]
     },

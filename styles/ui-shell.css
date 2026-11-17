@@ -196,25 +196,13 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
 .stage { border-radius: 0 0 8px 8px; background: var(--sh-hull); box-shadow: 0 0 0 1px var(--rule), 0 30px 70px -30px #000; }
 .stage-tag { font: 700 max(11px, calc(var(--u) * 13))/1 var(--f-body); letter-spacing: .1em; background: rgba(27, 22, 16, .86); border-color: #6a573a; border-radius: 6px; padding: 6px 10px; }
 
-/* hotspots: brass ring at the centre, the area outlined and named on hover / focus / Look around.
-   When they show is unchanged: on hover by default, always with the "Always" outline setting. */
-.hs { --ring: max(12px, calc(var(--u) * 14)); border-radius: 12px; }
-.hs::before { border-style: solid; border-width: 2px; }
-.hs:hover::before, .hs:focus-visible::before, .hotspots.is-revealed .hs::before, .hs.is-guide::before {
-  border-color: rgba(234, 196, 138, .9); background-color: transparent;
-}
-.hotspots.outlines-always .hs:not(:hover):not(:focus-visible):not(.is-guide)::before { border-color: transparent; background-color: transparent; }
-.hs.is-cue::before { border-color: rgba(234, 196, 138, .9); background-color: transparent; }
-.hs:hover, .hs:focus-visible, .hotspots.is-revealed .hs, .hotspots.outlines-always .hs, .hs.is-guide, .hs.is-cue, .hs.is-nudge {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(18, 40, 45, .55) 0 calc(var(--ring) / 2 - 2px), var(--sh-gold) calc(var(--ring) / 2 - 2px) calc(var(--ring) / 2), rgba(18, 40, 45, .6) calc(var(--ring) / 2) calc(var(--ring) / 2 + 1px), transparent calc(var(--ring) / 2 + 1.5px));
-}
+/* Hotspot labels share the shell typography. */
 .hs-label {
   padding: 5px 10px; border-radius: 6px; background: var(--sh-hull-a); border: 1px solid var(--sh-gold); color: var(--sh-text);
   font: 700 max(13px, calc(var(--u) * 15))/1.2 var(--f-body); letter-spacing: 0;
 }
 :root:lang(zh) .hs-label { letter-spacing: .02em; }
-.hs.is-nudge::after, .hs-btn.is-nudge::after, .hs.is-guide::after, .hs-btn.is-guide::after { border-color: var(--sh-gold); }
+.hs-btn.is-nudge::after, .hs-btn.is-guide::after { border-color: var(--sh-gold); }
 
 .hs-btn {
   background: var(--sh-teal); color: var(--sh-text); border: 2px solid var(--sh-gold); padding: 10px 16px; min-height: 44px;

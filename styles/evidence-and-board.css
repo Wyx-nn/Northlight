@@ -66,10 +66,8 @@ svg.jr-preview { display: block; }
 .jr-what { margin: 2px 0 6px; font: italic 400 13.5px/1.35 Alegreya, Georgia, serif; color: #5e5743; }
 .jr-ed h4 small { font-weight: 400; text-transform: none; letter-spacing: 0; }
 
-/* ── Spotlight guidance: the one required target is lit, the room dims around it, the instruction sits beside it ── */
-.hotspots.has-spot .hs.is-guide { z-index: 3;
-  box-shadow: 0 0 0 3px #f2c14e, 0 0 42px 12px rgba(255, 196, 96, .6), inset 0 0 46px rgba(255, 214, 140, .26), 0 0 0 300vmax rgba(4, 12, 16, .6); }
-.hotspots.has-spot .hs.is-guide::before { border-color: transparent; }
+/* ── Spotlight guidance: keep the target and its label above other hotspots ── */
+.hotspots.has-spot .hs.is-guide { z-index: 3; }
 .hs.has-tip .hs-label { display: none; }
 .hs-tip { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(360px, 34cqw); padding: 10px 14px; border-radius: 8px; pointer-events: none;
   background: #f6e7bf; color: #18272d; border: 2px solid #e0a83c; box-shadow: 0 12px 26px -10px #000; text-align: left; text-wrap: balance;
@@ -107,9 +105,7 @@ svg.jr-preview { display: block; }
 .jr-zlink { border: 0; background: none; padding: 2px 0; color: #6b4a22; font: 700 13px/1 var(--f-body); text-decoration: underline; cursor: zoom-in; letter-spacing: 0; text-transform: none; }
 .jr-zlink:focus-visible { outline: 2px solid #b0441d; outline-offset: 2px; }
 
-/* ── 11-17c: softly lit target (no dimming) and overview labels ── */
-.hotspots.has-spot .hs.is-guide.is-soft { box-shadow: 0 0 0 3px #f2c14e, 0 0 30px 8px rgba(255, 196, 96, .5), inset 0 0 36px rgba(255, 214, 140, .2); }
-.hs.is-tour { box-shadow: 0 0 0 2px #f2c14e, 0 0 24px 6px rgba(255, 196, 96, .45), inset 0 0 30px rgba(255, 214, 140, .16); border-radius: 6px; }
+/* ── Overview labels ── */
 .hs.is-tour .hs-label { display: none; }
 .hs-chip { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(240px, 26cqw); padding: 6px 10px; border-radius: 6px; pointer-events: none;
   background: #f6e7bf; color: #18272d; border: 2px solid #e0a83c; box-shadow: 0 8px 18px -8px #000; text-align: center; font: 700 max(13px, calc(var(--u, 1px) * 14))/1.25 var(--f-body); letter-spacing: 0; }

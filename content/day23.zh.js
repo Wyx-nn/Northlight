@@ -394,7 +394,7 @@ window.VOYAGE_I18N.zh = {
     history: '对话记录', auto: '自动播放', continue: '继续 ▸', placeholder: '占位内容', close: '关闭', back: '返回',
     you_said: '你：“{t}”', you: '你', your_reply: '你的回答', choose_reply: '请选择回答。',
     language: '语言', text_speed: '文字速度', slow: '慢', normal: '中', fast: '快', instant: '即时',
-    auto_advance: '自动播放', off: '关', on: '开', sound: '声音', outlines: '显示交互热点', on_hover: '悬停时', always: '始终',
+    auto_advance: '自动播放', off: '关', on: '开', sound: '声音', outlines: '交互描边', breathing: '呼吸', static: '静态',
     facilitator: '测试工具（主持人用）', test_mode: '测试模式',
     test_off_help: '测试模式会在顶部加上“测试统计”和“决策记录”两个按钮：本次游玩的计数、事件记录、隐藏的世界状态和多次游玩的对比。玩家测试时请保持关闭。在网址末尾加上 {code} 也能打开测试模式。',
     test_on_help: '本次已记录 {n} 条事件。记录只保存在当前页面里，刷新前请先复制。',

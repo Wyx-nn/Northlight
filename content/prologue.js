@@ -110,7 +110,7 @@ window.VOYAGE_CONTENT = {
           onClick: [{ inspect: 'camera' }] },
         { id: 'peach_label', label: 'Peach can label', kind: 'optional', rect: [36, 176, 160, 142],
           onClick: [{ inspect: 'peach_label' }] },
-        { id: 'logbook', label: 'Captain’s Journal', kind: 'required', step: 1, rect: [205, 684, 330, 172],
+        { id: 'logbook', label: 'Captain’s Journal', kind: 'required', step: 1, rect: [178, 684, 357, 172],
           onClick: [{ sfx: 'page', wait: false }, { goto: 'd22_logbook', transition: 'zoom' }] }
       ]
     },
