@@ -385,6 +385,9 @@ window.VOYAGE_I18N.zh = {
   ui: {
     now: '现在', memory: '回忆', memory_tag: '回忆 · {where}',
     look: '查看周围', sound_on: '声音：开', sound_off: '声音：关', settings: '设置', test_data: '测试统计',
+    fullscreen: '全屏', fullscreen_enter: '进入全屏', fullscreen_exit: '退出全屏',
+    fullscreen_unavailable: '当前窗口无法使用全屏。可以在浏览器标签页中打开游戏后重试。',
+    fullscreen_failed: '浏览器未能切换全屏模式。',
     start_kicker: 'Voyage Game · 第 23 天原型', start_title: '第 23 天',
     start_help: '先在船上四处看看、和船员聊聊，再到海图桌安排今天的工作。点击或轻触物品可以仔细查看；点击、轻触或按空格键推进对白。',
     start: '开始', rotate_tip: '提示：把手机横过来，画面会更大',

@@ -66,6 +66,9 @@
     you_said: 'You: “{t}”', you: 'You', your_reply: 'Your reply', choose_reply: 'Choose a reply.',
     language: 'Language', text_speed: 'Text speed', slow: 'Slow', normal: 'Normal', fast: 'Fast', instant: 'Instant',
     auto_advance: 'Auto-advance', off: 'Off', on: 'On', sound: 'Sound', outlines: 'Hotspot outlines', on_hover: 'On hover', always: 'Always',
+    fullscreen: 'Fullscreen', fullscreen_enter: 'Enter fullscreen', fullscreen_exit: 'Exit fullscreen',
+    fullscreen_unavailable: 'Fullscreen is unavailable in this view. Try opening the game in a browser tab.',
+    fullscreen_failed: 'The browser could not change fullscreen mode.',
     facilitator: 'Facilitator tools', test_mode: 'Test mode',
     test_off_help: 'Test mode adds a “Test data” button with session counts and the event log. Leave it off when a player is testing. Adding {code} to the page address also turns it on.',
     test_on_help: '{n} events recorded in this session. The log lives only in this tab; copy it before reloading.',
@@ -1488,6 +1491,41 @@
   const seg = (name, value, options) => `<div class="p-row"><span class="p-label">${esc(name)}</span><div class="seg" role="group" aria-label="${esc(name)}">${options.map(([v, label, lang]) => `<button type="button" data-set="${esc(value)}" data-val="${esc(v)}"${lang ? ` lang="${lang}"` : ''} aria-pressed="${String(Settings[value]) === String(v)}">${esc(label)}</button>`).join('')}</div></div>`;
   const langOptions = () => [['en', LANG_NAMES.en, 'en']].concat(Object.keys(I18N).filter(k => I18N[k]).map(k => [k, LANG_NAMES[k] || I18N[k].label || k, k === 'zh' ? 'zh-Hans' : k]));
 
+  let fullscreenPending = false;
+  const fullscreenAction = () => ui(document.fullscreenElement ? 'fullscreen_exit' : 'fullscreen_enter');
+  function syncFullscreenButton() {
+    const button = dom.panelBody.querySelector('[data-fullscreen]');
+    if (button) button.textContent = fullscreenAction();
+  }
+  async function toggleFullscreen() {
+    if (fullscreenPending) return;
+    const previousMessage = dom.panelBody.querySelector('[data-fullscreen-status]');
+    if (previousMessage) previousMessage.hidden = true;
+    fullscreenPending = true;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (_) {
+      const message = dom.panelBody.querySelector('[data-fullscreen-status]');
+      if (message) {
+        message.hidden = false;
+        message.textContent = ui('fullscreen_failed');
+      }
+    } finally {
+      fullscreenPending = false;
+      syncFullscreenButton();
+    }
+  }
+  function fullscreenRow() {
+    const available = document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === 'function'
+      && typeof document.exitFullscreen === 'function';
+    const control = available
+      ? `<button type="button" class="btn ghost" data-fullscreen>${esc(fullscreenAction())}</button>`
+      : `<span class="p-help">${esc(ui('fullscreen_unavailable'))}</span>`;
+    return `<div class="p-row"><span class="p-label">${esc(ui('fullscreen'))}</span>${control}</div>
+      <p class="p-help" data-fullscreen-status role="status" hidden></p>`;
+  }
+
   function wireSettingButtons(body) {
     body.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.set; let v = b.dataset.val;
@@ -1498,6 +1536,8 @@
       if (k === 'testMode' || k === 'chapter') { Panel.redraw(); if (!State.started) Scene.paint(startScene()); return; }
       b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     }));
+    const fullscreen = body.querySelector('[data-fullscreen]');
+    if (fullscreen) fullscreen.addEventListener('click', toggleFullscreen);
   }
 
   function settingsView() {
@@ -1506,6 +1546,7 @@
       seg(ui('text_speed'), 'speed', [['slow', ui('slow')], ['normal', ui('normal')], ['fast', ui('fast')], ['instant', ui('instant')]]),
       seg(ui('auto_advance'), 'auto', [[false, ui('off')], [true, ui('on')]]),
       seg(ui('sound'), 'sound', [[true, ui('on')], [false, ui('off')]]),
+      fullscreenRow(),
       seg(ui('outlines'), 'outlines', [['hover', ui('on_hover')], ['always', ui('always')]]),
       window.VoyageCoach ? `<div class="p-actions"><button type="button" class="btn ghost" data-act="tips">${esc(window.VoyageCoach.label('tips'))}</button></div>` : ''
     ].join('');
@@ -1695,6 +1736,7 @@
   }
 
   /* ── Wiring ─────────────────────────────────────────────────────────── */
+  document.addEventListener('fullscreenchange', syncFullscreenButton);
   dom.frame.addEventListener('click', e => {
     if (!State.started) return;
     if (e.target.closest('button, a, textarea')) return;

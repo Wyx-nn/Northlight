@@ -193,6 +193,9 @@ window.VOYAGE_I18N.zh = {
   ui: {
     now: '现在', memory: '回忆', memory_tag: '回忆 · {where}',
     look: '查看周围', sound_on: '声音：开', sound_off: '声音：关', settings: '设置', test_data: '测试统计',
+    fullscreen: '全屏', fullscreen_enter: '进入全屏', fullscreen_exit: '退出全屏',
+    fullscreen_unavailable: '当前窗口无法使用全屏。可以在浏览器标签页中打开游戏后重试。',
+    fullscreen_failed: '浏览器未能切换全屏模式。',
     start_kicker: 'Voyage Game · 低保真原型', start_title: '序章',
     start_help: '点击或轻触房间里的物品可以仔细查看。点击、轻触或按空格键推进对白。“查看周围”会显示可以互动的地方。',
     start: '开始', rotate_tip: '提示：把手机横过来，画面会更大',
