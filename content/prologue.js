@@ -146,10 +146,8 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { title: { kicker: 'Eleven days earlier', text: 'DAY 11', sub: 'Forward hold' } },
         { dialogue: 'hold_intro' },
-        // What the crew measured and saw that morning (nothing later)
-        { evidence: 'EV_P_CRATE04', via: 'dialogue' },
-        // The Day 11 record in the Captain's Journal: the route comparison and the 11:30 decision (existing cards, no new ones).
-        { history: { day: 'prologue', cards: ['EV_P_OPTIONS', 'EV_P_LOG_1130'] } },
+        // Reveal the crew's finding and the two Day 11 records together, then show the records in full.
+        { history: { day: 'prologue', discoveries: [{ id: 'EV_P_CRATE04', via: 'dialogue' }], cards: ['EV_P_OPTIONS', 'EV_P_LOG_1130'] } },
         { goto: 'd11_cove', transition: 'fade' }
       ],
       hotspots: []

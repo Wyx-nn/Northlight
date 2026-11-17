@@ -780,7 +780,7 @@
   V.registerAction('wxBoard', async () => { useDay('d23'); await openWx('auto'); });
 
   /* ── [V2] A day's history in the Captain's Journal ───────────────────────
-     { history: { day, cards: [ids] } } files existing cards (no new ones) and shows them in full as a Journal page the
+     Reveal any accompanying discoveries with the existing cards. Then show the records in full as a Journal page the
      player reads at their own pace, then closes ("Continue", Escape or the backdrop). The Prologue uses it for the Day 11
      record: the 11:00 route comparison (EV_P_OPTIONS) and the 11:30 decision (EV_P_LOG_1130), shown as already decided. */
   let historyDone = null, historyAt = 0, historyCards = [];
@@ -800,7 +800,8 @@
   V.registerAction('history', async (o, a) => {
     useDay((o && o.day) || actionDay(a));
     const ids = ((o && o.cards) || []).filter(id => X.evidence[id]);
-    await Promise.all(ids.map(id => discover(id, 'record')));
+    const findings = [...((o && o.discoveries) || []), ...ids.map(id => ({ id, via: 'record' }))];
+    await Promise.all(findings.map(({ id, via }) => discover(id, via)));
     historyCards = ids; historyAt = now();
     log('history_open', { day: curDay, cards: ids });
     await new Promise(res => {

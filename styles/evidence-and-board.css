@@ -10,36 +10,34 @@
 }
 #evidence-reveal[open] { display: grid; place-items: safe center; }
 #evidence-reveal::backdrop { background: rgba(5, 12, 16, .83); }
-.evidence-reveal-content {
-  display: grid; justify-items: center; gap: clamp(6px, 2dvh, 14px); width: 100%; pointer-events: none;
-}
-#evidence-reveal-title {
-  margin: 0; font: 700 clamp(15px, 4dvh, 25px)/1.1 var(--f-serif); color: #f2c14e;
-}
 .evidence-reveal-cards {
-  display: flex; justify-content: center; gap: clamp(6px, 2vw, 18px); width: 100%;
+  --reveal-gap: clamp(8px, 3vw, 28px);
+  display: flex; justify-content: center; gap: var(--reveal-gap); width: 100%; pointer-events: none;
 }
 .evidence-reveal-card {
-  flex: 0 1 min(236px, 45dvh); min-width: 0; display: grid; grid-template-rows: auto 1fr;
-  gap: clamp(4px, 1vw, 9px); padding: clamp(4px, 1.35vw, 10px); text-align: center;
-  border: 1px solid #c8a25a; border-radius: 8px; background: #10262d; box-shadow: 0 12px 26px -10px #000;
-  pointer-events: auto; animation: evidenceReveal .4s cubic-bezier(.22, 1, .36, 1) var(--reveal-delay) both;
+  flex: 0 1 min(224px, 42dvh); min-width: 0; display: grid; grid-template-rows: auto 1fr;
+  justify-items: center; gap: clamp(5px, 1vw, 10px); text-align: center;
+  animation: evidenceReveal .55s cubic-bezier(.2, .7, .28, 1) var(--reveal-delay) both;
 }
 .evidence-reveal-art {
-  display: grid; place-items: center; width: 100%; aspect-ratio: 640 / 920; max-height: 48dvh;
-  min-height: 0; overflow: hidden; border-radius: 4px; background: #0b1d24;
+  display: block; width: 100%; aspect-ratio: 640 / 920; max-height: 48dvh;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .45));
 }
-.evidence-reveal-art img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.evidence-reveal-art span { padding: 4px; font: 700 clamp(9px, 2.5vw, 12px)/1.2 var(--f-mono); color: #f2c14e; }
+.evidence-reveal-art image { pointer-events: auto; }
+.evidence-reveal-paper {
+  display: grid; place-items: center; padding: clamp(4px, 1.4vw, 12px); border: 1px solid #baa16e;
+  border-radius: 6px; background: #efe4c6; color: #312a1c; pointer-events: auto;
+}
 .evidence-reveal-card-title {
-  align-self: center; overflow-wrap: anywhere; font: 700 clamp(11px, 2.8vw, 16px)/1.2 var(--f-serif);
+  align-self: start; overflow-wrap: anywhere; font: 700 clamp(11px, 2.8vw, 16px)/1.2 var(--f-serif); pointer-events: auto;
 }
-.evidence-reveal-footer {
-  margin: 0;
-  font: 400 12px/1.2 var(--f-body); color: #b9c8c8; text-align: center;
-}
+.evidence-reveal-paper .evidence-reveal-card-title { align-self: center; }
 @keyframes evidenceReveal {
-  from { opacity: 0; transform: translate(var(--reveal-from), 8px) scale(.94); }
+  from {
+    opacity: 0; visibility: hidden;
+    transform: translate(calc(var(--reveal-offset) * (100% + var(--reveal-gap))), 14px) scale(.9);
+  }
+  to { opacity: 1; visibility: visible; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { .evidence-reveal-card { animation: none; } }
 

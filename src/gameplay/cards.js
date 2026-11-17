@@ -24,8 +24,8 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const UI = { card_MEMORY: 'Memory card', card_EVIDENCE: 'Evidence card', card_recorded: 'In the Journal',
-    card_new: 'New evidence', card_added: 'Added to Captain’s Journal', card_close: 'Close', card_enlarge: 'Enlarge card', card_noart: 'No card artwork supplied' };
-  const UI_ZH = { card_new: '新证据', card_added: '已收进船长手记', card_close: '关闭', card_enlarge: '放大卡片', card_noart: '这张证据暂无卡面图' };
+    card_new: 'New evidence', card_close: 'Close', card_enlarge: 'Enlarge card', card_noart: 'No card artwork supplied' };
+  const UI_ZH = { card_new: '新证据', card_close: '关闭', card_enlarge: '放大卡片', card_noart: '这张证据暂无卡面图' };
   const ui = k => { const z = V.settings.lang !== 'en' && V.i18n[V.settings.lang]; return (z && z.ui && z.ui[k]) || (V.settings.lang !== 'en' && UI_ZH[k]) || UI[k]; };
 
   /* [Evidence Card artwork] Team-supplied card faces, mapped by what each card shows to the evidence it belongs to.
@@ -103,17 +103,10 @@
 
   const reveal = document.createElement('dialog');
   reveal.id = 'evidence-reveal';
-  reveal.setAttribute('aria-labelledby', 'evidence-reveal-title');
   reveal.setAttribute('autofocus', '');
-  reveal.innerHTML = `<div class="evidence-reveal-content">
-    <h2 id="evidence-reveal-title"></h2>
-    <div class="evidence-reveal-cards" role="list"></div>
-    <p class="evidence-reveal-footer"></p>
-  </div>`;
+  reveal.innerHTML = '<div class="evidence-reveal-cards" role="list"></div>';
   document.body.appendChild(reveal);
-  const revealTitle = reveal.querySelector('h2');
   const revealCards = reveal.querySelector('.evidence-reveal-cards');
-  const revealAdded = reveal.querySelector('.evidence-reveal-footer');
   const pendingEvidence = [], shownEvidence = [];
 
   function revealEvidence(r, title) {
@@ -121,6 +114,17 @@
       pendingEvidence.push({ r, title, resolve });
       if (pendingEvidence.length === 1) queueMicrotask(showEvidence);
     });
+  }
+
+  function revealArt(a) {
+    const box = a.previewBox || `0 0 ${a.w} ${a.h}`;
+    const [x, y, width, height] = box.split(' ');
+    // Clip the original image to its card face before fitting it into the shared display area.
+    return `<svg class="evidence-reveal-art" viewBox="${box}" aria-hidden="true">
+      <svg x="${x}" y="${y}" width="${width}" height="${height}" viewBox="${box}" overflow="hidden">
+        <image href="${a.src}" width="${a.w}" height="${a.h}"/>
+      </svg>
+    </svg>`;
   }
 
   function showEvidence() {
@@ -134,19 +138,17 @@
       card.className = 'evidence-reveal-card';
       card.dataset.card = r.id;
       card.setAttribute('role', 'listitem');
-      card.style.setProperty('--reveal-delay', `${i * 120}ms`);
-      card.style.setProperty('--reveal-from', `${(center - first - i) * 20}px`);
-      card.innerHTML = `<div class="evidence-reveal-art">
-        ${a ? `<img src="${a.src}" width="${a.w}" height="${a.h}" alt="">` : `<span>${esc(ui('card_EVIDENCE'))}</span>`}
-      </div><b class="evidence-reveal-card-title">${esc(title)}</b>`;
+      card.style.setProperty('--reveal-delay', `${i * 175}ms`);
+      card.style.setProperty('--reveal-offset', center - first - i);
+      const caption = `<b class="evidence-reveal-card-title">${esc(title)}</b>`;
+      card.innerHTML = a ? revealArt(a) + caption : `<div class="evidence-reveal-art evidence-reveal-paper">${caption}</div>`;
       revealCards.appendChild(card);
       r.stampPlayed = true;
       shownEvidence.push(resolve);
       V.log.log('card_reveal_shown', { card_id: r.id, card_type: r.type, artwork: a ? a.key : null });
     });
     if (!reveal.open) {
-      revealTitle.textContent = ui('card_new');
-      revealAdded.textContent = ui('card_added');
+      reveal.setAttribute('aria-label', ui('card_new'));
       reveal.showModal();
       if (window.VoyageSfx) window.VoyageSfx.play('stamp');
     }
