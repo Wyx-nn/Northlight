@@ -77,7 +77,7 @@ window.VOYAGE_CONTENT = {
      only the named hotspot is highlighted. [V2] p_journal is retired: the Day 11 work plan opens by itself. */
   prompts: {
     p_logbook: 'Open the Captain’s Journal on the desk.',
-    p_door: 'Look around if you like. When you’re ready, step outside through the wheelhouse door.',
+    p_door: 'When you’re ready, step outside through the wheelhouse door.',
     p_strip: 'Look at the pink humidity strip. It brings back what happened on Day 11.'
   },
 
@@ -195,7 +195,10 @@ window.VOYAGE_CONTENT = {
         { memory: 'MEM_P_TERSKEL' },
         { set: { talk_done: true } },
         // [revision 11-17] The next step is pointed out as soon as the conversation ends (it used to wait for the idle nudge).
-        { guide: { id: 'p_door', target: 'wheelhouse_door' } }
+        // [11-17c] First the Look Around hint (top bar). The door is lit, without dimming, once the player has looked at
+        // something here or pressed Look Around; the idle nudge still covers a player who does nothing.
+        { hint: 'look' },
+        { guide: { id: 'p_door', target: 'wheelhouse_door', soft: true, after: 'explore' } }
       ],
       hotspots: [
         { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],

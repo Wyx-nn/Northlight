@@ -49,6 +49,24 @@
 
   /* ── session record ────────────────────────────────────────────────── */
   let participant = ''; try { participant = localStorage.getItem(PKEY) || ''; } catch (_) { /* no storage */ }
+  // [revision 11-17b] The code can be set BEFORE the game starts: type it on the opening card, or open the file with ?p=P01.
+  try { const qp = new URLSearchParams(location.search).get('p'); if (qp) { participant = qp.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12); localStorage.setItem(PKEY, participant); } } catch (_) { /* ignore */ }
+  (function startField() {
+    const card = document.querySelector('#start .start-card'), go = document.getElementById('btn-start'); if (!card || !go) return;
+    const zh = () => V.settings.lang !== 'en';
+    const row = document.createElement('div'); row.className = 'start-pt';
+    row.innerHTML = '<label for="start-pt-in"></label><input id="start-pt-in" type="text" maxlength="12" placeholder="P01" autocomplete="off" spellcheck="false"><span class="start-pt-ok" aria-live="polite"></span>';
+    card.appendChild(row);
+    const inp = row.querySelector('input'), lab = row.querySelector('label'), ok = row.querySelector('.start-pt-ok');
+    const paint = () => { lab.textContent = zh() ? '主持人填写 · 参与者编号' : 'Facilitator · participant code'; ok.textContent = participant ? (zh() ? '日志将记在 ' + participant + ' 名下' : 'This session will be logged as ' + participant) : (zh() ? '可不填（记为 anon）' : 'optional (logged as anon)'); };
+    inp.value = participant; paint();
+    inp.addEventListener('input', () => { participant = inp.value.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12); if (inp.value !== participant) inp.value = participant; try { if (participant) localStorage.setItem(PKEY, participant); else localStorage.removeItem(PKEY); } catch (_) { /* ignore */ } paint(); });
+    ['keydown', 'keyup', 'keypress', 'click', 'pointerdown', 'mousedown'].forEach(ty => inp.addEventListener(ty, e => e.stopPropagation()));
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go.focus(); } });
+    new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    // First entry of the session log: who this session belongs to (only when a code was set before starting).
+    go.addEventListener('click', () => setTimeout(() => { if (participant) { V.log.log('participant_set', { participant_id: participant, via: 'before_start' }); } }, 0));
+  })();
   let status = 'in_progress', lastSave = null, failed = false, dirty = false, timer = 0, saving = false;
   const startedVia = (() => { let q = null; try { q = new URLSearchParams(location.search).get('start'); } catch (_) { /* ignore */ } return q && V.content.scenes[q] ? 'shortcut:' + q : (V.settings.testMode && V.settings.chapter ? 'test_mode' : 'normal'); })();
   function record() {

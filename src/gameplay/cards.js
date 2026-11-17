@@ -31,15 +31,19 @@
 
   /* [Evidence Card artwork] Team-supplied card faces, mapped by what each card shows to the evidence it belongs to.
      Evidence with no entry has no artwork and shows a plain paper card instead (never another card's art).
-     - hold2_support_gap draws a measured gap, so it is used only for the four results that found movement, never for the
-       "nothing moving" results (that would state a finding the player did not get).
-     - radio_northern_star is captioned "06:30 check"; only Claire's 13:10 contact agrees a 06:30 check-in, so the Captain's
-       version of that contact does not use it. */
+     - hold2_support_gap draws a measured gap, so it is used only for the four results that found movement; the four
+       "nothing moving" results have their own "No loose movement" cards.
+     - radio_northern_star (replaced 11-17 by the team's corrected card, "Contact time: 13:10") fits both versions of the
+       13:10 contact, Claire's and the Captain's. */
   const ARTMAP = {
     EV_P_CRATE04: 'crate04_humidity', EV_P_OPTIONS: 'two_options', EV_P_CHECKS: 'crate04_checks',
+    EV_P_LOG_1130: 'terskel_log', EV_BRIEFING: 'briefing_note',
+    // four "no loose movement" cards, one per version of the nothing-moving Hold 2 result (which picture goes with which
+    // version was not specified by the team; the one showing a single inspector is Sam's solo check)
+    EV_HOLD2_OK: 'hold2_ok_b', EV_HOLD2_OK_CAPT: 'hold2_ok_c', EV_HOLD2_OK_TEAM: 'hold2_ok_a', EV_HOLD2_OK_MAREK: 'hold2_ok_d',
     EV_NIGHT_LOG: 'night_log', EV_HOLD2_TAG: 'hold2_record', EV_OLD_FAX: 'weather_fax',
     EV_WX_CLAIRE: 'pressure_log', EV_WX_CAPTAIN: 'pressure_log', EV_WX_SAM: 'pressure_log',
-    EV_RADIO_CLAIRE: 'radio_northern_star', EV_RADIO_SAM: 'radio_coast',
+    EV_RADIO_CLAIRE: 'radio_northern_star', EV_RADIO_CAPTAIN: 'radio_northern_star', EV_RADIO_SAM: 'radio_coast',
     EV_HOLD2_FOUND: 'hold2_support_gap', EV_HOLD2_FOUND_CAPT: 'hold2_support_gap', EV_HOLD2_MAREK: 'hold2_support_gap', EV_HOLD2_TEAM: 'hold2_support_gap'
   };
   const ARTS = window.VOYAGE_CARD_ART || {};
@@ -129,7 +133,7 @@
     V.log.log('card_reveal_shown', { card_id: r.id, card_type: r.type, artwork: a ? a.key : null });
     // The game carries on after ~1 s as before; an evidence card stays on screen a little longer, then files itself.
     const stay = ev ? (a ? 3000 : 2200) : 0;
-    const file = () => { n.remove(); const b = document.getElementById('btn-journal');
+    const file = () => { n.remove(); if (V.guideRefresh) V.guideRefresh(); const b = document.getElementById('btn-journal');
       if (b && !reduce) { b.classList.remove('is-bump'); void b.offsetWidth; b.classList.add('is-bump'); } };
     await sleep(reduce ? 900 : 1050);
     if (stay) setTimeout(() => { n.classList.add('is-out'); setTimeout(file, reduce ? 0 : 320); }, stay - 1050); else file();

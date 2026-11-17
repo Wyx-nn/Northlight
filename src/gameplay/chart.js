@@ -1879,8 +1879,12 @@
       if (r.kind === 'EVIDENCE' || r.kind === 'MEMORY') {
         const e = D.evidence.find(x => x.id === r.id), n = note(r.id), def = X.evidence[r.id] || {};
         const a = r.kind === 'EVIDENCE' && Cards ? Cards.art(r.id) : null;
-        const face = a ? `<button type="button" class="jr-face" data-jcard="${r.id}" aria-label="${esc(t('jr_enlarge'))}: ${esc(r.title)}"><img src="${a.src}" width="${a.w}" height="${a.h}" alt=""><span>${esc(t('jr_enlarge'))}</span></button>` : '';
-        return `${head(e ? foundWhere(e) : '')}${face ? `<div class="jr-evrow">${face}<div class="jr-evtext">` : ''}<h3 class="jr-bh">${esc(t('jr_says'))}</h3>
+        // List view: the card face sits beside the text. Evidence-cards view: the face is already selected on the left
+        // page, so the record shows only an "Enlarge card" link in the heading row (no second copy of the picture).
+        const inGrid = J.view === 'cards';
+        const face = a && !inGrid ? `<button type="button" class="jr-face" data-jcard="${r.id}" aria-label="${esc(t('jr_enlarge'))}: ${esc(r.title)}"><img src="${a.src}" width="${a.w}" height="${a.h}" alt=""><span>${esc(t('jr_enlarge'))}</span></button>` : '';
+        const zlink = a && inGrid ? `<button type="button" class="jr-zlink" data-jcard="${r.id}">${esc(t('jr_enlarge'))}</button>` : '';
+        return `${head(e ? foundWhere(e) : '')}${face ? `<div class="jr-evrow">${face}<div class="jr-evtext">` : ''}<h3 class="jr-bh${zlink ? ' has-link' : ''}">${esc(t('jr_says'))}${zlink}</h3>
           <div class="jr-doc note--${esc(n.style || 'pencil')}"><div class="note-head">${esc(n.heading || '')}</div>${figureHtml(def.figure)}<p class="note-text">${esc(n.text || '')}</p></div>
           ${h2State(r.id) ? `<h3 class="jr-bh">${esc(t('jr_attached'))}</h3><div class="jr-att"><button type="button" class="cb-btn ghost" data-jh2="${r.id}">${esc(L(['h2model', 'open'], X23.h2model.open, 'd23'))}</button></div>` : ''}${face ? '</div></div>' : ''}`;
       }
@@ -1963,7 +1967,7 @@
       ${cardView ? (shown.length ? grid : `<p class="jr-empty">${esc(t('jr_cards_none'))}</p>`) : recs.length ? (list ? `<ul class="jr-list">${list}</ul>` : `<p class="jr-empty">${esc(t('jr_none_cat', { category: t('cat_' + J.filter) }))}</p>`) : `<p class="jr-empty">${esc(t('journal_empty'))}</p>`}</section>`;
     const right = `<section class="jb-right">${J.edit ? editorHtml() : `<div class="jr-detail">${detailHtml(sel)}</div><div class="jr-bottom is-solo">${slipHtml()}</div>
       <div class="jr-legend"><span><i></i>${esc(t('lg_ink'))}</span><span><i class="l-clip"></i>${esc(t('lg_clip'))}</span><span><span class="jr-mk m-unresolved"></span>${esc(t('lg_open'))}</span><span><span class="jr-mk m-unknown"></span>${esc(t('lg_unknown'))}</span><span><i class="l-pencil"></i>${esc(t('lg_pencil'))}</span></div>`}</section>`;
-    s.innerHTML = `<div class="jb"><nav class="jb-tabs" aria-label="${esc(t('btn_journal'))}"><button type="button" class="jb-tab${J.tab === 'work' ? ' is-on' : ''}" data-jtab="work">${esc(t('tab_work'))}</button><button type="button" class="jb-tab${J.tab === 'records' ? ' is-on' : ''}" data-jtab="records">${esc(t('tab_records'))}</button><button type="button" class="jb-close" data-jclose>${esc(t('close'))} ✕</button></nav>
+    s.innerHTML = `<div class="jb"><nav class="jb-tabs" aria-label="${esc(t('btn_journal'))}"><button type="button" class="jb-tab${J.tab === 'work' ? ' is-on' : ''}" data-jtab="work">${esc(t('tab_work'))}</button><button type="button" class="jb-tab${J.tab === 'records' ? ' is-on' : ''}" data-jtab="records">${esc(t('tab_records'))}${J.tab !== 'records' && Cards && Cards.unseen() ? ` <span class="cb-count">${Cards.unseen()}</span>` : ''}</button><button type="button" class="jb-close" data-jclose>${esc(t('close'))} ✕</button></nav>
       <div class="jb-frame"><div class="jb-paper">${J.tab === 'work' && !boardUnder ? workRoHtml() : left + right}</div></div></div>`;
     s.hidden = false;
     if (focus) { const f = s.querySelector(focus); if (f) f.focus({ preventScroll: true }); }

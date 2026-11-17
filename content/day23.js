@@ -40,7 +40,15 @@ window.VOYAGE_CONTENT = {
 
   /* Contextual guidance (onboarding UI, not story). */
   prompts: {
-    d23_journal: 'Open the Captain’s Journal on the desk to plan today’s work. You can look around first.'
+    d23_tour: 'Before work starts at nine, you can move around the ship and talk to the crew.',
+    'd23_tour:door_deck': 'Out to the foredeck and Hold 2',
+    'd23_tour:stairs_mess': 'Down to the mess',
+    'd23_tour:claire_talk': 'Talk to the crew',
+    'd23_tour:chart_table': 'Plan today’s work here when you’re ready',
+    'd23_deck_tour:hold2_below': 'Go below to Hold 2',
+    'd23_deck_tour:hold2_hatch': 'Inspection record',
+    'd23_deck_tour:sam_talk': 'Talk to Sam',
+    d23_journal: 'When you’re ready, open the Captain’s Journal to plan today’s work.'
   },
 
   characters: {
@@ -87,7 +95,12 @@ window.VOYAGE_CONTENT = {
       ],
       // [revision 11-17] Straight after the briefing the next step is pointed out: the Captain's Journal on the desk (the
       // same book as on Day 22). It stays until the player opens it, and comes back if they wander off and return.
-      onEnter: [{ guide: { id: 'd23_journal', target: 'chart_table' }, if: '!plan_committed' }],
+      // [11-17c] First an overview of where the player can go and what they can do (four places lit, nothing dimmed, gone
+      // at the first use of anything). The Journal is lit on its own only afterwards, and without dimming.
+      onEnter: [
+        { guide: { id: 'd23_tour', tour: ['door_deck', 'stairs_mess', 'claire_talk', 'chart_table'], next: { id: 'd23_journal', target: 'chart_table', soft: true } }, if: '!plan_committed' },
+        { hint: 'map', if: '!plan_committed' }
+      ],
       hotspots: [
         // The id stays 'chart_table' (logs, tests and the Journal's Today's Work tab use it); the object is now the Journal
         // book on the desk. The chart beside it opens the Map; Jonas's night watch log is its own notebook on the console.
@@ -153,6 +166,8 @@ window.VOYAGE_CONTENT = {
       actors: [
         { id: 'sam', x: 64.5, bottom: 6, h: 21 }
       ],
+      // [11-17c] First time on the foredeck: the way below, the hatch record and Sam are pointed out once.
+      onEnter: [{ guide: { id: 'd23_deck_tour', tour: ['hold2_below', 'hold2_hatch', 'sam_talk'] } }, { hint: 'look_again' }],
       back: { to: 'd23_bridge', label: 'Back to the wheelhouse', transition: 'fade' },
       hotspots: [
         { id: 'horizon', label: 'Look out at the horizon', kind: 'optional', rect: [330, 330, 940, 240],
@@ -501,7 +516,7 @@ window.VOYAGE_CONTENT = {
 
     /* 14:00 · The single conditional revision: what moving Marek would cost, then the spoken confirmation. */
     mid_marek_cost: [
-      { who: 'marek', note: 'on the engine-room phone', voice: 'NL-MAREK-013', text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. Pull me away now, and the engine work stays half-done.' }
+      { who: 'marek', note: 'on the engine-room phone', /* voice: 'NL-MAREK-013' — wording changed 11-17; re-enable when the new take is in */ text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. If you take me off this now, the engine work stays half-done.' }
     ],
     rev_moved: [
       { who: 'captain', text: 'Leave the engine work there, Marek. Sam needs your help securing the cargo.' },

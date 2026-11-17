@@ -1,6 +1,6 @@
 # Northlight: The Final Passage
 
-This repository contains the V2.3 Environments prototype. It runs as a static web project without a build step.
+This repository contains the Northlight V2.3 prototype, updated to the November 17 revision. It runs as a static web project without a build step.
 
 ## Run locally
 

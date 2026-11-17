@@ -14,7 +14,7 @@ VoyagePack.meta({
   // v2.1: dialogue delivery modes (ambient coffee scene, grouped Day 23 briefing). Exported logs carry this build so
   // sessions with the new delivery can be told apart from v2.0 ones (line_shown / line_advanced counts differ).
   // v2.2: Northlight UI shell (style guide Phase 1) on the prototype: top bar, timeline, dialogue panel, choices, documents.
-  build: 'voyage-proto-v2.3-playtest-cards',
+  build: 'voyage-proto-v2.3-hints',
   start: 'd22_wheelhouse',
   chapters: [
     { id: 'prologue', scene: 'd22_wheelhouse', label: 'Prologue' },

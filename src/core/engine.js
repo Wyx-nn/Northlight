@@ -369,8 +369,17 @@
             const sp = document.createElement('span');
             sp.className = 'hs-tip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
             sp.textContent = tip; b.appendChild(sp); b.classList.add('has-tip');
+            if (State.guide.soft) b.classList.add('is-soft');   // lit, but the room does not dim: the player may do other things first
             dom.hotspots.classList.add('has-spot');
           }
+        }
+        // [11-17c] Overview ("tour"): several places lit at once, each with a short label, nothing dimmed, nothing required.
+        const chip = Guide.tourTip(h);
+        if (chip && h.rect) {
+          const [gx, gy, gw, gh] = h.rect, cx = gx + gw / 2;
+          const sp = document.createElement('span');
+          sp.className = 'hs-chip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
+          sp.textContent = chip; b.appendChild(sp); b.classList.add('is-tour');
         }
         b.addEventListener('click', e => { e.stopPropagation(); onHotspot(h); });
         dom.hotspots.appendChild(b);
@@ -389,7 +398,9 @@
   async function onHotspot(h) {
     if (State.busy || State.ended) return;
     State.busy = true; Hotspots.clear(); Nudge.stop();
-    if (Guide.isTarget(h)) Guide.done('target_used');
+    // (compared directly, so that using the target while it is not lit yet, e.g. during spoken lines, still completes the step)
+    if (State.guide && State.guide.target === h.id && State.guide.scene === State.scene) Guide.done('target_used');
+    else Guide.used(h.id);
     const kind = h.kind || 'optional';
     State.lastRect = h.rect || null;
     let repeat = false;
@@ -397,7 +408,7 @@
     else { State.stats.optional[h.id] = (State.stats.optional[h.id] || 0) + 1; State.stats.optionalClicks++; repeat = State.stats.optional[h.id] > 1; }
     Log.log('hotspot_click', { id: h.id, kind, label: h.label, step: h.step || null, repeat, as: h.type === 'button' ? 'button' : 'object' });
     try { await run(h.onClick, { hotspot: h }); } catch (err) { console.error(err); }
-    State.busy = false; Hotspots.render(); Nudge.start();
+    State.busy = false; Guide.flush(); Hotspots.render(); Nudge.start();
   }
 
   async function goBack(back) {
@@ -749,6 +760,7 @@
       if (this.run !== r) return;
       clearTimeout(r.timer); this.run = null; this.hide();
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how });
+      Guide.afterAmbient();
     },
     hide() { const n = this.el; if (n) { n.classList.remove('is-on'); n.hidden = true; } Actors.speaking(null); Markers.clear(); },
     // Stop now (a blocking line, a note, a scene change, the player's ×). Lines not shown yet keep their state actions.
@@ -760,6 +772,7 @@
       Log.log('ambient_stopped', { dialogue: r.id, reason, shown: r.items.filter(it => it.shown).map(it => it.idx), not_shown: rest.map(it => it.idx) });
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how: reason });
       if (State.scene === r.scene) for (const it of rest) await relocateActions(it.ln.do, 'ambient_' + reason);
+      Guide.afterAmbient();
     }
   };
 
@@ -1192,6 +1205,7 @@
       State.busy = true; Hotspots.clear(); Nudge.stop();
       await Ambient.stop('scene_change');       // [V2] ambient lines belong to their scene; their state actions stay there
       if (State.guide && State.guide.scene !== id) Guide.clear('scene_change');
+      State.guideNext = null;
       const tr = Transition[transition] || Transition.fade;
       await tr.out(sc);
       if (State.scene) {
@@ -1321,6 +1335,7 @@
       dom.tut.hidden = !text;
       // With a spotlight target the same sentence is shown beside the target; the banner stays for screen readers only.
       dom.tut.classList.toggle('is-sr', !!(State.guide && State.guide.target && key === State.guide.id));
+      if (State.guide && key === State.guide.id && Guide.quiet()) dom.tut.hidden = true;   // not during spoken lines or a card reveal
     },
     show(key) {
       const prev = State.prompt;
@@ -1337,15 +1352,48 @@
      current scene. Using that hotspot completes the step (it is never shown again in this run); leaving the
      scene clears it without completing it. Nothing here sets a story flag, opens a note or grants a card. */
   const Guide = {
+    /* o.target  one lit target with its instruction beside it (o.soft: lit without dimming the room)
+       o.tour    [hotspot ids]: an overview; each gets a short label (prompts['<id>:<hotspot>']), nothing dims; it ends the
+                 moment the player uses anything in the room or presses Look Around
+       o.after   'explore': wait until the player has used something in this room (or Look Around) before showing
+       o.next    a guide to show (in the same room) once this one is over */
     show(o) {
       if (!o || !o.id) return;
-      if (State.onboarding['guide:' + o.id] === 'done') return;
-      State.guide = { id: o.id, target: o.target || null, scene: State.scene };
-      Log.log('guide_shown', { id: o.id, target: o.target || null });
+      if (State.onboarding['guide:' + o.id] === 'done') { if (o.next) this.show(o.next); return; }
+      if (o.after === 'explore' && !o._ready) { State.guideNext = { o: Object.assign({}, o, { _ready: true }), scene: State.scene, armed: false }; return; }
+      State.guide = { id: o.id, target: o.target || null, soft: !!o.soft, tour: o.tour || null, next: o.next || null, scene: State.scene };
+      Log.log('guide_shown', { id: o.id, target: o.target || null, tour: o.tour || undefined, soft: o.soft || undefined });
       Tut.show(o.id);
       if (!State.busy) { Hotspots.render(); Nudge.start(); }
     },
-    isTarget(h) { const g = State.guide; return !!(g && g.target && h && g.scene === State.scene && g.target === h.id); },
+    // [revision 11-17b] While ambient lines are still being spoken the target is not lit yet: the spotlight comes on when
+    // the conversation ends (or the player closes it). The object itself stays usable throughout.
+    isTarget(h) { const g = State.guide; return !!(g && g.target && h && g.scene === State.scene && g.target === h.id && !this.quiet()); },
+    afterAmbient() { if (State.guide && State.started && !State.busy && !State.ended) { Hotspots.render(); Tut.draw(); } },
+    // Nothing is lit while lines are being spoken or a new card is being shown; it comes on when they are over.
+    quiet() { return !!Ambient.run || !!document.querySelector('.stamp'); },
+    tourTip(h) {
+      const g = State.guide; if (!g || !g.tour || !h || g.scene !== State.scene || g.tour.indexOf(h.id) < 0 || this.quiet()) return '';
+      const k = g.id + ':' + h.id; return (Settings.lang !== 'en' && at(['prompts', k])) || (C.prompts && C.prompts[k]) || '';
+    },
+    // The player used something in the room (id) or pressed Look Around (null).
+    used(id) {
+      const g = State.guide;
+      if (g && g.tour && g.scene === State.scene) {
+        State.onboarding['guide:' + g.id] = 'done';
+        const nx = g.next; this.clear(id ? 'used:' + id : 'look_around', true);
+        if (nx) { if (id && nx.target === id) State.onboarding['guide:' + nx.id] = 'done'; else State.guideNext = { o: Object.assign({}, nx, { _ready: true }), scene: State.scene, armed: true }; }
+      } else if (State.guideNext && State.guideNext.scene === State.scene) {
+        if (id && State.guideNext.o.target === id) { State.onboarding['guide:' + State.guideNext.o.id] = 'done'; State.guideNext = null; }
+        else State.guideNext.armed = true;   // the player has started exploring this room
+      }
+    },
+    // Show a waiting guide once the player is free again in the room it belongs to. Returns true if one was shown.
+    flush() {
+      const n = State.guideNext; if (!n || !n.armed || State.guide) return false;
+      if (n.scene !== State.scene) { State.guideNext = null; return false; }
+      State.guideNext = null; const b = State.busy; State.busy = true; this.show(n.o); State.busy = b; return !!State.guide;
+    },
     done(reason) {
       const g = State.guide; if (!g) return;
       State.onboarding['guide:' + g.id] = 'done';
@@ -1356,7 +1404,8 @@
       State.guide = null;
       Log.log(done ? 'guide_done' : 'guide_cleared', { id: g.id, reason });
       if (State.prompt === g.id) Tut.show(null);
-      dom.hotspots.querySelectorAll('.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
+      dom.hotspots.querySelectorAll('.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip', 'is-soft'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
+      dom.hotspots.querySelectorAll('.is-tour').forEach(n => { n.classList.remove('is-tour'); const tp = n.querySelector('.hs-chip'); if (tp) tp.remove(); });
       dom.hotspots.classList.remove('has-spot');
     }
   };
@@ -1404,6 +1453,7 @@
     dom.hotspots.classList.add('is-revealed'); dom.actors.classList.add('show-names');
     State.stats.looks++;
     Log.log('look_around', { visible: n });
+    Guide.used(null); if (Guide.flush()) { Hotspots.render(); dom.hotspots.classList.add('is-revealed'); }
     clearTimeout(lookAround.t);
     lookAround.t = setTimeout(() => { dom.hotspots.classList.remove('is-revealed'); dom.actors.classList.remove('show-names'); }, 2600);
   }
@@ -1719,7 +1769,7 @@
 
   /* ── Public API for extension and testing ───────────────────────────── */
   window.Voyage = {
-    content: C, i18n: I18N, art: ART, state: State, settings: Settings, log: Log, guide: Guide, docInspect: DocInspect, conditions: Conditions,
+    content: C, i18n: I18N, art: ART, state: State, settings: Settings, log: Log, guide: Guide, guideRefresh: () => Guide.afterAmbient(), docInspect: DocInspect, conditions: Conditions,
     run, registerAction, test, setLanguage, ambient: Ambient, voice: Voice, readMs, title: Title,
     go: (id, transition) => Scene.go(id, transition),
     onEvent: fn => Log.on(fn),

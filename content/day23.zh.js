@@ -17,7 +17,15 @@
 window.VOYAGE_I18N = window.VOYAGE_I18N || {};
 window.VOYAGE_I18N.zh = {
   prompts: {
-    d23_journal: '打开桌上的船长手记，安排今天的工作。也可以先四处看看。'
+    d23_tour: '九点开工前，你可以在船上走动，和船员交谈。',
+    'd23_tour:door_deck': '去前甲板和 2 号货舱',
+    'd23_tour:stairs_mess': '下到餐厅',
+    'd23_tour:claire_talk': '可以和船员交谈',
+    'd23_tour:chart_table': '准备好了，在这里安排今天的工作',
+    'd23_deck_tour:hold2_below': '下到 2 号货舱',
+    'd23_deck_tour:hold2_hatch': '检查记录',
+    'd23_deck_tour:sam_talk': '和 Sam 交谈',
+    d23_journal: '准备好了，就打开船长手记，安排今天的工作。'
   },
   label: '简体中文',
 

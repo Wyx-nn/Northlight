@@ -57,7 +57,43 @@ window.VOYAGE_CARD_ART = {
   "radio_northern_star": {
     "src": "assets/images/evidence/radio_northern_star.webp",
     "w": 640,
-    "h": 846,
-    "file": "fc3a9845-bf16-4b7e-90e4-f073e9775ad9.png"
+    "h": 842,
+    "file": "Northern_Star_Contact_Evidence_Card-12.png"
+  },
+  "terskel_log": {
+    "src": "assets/images/evidence/terskel_log.webp",
+    "w": 640,
+    "h": 891,
+    "file": "Terskel_Cove_Captain_s_Log.png"
+  },
+  "briefing_note": {
+    "src": "assets/images/evidence/briefing_note.webp",
+    "w": 640,
+    "h": 892,
+    "file": "Captain_s_Morning_Briefing_Note.png"
+  },
+  "hold2_ok_a": {
+    "src": "assets/images/evidence/hold2_ok_a.webp",
+    "w": 640,
+    "h": 895,
+    "file": "Cargo_Hold_Evidence_Card.png"
+  },
+  "hold2_ok_b": {
+    "src": "assets/images/evidence/hold2_ok_b.webp",
+    "w": 640,
+    "h": 898,
+    "file": "Vintage_Cargo_Hold_Inspection_Card.png"
+  },
+  "hold2_ok_c": {
+    "src": "assets/images/evidence/hold2_ok_c.webp",
+    "w": 640,
+    "h": 897,
+    "file": "Secured_Cargo_Hold_Evidence_Card.png"
+  },
+  "hold2_ok_d": {
+    "src": "assets/images/evidence/hold2_ok_d.webp",
+    "w": 640,
+    "h": 888,
+    "file": "Maritime_Cargo_Hold_Inspection_Card.png"
   }
 };
