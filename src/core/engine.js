@@ -1,0 +1,1739 @@
+/* engine.js */
+/* engine.js */
+/*
+ * Voyage Game — prototype engine
+ * Content-agnostic: reads window.VOYAGE_CONTENT (English story and structure),
+ * window.VOYAGE_I18N (other languages, same structure) and window.VOYAGE_ART (pictures).
+ * No story text lives here. Public API on window.Voyage (see the bottom of this file).
+ */
+(function () {
+  'use strict';
+
+  const C = window.VOYAGE_CONTENT;
+  const ART = window.VOYAGE_ART;
+  const I18N = window.VOYAGE_I18N || {};
+  if (!C || !ART) {
+    document.body.insertAdjacentHTML('afterbegin', '<p style="padding:16px;color:#fff">The content or art file did not load. Check that the content/ folder and art.js sit next to index.html.</p>');
+    return;
+  }
+
+  const SW = 1600, SH = 1000;
+  // [V2.2 UI shell] Choice-type icons (talk / document / leave), from the UI style guide preview.
+  const CHOICE_ICON = {
+    talk: '<svg class="choice-kind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h16v11H10l-4 3.5V16H4z"/></svg>',
+    inspect: '<svg class="choice-kind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/></svg>',
+    leave: '<svg class="choice-kind" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 6l-6 6 6 6"/></svg>'
+  };
+  const reduceMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const D = ms => (reduceMotion ? Math.min(ms, 60) : ms);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const $ = s => document.querySelector(s);
+  const pct = (v, total) => (v / total * 100).toFixed(3) + '%';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? vars[k] : m));
+  const cfg = Object.assign({ beginDayMode: 'auto', idleNudgeMs: 20000 }, (C.meta && C.meta.config) || {});
+
+  const dom = {
+    hud: $('#hud'), hudPeriod: $('#hud-period'), hudWhere: $('#hud-where'), hudWhen: $('#hud-when'),
+    tl: $('#hud-timeline'), tlDone: $('#tl-done'), tlShip: $('#tl-ship'), tlNow: $('#tl-now'), tlFirst: $('#tl-first'), tlLast: $('#tl-last'),
+    frame: $('#frame'), stage: $('#stage'), world: $('#world'), art: $('#art'), fg: $('#fg'), actors: $('#actors'), markers: $('#markers'), tut: $('#tut'),
+    stageTag: $('#stage-tag'), hotspots: $('#hotspots'), inspect: $('#inspect'), note: $('#note'), title: $('#title'),
+    veil: $('#veil'), start: $('#start'), btnStart: $('#btn-start'), startLang: $('#start-lang'),
+    dlg: $('#dialogue'), dlgName: $('#dlg-name'), dlgTag: $('#dlg-tag'), dlgNote: $('#dlg-note'), dlgText: $('#dlg-text'), dlgSr: $('#dlg-sr'),
+    dlgChoices: $('#dlg-choices'), dlgHint: $('#dlg-hint'), btnHistory: $('#btn-history'), btnAuto: $('#btn-auto'),
+    btnLook: $('#btn-look'), btnSound: $('#btn-sound'), btnSettings: $('#btn-settings'), btnTest: $('#btn-test'),
+    panel: $('#panel'), panelTitle: $('#panel-title'), panelBody: $('#panel-body'), panelClose: $('#panel-close')
+  };
+
+  /* ── Settings (remembered per browser when storage is available) ─────── */
+  const Settings = { lang: 'en', speed: 'normal', auto: false, sound: true, outlines: 'hover', placeholders: true, testMode: false, chapter: '' };
+  try { Object.assign(Settings, JSON.parse(localStorage.getItem('voyage.proto.settings') || '{}')); } catch (_) { /* storage unavailable */ }
+  if (location.hash === '#test') Settings.testMode = true;
+  if (location.hash === '#zh') Settings.lang = 'zh';
+  if (location.hash === '#en') Settings.lang = 'en';
+  if (Settings.lang !== 'en' && !I18N[Settings.lang]) Settings.lang = 'en';
+  const saveSettings = () => { try { localStorage.setItem('voyage.proto.settings', JSON.stringify(Settings)); } catch (_) { /* ignore */ } };
+  const SPEED_MS = { slow: 38, normal: 22, fast: 9, instant: 0 };
+
+  /* ── Language ───────────────────────────────────────────────────────── */
+  const UI_EN = {
+    now: 'Now', memory: 'Memory', memory_tag: 'Memory · {where}',
+    look: 'Look around', sound_on: 'Sound on', sound_off: 'Sound off', settings: 'Settings', test_data: 'Test data',
+    start_kicker: 'Voyage Game · Low-fi prototype', start_title: 'Prologue',
+    start_help: 'Click or tap things in the room to look closer. Click, tap or press Space to move dialogue on. “Look around” shows what you can interact with.',
+    start: 'Start', rotate_tip: 'Tip: turn your phone sideways for a larger view',
+    history: 'History', auto: 'Auto', continue: 'Continue ▸', placeholder: 'Placeholder', close: 'Close', back: 'Back',
+    you_said: 'You: “{t}”', you: 'You', your_reply: 'Your reply', choose_reply: 'Choose a reply.',
+    language: 'Language', text_speed: 'Text speed', slow: 'Slow', normal: 'Normal', fast: 'Fast', instant: 'Instant',
+    auto_advance: 'Auto-advance', off: 'Off', on: 'On', sound: 'Sound', outlines: 'Hotspot outlines', on_hover: 'On hover', always: 'Always',
+    facilitator: 'Facilitator tools', test_mode: 'Test mode',
+    test_off_help: 'Test mode adds a “Test data” button with session counts and the event log. Leave it off when a player is testing. Adding {code} to the page address also turns it on.',
+    test_on_help: '{n} events recorded in this session. The log lives only in this tab; copy it before reloading.',
+    test_data_btn: 'Test data', copy_log: 'Copy log (JSON)', recent_events: 'Recent events', restart: 'Restart prologue', copied: 'Copied',
+    copy_blocked: 'Copying was blocked here. Select the text below and copy it.',
+    history_title: 'Dialogue so far', history_empty: 'Nothing has been said yet.',
+    sum_title: 'Test data', sum_finished: 'Prologue finished.', sum_running: 'Prologue still in progress.',
+    sum_note: 'These counts describe what this player did. They are not a measure of learning, and opening more hotspots is not a better result.',
+    playtime: 'Total playtime', target: 'design target about 2–4 min', required: 'Required interactions', design_min: 'design minimum {n}',
+    optional: 'Optional hotspots', none_opened: 'None opened', dialogue: 'Dialogue', lines_adv: '{n} lines advanced', early: '{n} finished early', median: 'median {s} s on screen', auto_n: '{n} automatic',
+    reply: 'Reply chosen', hints: 'Hints', look_n: 'Look around ×{n}', nudge_n: 'idle nudges ×{n}', back_btn: 'Back button', empty_clicks: 'Clicks on empty spots', lang_used: 'Language used',
+    scene: 'Scene', time: 'Time', not_started: 'Not started',
+    g_pause: 'Pause', g_resume: 'Resume', g_replay: 'Replay', g_skip: 'Skip', g_progress: '{i} / {n}', hide_subtitles: 'Hide subtitles', not_shown: '(not shown)',
+    hud_map: 'Map', hud_voyage: 'Voyage', tl_day: 'Day {d}', tl_due: 'Day 28, 07:30 ST',
+    tl_label: '{day} of the voyage. Delivery deadline: {due}. This shows time passed, not distance travelled.',
+    k_talk: 'Conversation', k_inspect: 'Opens a document', k_leave: 'Ends the conversation', choose_hint: 'Choose a reply. Number keys work too.',
+    hp_v_title: 'Voyage', hp_v_deadline: 'Delivery deadline', hp_v_fixed: 'fixed', hp_v_morale: 'Crew morale',
+    hp_v_journal: 'Reports on the ship and the cargo are in the Captain’s Journal.',
+    hp_m_title: 'Map', hp_m_body: 'The navigation chart is not in this version yet. Opening it will never commit a route.', hp_close: 'Close',
+    clock_fmt: '{t} ST', start_from: 'Start from', start_from_help: 'Facilitators only. Applies the next time Start is pressed (use Restart if a session is already running).'
+  };
+  const LANG_NAMES = { en: 'English', zh: (I18N.zh && I18N.zh.label) || '简体中文' };
+  const Z = () => (Settings.lang !== 'en' ? I18N[Settings.lang] : null);
+  // Content can override English UI strings (meta.ui), e.g. the start card of a different day.
+  const UI_OVR = (C.meta && C.meta.ui) || {};
+  const ui = (key, vars) => { const z = Z(); const v = z && z.ui && z.ui[key] != null ? z.ui[key] : (UI_OVR[key] != null ? UI_OVR[key] : UI_EN[key]); return vars ? fill(v, vars) : (v != null ? v : key); };
+  const at = (path) => { let o = Z(); for (const k of path) { if (o == null) return undefined; o = o[k]; } return o; };
+  // Pick a field from the translated node when it exists, otherwise from the English one.
+  const pick = (en, zh, field) => (zh && zh[field] != null ? zh[field] : (en ? en[field] : undefined));
+  const sceneText = (id, field) => { const sc = C.scenes[id] || {}; const z = at(['scenes', id]); return pick(sc, z, field); };
+  const hotspotLabel = (sceneId, h) => { const z = at(['scenes', sceneId, 'hotspots', h.lkey || h.id]); return z != null ? z : h.label; };
+
+  /* ── State ──────────────────────────────────────────────────────────── */
+  const newStats = () => ({ required: [], optional: {}, optionalClicks: 0, advances: 0, autoAdvances: 0, early: 0, looks: 0, nudges: 0, backs: 0, misses: 0, choices: [], dwell: {}, langs: {} });
+  const State = {
+    scene: null, flags: {}, visited: {}, busy: true, started: false, ended: false, sceneT: 0, lastRect: null,
+    artPatch: {}, actorPatch: {}, clock: {}, availSeen: {}, prompt: null, stats: newStats(),
+    // UI-only onboarding state (never read by story conditions): which guidance steps are done, which tutorials were shown.
+    onboarding: {}, guide: null,
+    // [v0.9] Documents examined in the document inspector: { id: { opened, regions: { regionId: count } } }.
+    // A record of what the player looked at; never read by a story condition and never proof of interpretation.
+    docs: {}
+  };
+
+  /* ── Event log (stable IDs only; English labels kept for readability) ── */
+  const Log = {
+    session: null, t0: performance.now(), startedAt: null, events: [], listeners: [], seq: 0, ctx: null,
+    start() { this.session = 'vg-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); this.t0 = performance.now(); this.startedAt = new Date().toISOString(); this.events = []; this.seq = 0; },
+    now() { return Math.round(performance.now() - this.t0); },
+    log(type, data) {
+      // [telemetry v2] seq is a monotonic event number; ctx (telemetry.js) adds phase and ship_time. The event's own data wins.
+      let cx = null; if (this.ctx) { try { cx = this.ctx(); } catch (_) { cx = null; } }
+      const e = Object.assign({ t: this.now(), type, scene: State.scene, lang: Settings.lang, seq: ++this.seq }, cx, data || {});
+      this.events.push(e);
+      for (const fn of this.listeners) { try { fn(e); } catch (_) { /* listener errors never stop the game */ } }
+      return e;
+    },
+    on(fn) { this.listeners.push(fn); },
+    export() { return { session: this.session, started_at: this.startedAt, build: C.meta.build, script: C.meta.script, config: cfg, settings: Object.assign({}, Settings), summary: summaryData(), events: this.events }; }
+  };
+
+  /* ── Generic "advance" input: click/tap on the stage, Space, Enter, → ── */
+  const Input = {
+    stack: [],
+    push(fn) { const h = { fn, at: performance.now() }; this.stack.push(h); return h; },
+    pop(h) { const i = this.stack.indexOf(h); if (i >= 0) this.stack.splice(i, 1); },
+    fire(src) {
+      const h = this.stack[this.stack.length - 1];
+      if (!h) return false;
+      if (performance.now() - h.at < 180) return true; // swallow accidental double taps
+      h.fn(src); return true;
+    }
+  };
+  function waitAdvance() {
+    let h;
+    const p = new Promise(res => { h = Input.push(src => res(src || 'input')); });
+    p.cancel = () => Input.pop(h);
+    p.then(() => Input.pop(h));
+    return p;
+  }
+
+  /* ── Conditions and actions ─────────────────────────────────────────── */
+  // A condition is a flag name, or 'card:ID' (the Captain holds that card; see cards.js), optionally negated with '!'.
+  // [v0.9.1] card conditions let lines name the crew member's actual report (e.g. card:EV_RADIO_CLAIRE).
+  const Conditions = { card: () => false };
+  const holds = c => (c.startsWith('card:') ? !!Conditions.card(c.slice(5)) : !!State.flags[c]);
+  function test(cond) {
+    if (!cond) return true;
+    return [].concat(cond).every(c => (c[0] === '!' ? !holds(c.slice(1)) : holds(c)));
+  }
+  const Actions = {};
+  function registerAction(name, fn) { Actions[name] = fn; }
+  async function run(list, ctx) {
+    for (const a of list || []) {
+      if (a.if && !test(a.if)) continue;
+      const key = Object.keys(a).find(k => k !== 'if' && Actions[k]);
+      if (!key) { console.warn('[voyage] unknown action', a); continue; }
+      await Actions[key](a[key], a, ctx || {});
+    }
+  }
+
+  /* ── Ambient sound (synthesised; no audio files) ────────────────────── */
+  const Sound = {
+    ctx: null, out: null, filt: null, beds: {}, ok: false, last: null,
+    BASE: { engine: 0.2, sea: 0.34, wind: 0.3 },
+    start() {
+      if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        const ctx = new AC(); this.ctx = ctx;
+        this.out = ctx.createGain(); this.out.gain.value = Settings.sound ? 1 : 0;
+        this.filt = ctx.createBiquadFilter(); this.filt.type = 'lowpass'; this.filt.frequency.value = 16000;
+        this.filt.connect(this.out); this.out.connect(ctx.destination);
+        this.beds.engine = this.engine();
+        this.beds.sea = this.noiseBed('brown', 'lowpass', 520, 0.09, 0.7);
+        this.beds.wind = this.noiseBed('white', 'bandpass', 1100, 0.06, 0.6);
+        this.ok = true;
+        if (this.last) this.scene(this.last);
+      } catch (_) { this.ctx = null; this.ok = false; }
+    },
+    buffer(kind) {
+      const ctx = this.ctx, n = ctx.sampleRate * 4, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < n; i++) {
+        const w = Math.random() * 2 - 1;
+        if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w * 0.5;
+      }
+      return b;
+    },
+    lfo(rate, depth, target) {
+      const o = this.ctx.createOscillator(); o.frequency.value = rate;
+      const g = this.ctx.createGain(); g.gain.value = depth;
+      o.connect(g); g.connect(target); o.start();
+    },
+    noiseBed(kind, type, freq, rate, depth) {
+      const ctx = this.ctx, src = ctx.createBufferSource(); src.buffer = this.buffer(kind); src.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = type === 'bandpass' ? 0.6 : 0.7;
+      const swell = ctx.createGain(); swell.gain.value = 1 - depth / 2; this.lfo(rate, depth / 2, swell.gain);
+      const level = ctx.createGain(); level.gain.value = 0;
+      src.connect(f); f.connect(swell); swell.connect(level); level.connect(this.filt); src.start();
+      return level;
+    },
+    engine() {
+      const ctx = this.ctx;
+      const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 55;
+      const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 110;
+      const g2 = ctx.createGain(); g2.gain.value = 0.35;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 320; lp.Q.value = 1.5;
+      const thrum = ctx.createGain(); thrum.gain.value = 0.6; this.lfo(3.1, 0.38, thrum.gain);
+      const level = ctx.createGain(); level.gain.value = 0;
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(thrum); thrum.connect(level); level.connect(this.filt);
+      o1.start(); o2.start();
+      return level;
+    },
+    scene(spec) {
+      this.last = spec || {};
+      if (!this.ok) return;
+      const t = this.ctx.currentTime, s = this.last;
+      for (const k of ['engine', 'sea', 'wind']) this.beds[k].gain.setTargetAtTime((s[k] || 0) * this.BASE[k], t, 0.6);
+      this.filt.frequency.setTargetAtTime(s.muffle ? 700 : 16000, t, 0.4);
+    },
+    setOn(on) { if (on) this.start(); if (this.ok) this.out.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.08); }
+  };
+
+  /* ── HUD ─────────────────────────────────────────────────────────────── */
+  const HUD = {
+    set(id) {
+      const sc = C.scenes[id]; if (!sc) return;
+      const mem = sc.period === 'memory';
+      dom.hud.classList.toggle('is-memory', mem);
+      dom.frame.classList.toggle('is-memory', mem);
+      dom.hudPeriod.textContent = mem ? ui('memory') : ui('now');
+      const clock = State.clock[id];
+      const field = f => (f === 'time' && clock ? ui('clock_fmt', { t: clock }) : sceneText(id, f));
+      const where = ['day', 'place', 'time'].map(field).filter(Boolean).join(' · ');
+      // [V2.2 UI shell] Two lines: "Day 23 · 08:30 ST" over the place. Without the shell markup, the old single line.
+      if (dom.hudWhen) {
+        dom.hudWhen.textContent = ['day', 'time'].map(field).filter(Boolean).join(' · ');
+        dom.hudWhere.textContent = field('place') || '';
+      } else dom.hudWhere.textContent = where;
+      dom.stageTag.textContent = mem ? ui('memory_tag', { where }) : '';
+      this.timeline(sceneText(id, 'day'));
+    },
+    // [V2.2 UI shell] Voyage timeline: time elapsed (Day 1 → the delivery day), not distance. The ship sits at the day the
+    // scene is on (Day 11 in the Prologue memory). Read-only: it shows the scene's own day text and changes nothing.
+    timeline(dayText) {
+      if (!dom.tl) return;
+      const last = (C.meta && C.meta.voyage && C.meta.voyage.deadlineDay) || 28;
+      const m = String(dayText || '').match(/\d+/), d = m ? Math.min(last, Math.max(1, +m[0])) : null;
+      dom.tl.hidden = d == null;
+      if (d == null) return;
+      const pct = ((d - 1) / (last - 1) * 100).toFixed(2) + '%';
+      dom.tlDone.style.width = pct; dom.tlShip.style.left = pct;
+      dom.tlNow.textContent = dayText;
+      dom.tlFirst.textContent = ui('tl_day', { d: 1 }); dom.tlLast.textContent = ui('tl_day', { d: last });
+      const label = ui('tl_label', { day: dayText, due: ui('tl_due') });
+      dom.tl.setAttribute('aria-label', label); dom.tl.title = label;
+    }
+  };
+
+  /* ── Actors (placeholder crew figures) ──────────────────────────────── */
+  const Actors = {
+    nodes: {}, specs: {},
+    render(list) {
+      dom.actors.innerHTML = ''; this.nodes = {}; this.specs = {};
+      const patch = State.actorPatch[State.scene] || {};
+      for (const base of list || []) {
+        const a = Object.assign({}, base, patch[base.id] || {});
+        const ch = C.characters[a.id]; if (!ch) continue;
+        const wPct = a.h * 0.3125; // figure is 1:2, stage is 16:10
+        const n = document.createElement('div');
+        n.className = 'actor' + (a.hidden ? ' is-hidden' : '');
+        n.style.left = (a.x - wPct / 2) + '%';
+        n.style.width = wPct + '%';
+        n.style.height = a.h + '%';
+        n.style.bottom = (a.bottom || 0) + '%';
+        n.style.setProperty('--c', ch.color);
+        n.innerHTML = ART.actor(a.id, ch, a) + `<span class="actor-name">${esc(ch.name)}</span>`;
+        dom.actors.appendChild(n);
+        this.nodes[a.id] = n; this.specs[a.id] = a;
+      }
+    },
+    speaking(id) {
+      const onStage = id && this.nodes[id] && !this.nodes[id].classList.contains('is-hidden');
+      for (const [k, n] of Object.entries(this.nodes)) {
+        n.classList.toggle('is-speaking', k === id && !!onStage);
+        n.classList.toggle('is-dim', !!onStage && k !== id);
+      }
+    },
+    remember(id, change) {
+      const s = State.scene; if (!s) return;
+      State.actorPatch[s] = State.actorPatch[s] || {};
+      State.actorPatch[s][id] = Object.assign({}, State.actorPatch[s][id], change);
+    },
+    update(o) {
+      const n = this.nodes[o.id]; if (!n) return;
+      if ('prop' in o) {
+        const spec = Object.assign({}, this.specs[o.id], { prop: o.prop });
+        this.specs[o.id] = spec;
+        const svgEl = n.querySelector('svg');
+        if (svgEl) svgEl.outerHTML = ART.actor(o.id, C.characters[o.id], spec);
+        this.remember(o.id, { prop: o.prop });
+      }
+      if (o.show) { n.classList.remove('is-hidden', 'exit-down', 'exit-fade'); n.classList.add('enter-' + (o.enter || 'fade')); this.remember(o.id, { hidden: false }); }
+      if (o.hide) { n.classList.remove('enter-up', 'enter-fade'); n.classList.add('exit-' + (o.exit || 'fade')); setTimeout(() => n.classList.add('is-hidden'), D(650)); this.remember(o.id, { hidden: true }); }
+    }
+  };
+
+  const Markers = {
+    show(o) {
+      const m = document.createElement('div'); m.className = 'marker';
+      m.style.left = pct(o.x, SW); m.style.top = pct(o.y, SH);
+      if (o.who && C.characters[o.who]) m.style.setProperty('--c', C.characters[o.who].color);
+      dom.markers.appendChild(m);
+    },
+    clear() { dom.markers.innerHTML = ''; }
+  };
+
+  /* ── Hotspots ───────────────────────────────────────────────────────── */
+  const ICONS = {
+    log: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 4.5h6.5a2 2 0 0 1 2 2V20a1.6 1.6 0 0 0-1.6-1.6H4z M20 4.5h-6.5a2 2 0 0 0-2 2V20a1.6 1.6 0 0 1 1.6-1.6H20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'
+  };
+  const Hotspots = {
+    clear() { dom.hotspots.innerHTML = ''; dom.hotspots.classList.remove('is-revealed', 'has-spot'); },
+    render() {
+      this.clear();
+      dom.hotspots.classList.toggle('outlines-always', Settings.outlines === 'always');
+      if (!State.started || State.busy || State.ended) return;
+      const sc = C.scenes[State.scene]; if (!sc) return;
+      for (const h of sc.hotspots || []) {
+        if (!test(h.when)) continue;
+        const kind = h.kind || 'optional';
+        const avKey = State.scene + ':' + h.id;
+        if (!State.availSeen[avKey]) { State.availSeen[avKey] = true; Log.log('hotspot_available', { id: h.id, kind }); }
+        const label = hotspotLabel(State.scene, h);
+        const b = document.createElement('button');
+        b.type = 'button'; b.dataset.kind = kind; b.dataset.id = h.id;
+        if (h.type === 'button') {
+          b.className = 'hs-btn';
+          b.innerHTML = `${h.icon && ICONS[h.icon] ? ICONS[h.icon] : ''}<span>${esc(label)}</span>`;
+        } else {
+          const [x, y, w, hh] = h.rect;
+          b.className = 'hs';
+          b.style.left = pct(x, SW); b.style.top = pct(y, SH); b.style.width = pct(w, SW); b.style.height = pct(hh, SH);
+          if (y < 140) b.classList.add('label-below');
+          if (x + w / 2 < 240) b.classList.add('label-left');
+          else if (x + w / 2 > SW - 240) b.classList.add('label-right');
+          b.setAttribute('aria-label', label);
+          b.innerHTML = `<span class="hs-label">${esc(label)}</span>`;
+        }
+        // Contextual guidance: only the hotspot the current hint is about is highlighted (outline + label, no hover needed).
+        if (Guide.isTarget(h)) {
+          b.classList.add('is-guide'); if (dom.tut) b.setAttribute('aria-describedby', 'tut');
+          // [revision 11-17] Spotlight: the instruction sits beside its target (not only in the top banner) and the rest of
+          // the room dims around it. Both are part of the hotspot itself, so they stay aligned at any window size and
+          // appear and leave with the guide (event-driven, no timer).
+          const gid = State.guide.id, tipEn = C.prompts ? C.prompts[gid] : '', tipZh = at(['prompts', gid]);
+          const tip = (Settings.lang !== 'en' && tipZh) || tipEn || '';
+          if (tip && h.rect) {
+            const [gx, gy, gw, gh] = h.rect, cx = gx + gw / 2;
+            const sp = document.createElement('span');
+            sp.className = 'hs-tip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
+            sp.textContent = tip; b.appendChild(sp); b.classList.add('has-tip');
+            dom.hotspots.classList.add('has-spot');
+          }
+        }
+        b.addEventListener('click', e => { e.stopPropagation(); onHotspot(h); });
+        dom.hotspots.appendChild(b);
+      }
+      if (sc.back) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'hs-back'; b.dataset.kind = 'nav';
+        const label = at(['scenes', State.scene, 'back']) || sc.back.label || ui('back');
+        b.innerHTML = `<span aria-hidden="true">←</span><span>${esc(label)}</span>`;
+        b.addEventListener('click', e => { e.stopPropagation(); goBack(sc.back); });
+        dom.hotspots.appendChild(b);
+      }
+    }
+  };
+
+  async function onHotspot(h) {
+    if (State.busy || State.ended) return;
+    State.busy = true; Hotspots.clear(); Nudge.stop();
+    if (Guide.isTarget(h)) Guide.done('target_used');
+    const kind = h.kind || 'optional';
+    State.lastRect = h.rect || null;
+    let repeat = false;
+    if (kind === 'required') State.stats.required.push({ id: h.id, step: h.step || null, t: Log.now() });
+    else { State.stats.optional[h.id] = (State.stats.optional[h.id] || 0) + 1; State.stats.optionalClicks++; repeat = State.stats.optional[h.id] > 1; }
+    Log.log('hotspot_click', { id: h.id, kind, label: h.label, step: h.step || null, repeat, as: h.type === 'button' ? 'button' : 'object' });
+    try { await run(h.onClick, { hotspot: h }); } catch (err) { console.error(err); }
+    State.busy = false; Hotspots.render(); Nudge.start();
+  }
+
+  async function goBack(back) {
+    if (State.busy) return;
+    State.busy = true; Hotspots.clear();
+    State.stats.backs++;
+    Log.log('back_click', { to: back.to });
+    await Scene.go(back.to, back.transition || 'fade');
+  }
+
+  /* ── Dialogue ───────────────────────────────────────────────────────── */
+  const Dialogue = {
+    history: [], state: null, line: null, choiceCtx: null, raf: 0, autoT: 0, shownAt: 0, doneAt: 0,
+    open() { dom.dlg.hidden = false; dom.frame.classList.add('has-dialogue'); },
+    close() {
+      dom.dlg.hidden = true; dom.frame.classList.remove('has-dialogue');
+      if (dom.dlgHint) dom.dlgHint.hidden = true;
+      Actors.speaking(null); Markers.clear();
+      this.state = null; this.line = null; this.choiceCtx = null; clearTimeout(this.autoT);
+    },
+    // `tp` is the path to the same lines in the language files (looked up live,
+    // so switching language mid-line re-draws the current line).
+    async play(lines, id, tp) {
+      await Ambient.stop('dialogue');
+      this.open();
+      Log.log('dialogue_start', { dialogue: id, lines: (lines || []).length });
+      const h = Input.push(src => this.advance(src));
+      try { await this.sequence(lines || [], id, '', tp || ['dialogues', id]); }
+      finally { Input.pop(h); this.close(); Log.log('dialogue_end', { dialogue: id }); }
+    },
+    async sequence(lines, id, prefix, tp) {
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i];
+        const tl = tp.concat(i);
+        const idx = prefix + i;
+        if (ln.choice) {
+          const opt = await this.choose(ln, tl, id, idx);
+          if (!opt) continue; // every option was unavailable: nothing to say, the dialogue simply moves on
+          const optPath = tl.concat('choice', opt.id);
+          const then = (opt.then || []).map((l, j) => (j === 0 ? Object.assign({ saidFrom: { opt, path: optPath } }, l) : l));
+          await this.sequence(then, id, idx + opt.id + '.', optPath.concat('then'));
+          continue;
+        }
+        if (ln.if && !test(ln.if)) continue;     // [v0.9.1] a line may depend on a flag or a held card
+        Markers.clear();
+        if (ln.do) await run(ln.do);
+        await this.show(ln, tl, id, idx);
+      }
+    },
+    resolveLine(ln, tl) {
+      // [V2] A grouped exchange: several short speaker lines shown together, advanced with one click.
+      // Data: { group: [{ who, as, note, text }, …], do }. Translations: same path + 'group', index.
+      if (ln.group) {
+        const parts = ln.group.map((p, j) => {
+          const zp = Settings.lang !== 'en' && tl ? at(tl.concat('group', j)) : undefined;
+          const ch = p.who ? C.characters[p.who] : null;
+          return { who: p.who || null, ch, name: ch ? (pick(p, zp, 'as') || ch.name) : '', note: pick(p, zp, 'note') || '', text: pick(p, zp, 'text') || '' };
+        });
+        return { group: parts, ch: null, name: '', note: '', text: parts.map(p => (p.name ? p.name + ': ' : '') + p.text).join('\n') };
+      }
+      const z = Settings.lang !== 'en' && tl ? at(tl) : undefined;
+      const ch = ln.who ? C.characters[ln.who] : null;
+      const name = ch ? (pick(ln, z, 'as') || ch.name) : '';
+      let note = pick(ln, z, 'note') || '';
+      if (ln.saidFrom) {
+        const zo = Settings.lang !== 'en' ? at(ln.saidFrom.path) : undefined;
+        note = ui('you_said', { t: zo && zo.text ? zo.text : ln.saidFrom.opt.text });
+      }
+      return { ch, name, note, text: pick(ln, z, 'text') || '' };
+    },
+    render(r, ln) {
+      if (r.group) {
+        dom.dlg.dataset.kind = 'group';
+        dom.dlg.style.setProperty('--speaker', r.group[0] && r.group[0].ch ? r.group[0].ch.color : 'var(--muted)');
+        dom.dlgName.hidden = true; dom.dlgNote.hidden = true; dom.dlgTag.hidden = true;
+        dom.dlgText.innerHTML = r.group.map(p => `<span class="dlg-part"${p.ch ? ` style="--c:${esc(p.ch.color)}"` : ''}>${p.name ? `<b class="dlg-part-name">${esc(p.name)}</b>` : ''}${p.note ? `<i class="dlg-part-note">${esc(p.note)}</i>` : ''}<span class="dlg-part-text">${esc(p.text)}</span></span>`).join('');
+        dom.dlgSr.textContent = r.text;
+        return;
+      }
+      dom.dlg.dataset.kind = r.ch ? 'speech' : 'narration';
+      dom.dlg.style.setProperty('--speaker', r.ch ? r.ch.color : 'var(--muted)');
+      dom.dlgName.textContent = r.name;
+      dom.dlgName.hidden = !r.ch;
+      dom.dlgNote.textContent = r.note;
+      dom.dlgNote.hidden = !r.note;
+      dom.dlgNote.classList.toggle('is-said', !!ln.saidFrom);
+      dom.dlgTag.textContent = ui('placeholder');
+      dom.dlgTag.hidden = !(ln.placeholder && Settings.placeholders);
+      dom.dlgSr.textContent = (r.name ? r.name + ': ' : '') + r.text;
+    },
+    show(ln, tl, id, idx) {
+      return new Promise(resolve => {
+        const r = this.resolveLine(ln, tl);
+        dom.dlgChoices.innerHTML = ''; dom.dlgChoices.hidden = true;
+        dom.dlgText.hidden = false;
+        this.render(r, ln);
+        Actors.speaking(ln.group ? null : (ln.who || null));
+        this.history.push({ ln, tl, memory: dom.frame.classList.contains('is-memory') });
+        this.line = { ln, tl, id, idx, resolve, text: r.text, group: !!r.group };
+        this.shownAt = performance.now();
+        Log.log('line_shown', { dialogue: id, line: idx, who: r.group ? r.group.map(p => p.who || 'narration').join('+') : (ln.who || 'narration'), chars: r.text.length });
+        Voice.play(ln);   // [V2.3 audio] recorded line, if there is one; it never advances the dialogue (the player does)
+        // A grouped exchange appears whole (no typewriter); the player still advances it.
+        if (r.group) { cancelAnimationFrame(this.raf); clearTimeout(this.autoT); this.state = 'typing'; this.finish(); }
+        else this.type(r.text);
+      });
+    },
+    type(full) {
+      cancelAnimationFrame(this.raf); clearTimeout(this.autoT);
+      this.state = 'typing'; dom.dlg.classList.remove('is-ready');
+      const ms = SPEED_MS[Settings.speed];
+      if (!ms) { dom.dlgText.textContent = full; this.finish(); return; }
+      const t0 = performance.now(); let shown = -1;
+      const step = () => {
+        if (this.state !== 'typing') return;
+        const n = Math.min(full.length, Math.floor((performance.now() - t0) / ms) + 1);
+        if (n !== shown) { shown = n; dom.dlgText.textContent = full.slice(0, n); }
+        if (n < full.length) this.raf = requestAnimationFrame(step); else this.finish();
+      };
+      step();
+    },
+    finish() {
+      cancelAnimationFrame(this.raf);
+      if (this.line && !this.line.group) dom.dlgText.textContent = this.line.text;
+      this.state = 'waiting'; this.doneAt = performance.now();
+      dom.dlg.classList.add('is-ready');
+      this.scheduleAuto();
+    },
+    scheduleAuto() {
+      clearTimeout(this.autoT);
+      if (!Settings.auto || this.state !== 'waiting' || !this.line) return;
+      const perChar = Settings.lang === 'zh' ? 110 : 38; // Chinese packs more meaning per character
+      const len = this.line.text.length;
+      this.autoT = setTimeout(() => { if (Panel.open) { this.scheduleAuto(); return; } this.advance('auto'); }, 1100 + len * perChar);
+    },
+    advance(src) {
+      if (this.state === 'typing') {
+        if (src === 'auto') return;
+        State.stats.early++;
+        Log.log('line_completed_early', { dialogue: this.line.id, line: this.line.idx, after_ms: Math.round(performance.now() - this.shownAt) });
+        this.finish(); return;
+      }
+      if (this.state !== 'waiting' || !this.line) return;
+      clearTimeout(this.autoT);
+      const { id, idx, resolve } = this.line;
+      Voice.stop();   // moving on cuts the recording
+      State.stats.advances++; if (src === 'auto') State.stats.autoAdvances++;
+      Log.log('line_advanced', { dialogue: id, line: idx, via: src, on_screen_ms: Math.round(performance.now() - this.shownAt), after_complete_ms: Math.round(performance.now() - this.doneAt) });
+      this.state = null; this.line = null; dom.dlg.classList.remove('is-ready');
+      resolve();
+    },
+    // Re-draw whatever is on screen in the current language, without moving the story on.
+    relocalize() {
+      if (this.line) {
+        const r = this.resolveLine(this.line.ln, this.line.tl);
+        this.line.text = r.text;
+        this.render(r, this.line.ln);
+        if (this.state === 'typing') { cancelAnimationFrame(this.raf); this.finish(); }
+        else if (!r.group) dom.dlgText.textContent = r.text;
+      }
+      if (this.choiceCtx) this.choiceCtx.draw();
+      if (this.g) this.gControlsDraw();
+      Ambient.relocalize();
+      dom.btnHistory.textContent = ui('history');
+      dom.btnAuto.textContent = ui('auto');
+      const nx = dom.dlg.querySelector('.dlg-next'); if (nx) nx.textContent = ui('continue');
+    },
+    choose(ln, tl, id, idx) {
+      return new Promise(resolve => {
+        this.state = 'choosing'; clearTimeout(this.autoT);
+        dom.dlg.dataset.kind = 'choice';
+        dom.dlg.style.setProperty('--speaker', 'var(--signal)');
+        dom.dlgNote.hidden = true; dom.dlgTag.hidden = true;
+        dom.dlgText.hidden = true; dom.dlgText.textContent = '';
+        dom.dlg.classList.remove('is-ready');
+        Actors.speaking(null);
+        dom.dlgChoices.hidden = false;
+        const shown = performance.now();
+        const kind = ln.kind || 'required';
+        const key = ln.id || ('choice:' + id + ':' + idx);
+        // Options may carry `when` (player-observation flags). Unavailable options are left out entirely:
+        // numbering, number keys and clicks all refer to the visible list; option IDs stay stable.
+        const avail = ln.choice.filter(o => test(o.when));
+        const locked = ln.choice.filter(o => !test(o.when)).map(o => o.id);
+        if (!avail.length) {
+          Log.log('choice_skipped', { dialogue: id, choice: key, unavailable: locked });
+          this.state = null; dom.dlgChoices.hidden = true;
+          resolve(null); return;
+        }
+        const optText = opt => { const z = Settings.lang !== 'en' ? at(tl.concat('choice', opt.id)) : null; return z && z.text ? z.text : opt.text; };
+        const onKey = e => {
+          if (Panel.open) return;
+          const n = parseInt(e.key, 10);
+          if (n >= 1 && n <= avail.length) { e.preventDefault(); pick(avail[n - 1], 'key'); }
+        };
+        const pick = (opt, via) => {
+          document.removeEventListener('keydown', onKey);
+          State.stats.choices.push({ id: key, option: opt.id });
+          if (kind === 'required') State.stats.required.push({ id: key, step: ln.step || null, t: Log.now() });
+          Log.log('choice_selected', { dialogue: id, choice: key, option: opt.id, text: opt.text, kind, step: ln.step || null, decide_ms: Math.round(performance.now() - shown), via });
+          this.history.push({ you: true, opt, tl, memory: false });
+          dom.dlgChoices.innerHTML = ''; dom.dlgChoices.hidden = true; this.state = null; this.choiceCtx = null;
+          if (dom.dlgHint) dom.dlgHint.hidden = true;
+          resolve(opt);
+        };
+        const draw = () => {
+          dom.dlgName.textContent = (Settings.lang !== 'en' && at(tl.concat('prompt'))) || ln.prompt || ui('your_reply');
+          dom.dlgName.hidden = false;
+          dom.dlgSr.textContent = ui('choose_reply');
+          if (dom.dlgHint) { dom.dlgHint.textContent = ui('choose_hint'); dom.dlgHint.hidden = false; }
+          dom.dlgChoices.innerHTML = '';
+          avail.forEach((opt, i) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'choice'; b.dataset.option = opt.id;
+            // [V2.2 UI shell] Each option says what it does: a conversation (default), a document (`type: 'inspect'`) or
+            // leaving (`type: 'leave'`). Icon + short label; the number is the existing keyboard shortcut.
+            const k = CHOICE_ICON[opt.type] ? opt.type : 'talk';
+            b.dataset.type = k;
+            b.innerHTML = `${CHOICE_ICON[k]}<span class="choice-label">${esc(optText(opt))}</span><span class="choice-what"><span class="choice-key" aria-hidden="true">${i + 1}</span>${esc(ui('k_' + k))}</span>`;
+            b.addEventListener('click', e => { e.stopPropagation(); pick(opt, 'click'); });
+            dom.dlgChoices.appendChild(b);
+          });
+        };
+        this.choiceCtx = { draw };
+        draw();
+        document.addEventListener('keydown', onKey);
+        Log.log('choice_shown', Object.assign({ dialogue: id, choice: key, options: avail.map(o => o.id) }, locked.length ? { unavailable: locked } : {}));
+      });
+    }
+  };
+
+
+  /* ── [V2] Dialogue delivery ───────────────────────────────────────────
+     How story text reaches the player. Content picks it per dialogue: { dialogue: id, mode: 'ambient' | 'grouped' }.
+       ambient   short, non-blocking subtitles; no Next; the player keeps exploring (Ambient below)
+       grouped   one short conversation that plays by itself, with pause / replay / skip (Dialogue.playGrouped); the action
+                 list (and so any scene change after it) waits until it has finished or been skipped
+       focused   choices, notes and boards: the game waits for the player (choose(), Note, chart.js) — unchanged; a choice
+                 inside a grouped sequence is always shown and waited for
+       classic   (no mode) the existing line-by-line dialogue, for scenes not migrated yet
+     Inspectable detail (notes, Evidence Cards, the Captain's Journal) is unchanged.
+     One voice at a time: a blocking dialogue, a note, a close-up or a scene change stops ambient lines, and a new voice
+     line stops the one before. Skipping or leaving never drops state: for lines that were not shown, `do` actions that
+     change state (STATE_ACTIONS) still run, presentational ones (sound, pointer, roll, guide) are dropped, and analytics
+     `log` actions are recorded as <type>_skipped, so a briefing topic that was skipped is never counted as presented.
+     Lines that were not shown still go into the History panel, marked as not shown. */
+  const STATE_ACTIONS = ['actor', 'artState', 'set', 'evidence', 'memory', 'clock', 'morale', 'briefingNotes'];
+  async function relocateActions(list, via) {
+    for (const a of list || []) {
+      if (a.if && !test(a.if)) continue;
+      const key = Object.keys(a).find(k => k !== 'if' && Actions[k]);
+      if (!key) continue;
+      if (key === 'log') { Log.log((a.log.type || 'custom') + '_skipped', Object.assign({ via }, a.log.data)); continue; }
+      if (!STATE_ACTIONS.includes(key)) continue;
+      if (key === 'artState') { const id = State.scene; if (id) { State.artPatch[id] = Object.assign({}, State.artPatch[id], a.artState); Scene.paintArt(id); } continue; }
+      try { await Actions[key](a[key], a, {}); } catch (err) { console.error(err); }
+    }
+  }
+  // Reading time when there is no recorded voice: a base plus time per character (Chinese packs more meaning per character),
+  // scaled by the Text speed setting. Never shorter than READ.min.
+  const READ = { base: 1300, en: 52, zh: 150, min: 2200, gap: 160 };
+  const READ_SPEED = { slow: 1.35, normal: 1, fast: 0.8, instant: 0.8 };
+  const readMs = text => Math.max(READ.min, Math.round((READ.base + String(text || '').length * (Settings.lang === 'zh' ? READ.zh : READ.en)) * (READ_SPEED[Settings.speed] || 1)));
+  // Something on top that the player is reading or using: timed delivery waits while it is open.
+  const overlayOpen = () => !!(Panel.open || document.querySelector('.cb-sheet:not([hidden]), #cb:not([hidden]), #docinsp:not([hidden]), .hud-pop:not([hidden])'));
+
+  /* Recorded voice (optional): a line may name `voice: 'key'`; the file is C.voice[key] (or the language file's voice[key]).
+     When it loads and sound is on, the line lasts as long as the recording; otherwise the reading-time fallback applies. */
+  const Voice = {
+    cur: null,
+    url(ln) { const k = ln && ln.voice; if (!k) return null; const z = Z(); return (z && z.voice && z.voice[k]) || (C.voice && C.voice[k]) || null; },
+    play(ln) {
+      this.stop();
+      // [V2.3 audio] Embedded recordings (audio.js) are keyed by ln.voice and played through Web Audio.
+      const ext = ln && ln.voice && Settings.sound && window.VoyageAudio && window.VoyageAudio.voice ? window.VoyageAudio.voice(ln.voice) : null;
+      if (ext) { this.cur = ext; Log.log('voice_play', { key: ln.voice, ms: ext.ms }); return Promise.resolve(ext.ms); }
+      const src = this.url(ln);
+      if (!src || !Settings.sound) return Promise.resolve(null);
+      return new Promise(res => {
+        const a = new Audio(); this.cur = a; let done = false;
+        const fin = v => { if (!done) { done = true; res(v); } };
+        a.addEventListener('loadedmetadata', () => {
+          const ms = isFinite(a.duration) && a.duration > 0 ? Math.round(a.duration * 1000) + 350 : null;
+          if (this.cur === a) { const p = a.play(); if (p && p.catch) p.catch(() => {}); }
+          Log.log('voice_play', { key: ln.voice, ms });
+          fin(ms);
+        });
+        a.addEventListener('error', () => fin(null));
+        setTimeout(() => fin(null), 1500);
+        a.src = src; a.load();
+      });
+    },
+    pause() { if (this.cur) try { this.cur.pause(); } catch (_) { /* ignore */ } },
+    resume() { if (this.cur && this.cur.paused) { const p = this.cur.play(); if (p && p.catch) p.catch(() => {}); } },
+    stop() { if (this.cur) { try { this.cur.pause(); } catch (_) { /* ignore */ } this.cur = null; } }
+  };
+
+  /* AMBIENT: subtitles over the scene, one line after another, no Next and no input captured. Hotspots stay live. */
+  const Ambient = {
+    el: null, run: null,
+    node() {
+      if (this.el) return this.el;
+      const n = document.createElement('div');
+      n.id = 'ambient'; n.className = 'ambient'; n.hidden = true;
+      n.innerHTML = '<p class="amb-line" role="status" aria-live="polite"></p><button type="button" class="amb-x"><span aria-hidden="true">×</span></button>';
+      n.querySelector('.amb-x').addEventListener('click', e => { e.stopPropagation(); this.stop('dismissed'); });
+      // In the frame next to the tutorial prompt, like it: over the bottom of the stage, below the stage on an upright phone.
+      dom.frame.insertBefore(n, dom.dlg);
+      return (this.el = n);
+    },
+    play(lines, id, tp) {
+      const prev = this.stop('replaced');
+      const r = { id, tp, scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null };
+      this.run = r;
+      Log.log('dialogue_start', { dialogue: id, lines: r.items.length, mode: 'ambient' });
+      Promise.resolve(prev).then(() => this.next(r));
+    },
+    async next(r) {
+      if (this.run !== r) return;
+      if (Dialogue.blocking() || overlayOpen()) { r.timer = setTimeout(() => this.next(r), 400); return; }   // never over a blocking line
+      if (r.i >= r.items.length) return this.finish(r, 'end');
+      const it = r.items[r.i];
+      if (it.ln.if && !test(it.ln.if)) { r.i++; return this.next(r); }
+      it.shown = true;
+      Markers.clear();
+      if (it.ln.do) await run(it.ln.do);
+      if (this.run !== r) return;
+      const text = this.draw(it);
+      Actors.speaking(it.ln.who || null);
+      Dialogue.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'ambient' });
+      Log.log('line_shown', { dialogue: r.id, line: it.idx, who: it.ln.who || 'narration', chars: text.length, mode: 'ambient' });
+      const v = await Voice.play(it.ln);
+      if (this.run !== r) return;
+      r.timer = setTimeout(() => { if (this.run !== r) return; r.i++; this.next(r); }, (v || readMs(text)) + READ.gap);
+    },
+    draw(it) {
+      const r = this.run; if (!r) return '';
+      r.cur = it;
+      const res = Dialogue.resolveLine(it.ln, it.tl), n = this.node();
+      const parts = res.group || [res];
+      n.querySelector('.amb-line').innerHTML = parts.map(p => `<span class="amb-part"${p.ch ? ` style="--c:${esc(p.ch.color)}"` : ''}>${p.name ? `<b class="amb-name">${esc(p.name)}</b>` : ''}<span class="amb-text">${esc(p.text)}</span></span>`).join('');
+      const x = n.querySelector('.amb-x'); x.setAttribute('aria-label', ui('hide_subtitles')); x.title = ui('hide_subtitles');
+      if (n.hidden) { n.hidden = false; void n.offsetWidth; }
+      n.classList.add('is-on');
+      return res.text;
+    },
+    relocalize() { if (this.run && this.run.cur) this.draw(this.run.cur); },
+    finish(r, how) {
+      if (this.run !== r) return;
+      clearTimeout(r.timer); this.run = null; this.hide();
+      Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how });
+    },
+    hide() { const n = this.el; if (n) { n.classList.remove('is-on'); n.hidden = true; } Actors.speaking(null); Markers.clear(); },
+    // Stop now (a blocking line, a note, a scene change, the player's ×). Lines not shown yet keep their state actions.
+    async stop(reason) {
+      const r = this.run; if (!r) return;
+      this.run = null; clearTimeout(r.timer); Voice.stop(); this.hide();
+      const rest = r.items.slice(r.cur ? r.items.indexOf(r.cur) + 1 : r.i).filter(it => !it.shown && !(it.ln.if && !test(it.ln.if)));
+      for (const it of rest) Dialogue.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'ambient', skipped: true });
+      Log.log('ambient_stopped', { dialogue: r.id, reason, shown: r.items.filter(it => it.shown).map(it => it.idx), not_shown: rest.map(it => it.idx) });
+      Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how: reason });
+      if (State.scene === r.scene) for (const it of rest) await relocateActions(it.ln.do, 'ambient_' + reason);
+    }
+  };
+
+  /* GROUPED: Dialogue.playGrouped(lines, id, tp). Each line stays for its voice or reading time, then the next one comes.
+     Controls: Pause / Resume (P), Replay from the start (R), Skip the rest (S or Escape); Space, Enter or → move to the next
+     line sooner (optional). Clicks on the scene do nothing, so nothing is skipped by accident. A choice inside the
+     sequence is shown and waited for (focused); Skip stops at it. */
+  Object.assign(Dialogue, {
+    g: null,
+    blocking() { return !!(this.line || this.state === 'choosing' || this.g); },
+    async playGrouped(lines, id, tp) {
+      await Ambient.stop('grouped');
+      this.open();
+      dom.dlg.classList.add('is-grouped');
+      const g = this.g = { id, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, paused: false, timer: 0, left: 0, t0: 0, wake: null, ran: new Set(), replays: 0, dur: 0 };
+      this.gControls(true);
+      Log.log('dialogue_start', { dialogue: id, lines: g.items.length, mode: 'grouped' });
+      const h = Input.push(src => { if (src !== 'click') this.gSignal('next', src); });
+      let how = 'end';
+      try {
+        while (g.i < g.items.length) {
+          const it = g.items[g.i];
+          if (it.ln.choice) {
+            const opt = await this.choose(it.ln, it.tl, id, it.idx);
+            if (opt) {
+              const optPath = it.tl.concat('choice', opt.id);
+              const then = (opt.then || []).map((l, j) => ({ ln: j === 0 ? Object.assign({ saidFrom: { opt, path: optPath } }, l) : l, tl: optPath.concat('then', j), idx: it.idx + opt.id + '.' + j }));
+              g.items.splice(g.i + 1, 0, ...then);
+            }
+            g.ran.add(it); g.i++; continue;
+          }
+          if (it.ln.if && !test(it.ln.if)) { g.i++; continue; }
+          Markers.clear();
+          if (it.ln.do && !g.ran.has(it)) { g.ran.add(it); await run(it.ln.do); }
+          g.ran.add(it);
+          const r = this.resolveLine(it.ln, it.tl);
+          dom.dlgChoices.innerHTML = ''; dom.dlgChoices.hidden = true; dom.dlgText.hidden = false;
+          this.render(r, it.ln);
+          if (!r.group) dom.dlgText.textContent = r.text;
+          Actors.speaking(it.ln.group ? null : (it.ln.who || null));
+          this.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'grouped' });
+          this.line = { ln: it.ln, tl: it.tl, id, idx: it.idx, resolve: () => {}, text: r.text, group: !!r.group, grouped: true };
+          this.state = 'waiting'; dom.dlg.classList.add('is-ready');
+          this.shownAt = performance.now();
+          Log.log('line_shown', { dialogue: id, line: it.idx, who: r.group ? r.group.map(p => p.who || 'narration').join('+') : (it.ln.who || 'narration'), chars: r.text.length, mode: 'grouped' });
+          const v = await Voice.play(it.ln);
+          const sig = await this.gWait((v || readMs(r.text)) + READ.gap);
+          if (sig === 'skip') { const stop = await this.gSkip(); if (stop == null) { how = 'skipped'; break; } g.i = stop; continue; }
+          if (sig === 'replay') { g.replays++; Voice.stop(); Log.log('grouped_replay', { dialogue: id, from_line: it.idx, replays: g.replays }); g.i = 0; continue; }
+          State.stats.advances++; if (sig === 'timer') State.stats.autoAdvances++;
+          Log.log('line_advanced', { dialogue: id, line: it.idx, via: sig === 'timer' ? 'auto' : (g.via || sig), on_screen_ms: Math.round(performance.now() - this.shownAt), mode: 'grouped' });
+          g.via = null;
+          Voice.stop();
+          g.i++;
+        }
+      } finally {
+        Input.pop(h); Voice.stop(); clearTimeout(g.timer);
+        this.gControls(false); this.g = null;
+        dom.dlg.classList.remove('is-grouped', 'is-paused');
+        this.close();
+        Log.log('dialogue_end', { dialogue: id, mode: 'grouped', how });
+      }
+    },
+    gWait(ms) {
+      const g = this.g;
+      return new Promise(res => { g.wake = sig => { clearTimeout(g.timer); g.wake = null; res(sig); }; g.left = ms; g.dur = ms; this.gArm(true); });
+    },
+    gArm(fresh) {
+      const g = this.g; if (!g || g.paused || !g.wake) return;
+      clearTimeout(g.timer); g.t0 = performance.now();
+      this.gBar(fresh);
+      g.timer = setTimeout(() => {
+        if (!this.g || !g.wake) return;
+        if (overlayOpen()) { g.left = 700; return this.gArm(); }      // the player opened History, the Journal or a card
+        g.wake('timer');
+      }, g.left);
+    },
+    gSignal(sig, via) {
+      const g = this.g; if (!g) return;
+      if (sig === 'pause') {
+        if (g.paused) return this.gSignal('resume', via);
+        g.paused = true; clearTimeout(g.timer); g.left = Math.max(400, g.left - (performance.now() - g.t0));
+        Voice.pause(); dom.dlg.classList.add('is-paused'); this.gBar(false);
+        Log.log('grouped_pause', { dialogue: g.id, line: (g.items[g.i] || {}).idx, via });
+        return this.gControlsDraw();
+      }
+      if (sig === 'resume') {
+        if (!g.paused) return;
+        g.paused = false; dom.dlg.classList.remove('is-paused'); Voice.resume();
+        Log.log('grouped_resume', { dialogue: g.id, line: (g.items[g.i] || {}).idx, via });
+        this.gControlsDraw(); return this.gArm();
+      }
+      if (['next', 'skip', 'replay'].includes(sig) && g.wake) {
+        if (g.paused) { g.paused = false; dom.dlg.classList.remove('is-paused'); this.gControlsDraw(); }
+        if (sig !== 'next') Log.log('grouped_' + sig + '_pressed', { dialogue: g.id, line: (g.items[g.i] || {}).idx, via });
+        g.via = via; g.wake(sig);
+      }
+    },
+    // Skip the rest (up to a choice, which is still shown). Returns the index to continue at, or null when finished.
+    async gSkip() {
+      const g = this.g; Voice.stop();
+      let stop = g.items.findIndex((it, k) => k > g.i && it.ln.choice);
+      if (stop < 0) stop = null;
+      const rest = g.items.slice(g.i + 1, stop == null ? undefined : stop).filter(it => !g.ran.has(it) && !(it.ln.if && !test(it.ln.if)));
+      Log.log('grouped_skip', { dialogue: g.id, from_line: (g.items[g.i] || {}).idx, not_shown: rest.map(it => it.idx), to_choice: stop != null });
+      for (const it of rest) {
+        g.ran.add(it);
+        this.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'grouped', skipped: true });
+        await relocateActions(it.ln.do, 'grouped_skip');
+      }
+      return stop;
+    },
+    gControls(on) {
+      let c = dom.dlg.querySelector('.dlg-gctl');
+      if (!on) { if (c) c.remove(); return; }
+      if (!c) {
+        c = document.createElement('div'); c.className = 'dlg-gctl';
+        c.innerHTML = '<span class="dlg-gprog" aria-hidden="true"><i></i></span><span class="dlg-gcount"></span><button type="button" class="mini" data-g="pause"></button><button type="button" class="mini" data-g="replay"></button><button type="button" class="mini" data-g="skip"></button>';
+        c.addEventListener('click', e => { const b = e.target.closest('[data-g]'); if (!b) return; e.stopPropagation(); this.gSignal(b.dataset.g, 'button'); b.blur(); });
+        dom.dlg.querySelector('.dlg-foot').prepend(c);
+      }
+      this.gControlsDraw();
+    },
+    gControlsDraw() {
+      const g = this.g, c = dom.dlg.querySelector('.dlg-gctl'); if (!g || !c) return;
+      const b = k => c.querySelector('[data-g="' + k + '"]');
+      b('pause').textContent = g.paused ? ui('g_resume') : ui('g_pause');
+      b('pause').setAttribute('aria-pressed', String(g.paused));
+      b('pause').setAttribute('aria-keyshortcuts', 'P');
+      b('replay').textContent = ui('g_replay'); b('replay').setAttribute('aria-keyshortcuts', 'R');
+      b('skip').textContent = ui('g_skip'); b('skip').setAttribute('aria-keyshortcuts', 'S Escape');
+      const shown = g.items.slice(0, g.i + 1).filter(it => !(it.ln.if && !test(it.ln.if)) && !it.ln.choice).length;
+      const total = g.items.filter(it => !(it.ln.if && !test(it.ln.if)) && !it.ln.choice).length;
+      c.querySelector('.dlg-gcount').textContent = ui('g_progress', { i: Math.min(shown, total), n: total });
+    },
+    gBar(fresh) {
+      const g = this.g, bar = dom.dlg.querySelector('.dlg-gprog i'); if (!g || !bar) return;
+      this.gControlsDraw();
+      const done = g.dur ? 1 - g.left / g.dur : 0;
+      bar.style.transition = 'none'; bar.style.width = (fresh ? 0 : done * 100).toFixed(1) + '%'; void bar.offsetWidth;
+      if (!g.paused && !reduceMotion) { bar.style.transition = `width ${g.left}ms linear`; bar.style.width = '100%'; }
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (!Dialogue.g || Panel.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (overlayOpen()) return;
+    const t = e.target; if (t && t.closest && t.closest('input, select, textarea')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'p') { e.preventDefault(); Dialogue.gSignal('pause', 'key'); }
+    else if (k === 'r') { e.preventDefault(); Dialogue.gSignal('replay', 'key'); }
+    else if (k === 's' || e.key === 'Escape') { e.preventDefault(); Dialogue.gSignal('skip', 'key'); }
+  });
+
+  /* ── Close-ups, notes, title cards ──────────────────────────────────── */
+  const Inspect = {
+    cur: null,
+    draw() {
+      const id = this.cur, d = C.inspects[id]; if (!d) return;
+      const z = at(['inspects', id]);
+      const art = ART.inspect[d.art];
+      const title = pick(d, z, 'title'), alt = pick(d, z, 'alt') || title;
+      const card = dom.inspect.querySelector('.insp-card');
+      const html = `<figcaption class="insp-label">${esc(title)}</figcaption><div class="insp-art" role="img" aria-label="${esc(alt)}">${art ? art() : ''}</div>`;
+      if (card) card.innerHTML = html; else dom.inspect.innerHTML = `<figure class="insp-card">${html}</figure>`;
+      const hint = dom.inspect.querySelector('.tap-hint'); if (hint) hint.textContent = ui('continue');
+      return alt;
+    },
+    async open(id) {
+      const d = C.inspects[id]; if (!d) { console.warn('[voyage] missing inspect', id); return; }
+      await Ambient.stop('inspect');
+      this.cur = id; dom.inspect.innerHTML = '';
+      const alt = this.draw();
+      dom.inspect.hidden = false; void dom.inspect.offsetWidth; dom.inspect.classList.add('is-open');
+      dom.dlgSr.textContent = alt;
+      const t = Log.now();
+      Log.log('inspect_open', { id });
+      if (d.lines && d.lines.length) await Dialogue.play(d.lines, 'inspect:' + id, ['inspects', id, 'lines']);
+      else { dom.inspect.insertAdjacentHTML('beforeend', `<p class="tap-hint">${esc(ui('continue'))}</p>`); await waitAdvance(); }
+      dom.inspect.classList.remove('is-open'); await sleep(D(200));
+      dom.inspect.hidden = true; dom.inspect.innerHTML = ''; this.cur = null;
+      Log.log('inspect_close', { id, open_ms: Log.now() - t });
+    }
+  };
+
+  const Note = {
+    cur: null,
+    draw() {
+      const n = C.notes[this.cur]; if (!n) return '';
+      const z = at(['notes', this.cur]);
+      const heading = pick(n, z, 'heading') || '', text = pick(n, z, 'text') || '';
+      dom.note.innerHTML = `<div class="note-card note--${esc(n.style || 'pencil')}" role="note"><div class="note-head">${esc(heading)}</div><p class="note-text">${esc(text)}</p><div class="note-foot">${esc(ui('continue'))}</div></div>`;
+      return (heading ? heading + '. ' : '') + text;
+    },
+    async show(id) {
+      const n = C.notes[id]; if (!n) { console.warn('[voyage] missing note', id); return; }
+      await Ambient.stop('note');
+      if (n.inspect && n.inspect.regions) return DocInspect.show(id);   // [v0.9] documents the player can examine
+      this.cur = id;
+      dom.dlgSr.textContent = this.draw();
+      dom.note.hidden = false; void dom.note.offsetWidth; dom.note.classList.add('is-open');
+      const t = Log.now();
+      Log.log('note_shown', { id, chars: n.text.length });
+      await waitAdvance();
+      Log.log('note_closed', { id, read_ms: Log.now() - t });
+      dom.note.classList.remove('is-open'); await sleep(D(220));
+      dom.note.hidden = true; dom.note.innerHTML = ''; this.cur = null;
+    }
+  };
+
+  /* ── Document inspector [v0.9] ─────────────────────────────────────
+     A note whose content has `inspect.regions` (the weather fax) opens full-screen as the physical document, and the
+     player can examine it line by line. It is still the `note` action: the action list waits until it is closed, so
+     anything set after it (d23_fax_viewed) means "opened and put back". Region notes only restate what is printed or
+     what the Captain already knows; they never judge the document, and nothing is highlighted before it is examined.
+     Logged: note_shown / document_inspect_open / document_region_inspected / document_inspect_close / note_closed. */
+  const DocInspect = {
+    cur: null, sel: null, seenNow: null, el: null,
+    node() {
+      if (this.el) return this.el;
+      const n = document.createElement('div');
+      n.id = 'docinsp'; n.className = 'docinsp'; n.hidden = true;
+      n.setAttribute('role', 'dialog'); n.setAttribute('aria-modal', 'true'); n.setAttribute('aria-labelledby', 'docinsp-title');
+      (document.getElementById('app') || document.body).appendChild(n);
+      n.addEventListener('click', e => {
+        const r = e.target.closest('[data-reg]');
+        if (r) { this.select(r.dataset.reg, e.detail === 0 ? 'key' : 'pointer'); return; }
+        if (e.target.closest('[data-close]')) { this.finish('close'); return; }
+        if (e.target === n) this.finish('backdrop');         // the dimmed backdrop puts it back
+      });
+      n.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.finish('escape'); return; }
+        const regs = Array.from(n.querySelectorAll('[data-reg]'));
+        const i = regs.indexOf(document.activeElement);
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && regs.length) {
+          e.preventDefault();
+          const j = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : regs.length - 1)) % regs.length;
+          regs[j].focus();
+        }
+        if (e.key === 'Tab') {                               // keep focus inside the dialog
+          const f = Array.from(n.querySelectorAll('button'));
+          if (!f.length) return;
+          if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+        }
+      });
+      return (this.el = n);
+    },
+    // An explicit close (button, Escape, backdrop) resolves at once; Space / Enter elsewhere still advance as for any note.
+    finish(how) { if (this.done) { const d = this.done; this.done = null; d(how); } },
+    rz(rid) { return at(['notes', this.cur, 'inspect', 'regions', rid]) || null; },
+    draw() {
+      const id = this.cur, n = C.notes[id], z = at(['notes', id]) || null;
+      const heading = pick(n, z, 'heading') || '', text = pick(n, z, 'text') || '';
+      const I = n.inspect, IZ = (z && z.inspect) || null;
+      const lines = text.split('\n'), byLine = {};
+      I.regions.forEach(r => r.lines.forEach(k => { byLine[k] = r; }));
+      let sheet = '';
+      for (let i = 0; i < lines.length;) {
+        const r = byLine[i];
+        if (!r) { sheet += `<div class="doc-line">${esc(lines[i]) || '&nbsp;'}</div>`; i++; continue; }
+        const grp = [];
+        while (i < lines.length && byLine[i] === r) { grp.push(lines[i]); i++; }
+        const lab = pick(r, this.rz(r.id), 'label') || r.id, on = this.sel === r.id;
+        sheet += `<button type="button" class="doc-reg${on ? ' is-sel' : ''}" data-reg="${esc(r.id)}" aria-pressed="${on}" aria-label="${esc(lab + ': ' + grp.join(' '))}">${grp.map(esc).join('<br>')}</button>`;
+      }
+      const s = this.sel ? I.regions.find(r => r.id === this.sel) : null;
+      const loupe = s
+        ? `<div class="doc-loupe-k">${esc(pick(s, this.rz(s.id), 'label') || s.id)}</div><div class="doc-zoom" aria-hidden="true">${s.lines.map(k => esc(lines[k])).join('<br>')}</div><p class="doc-note">${esc(pick(s, this.rz(s.id), 'note') || '')}</p>`
+        : `<p class="doc-hint">${esc(pick(I, IZ, 'hint') || '')}</p>`;
+      this.node().innerHTML = `<div class="doc-card">
+        <div class="doc-head" id="docinsp-title">${esc(heading)}</div>
+        <div class="doc-body">
+          <div class="doc-paper note--${esc(n.style || 'pencil')}"><span class="doc-tape l" aria-hidden="true"></span><span class="doc-tape r" aria-hidden="true"></span><div class="doc-sheet">${sheet}</div></div>
+          <aside class="doc-loupe${s ? ' is-on' : ''}" aria-live="polite">${loupe}</aside>
+        </div>
+        <div class="doc-foot"><button type="button" class="doc-close" data-close>${esc(pick(I, IZ, 'close') || ui('close'))}</button></div>
+      </div>`;
+      return (heading ? heading + '. ' : '') + text;
+    },
+    select(rid, via) {
+      const rec = State.docs[this.cur]; if (!rec) return;
+      const first = !rec.regions[rid];
+      rec.regions[rid] = (rec.regions[rid] || 0) + 1;
+      if (!this.seenNow.includes(rid)) this.seenNow.push(rid);
+      this.sel = rid;
+      Log.log('document_region_inspected', { id: this.cur, region: rid, first, via });
+      this.draw();
+      const b = this.node().querySelector('[data-reg="' + rid + '"]'); if (b) b.focus({ preventScroll: true });
+    },
+    async show(id) {
+      const n = C.notes[id];
+      this.cur = id; this.sel = null; this.seenNow = [];
+      const rec = State.docs[id] = State.docs[id] || { opened: 0, regions: {} };
+      rec.opened++;
+      const back = document.activeElement;
+      const el = this.node();
+      dom.dlgSr.textContent = this.draw();
+      el.hidden = false; void el.offsetWidth; el.classList.add('is-open');
+      const t = Log.now();
+      Log.log('note_shown', { id, chars: n.text.length, inspector: true });
+      Log.log('document_inspect_open', { id, first: rec.opened === 1, opened: rec.opened });
+      const f = el.querySelector('[data-reg]'); if (f) f.focus({ preventScroll: true });
+      const w = waitAdvance();
+      const how = await Promise.race([w, new Promise(r => { this.done = r; })]);
+      w.cancel(); this.done = null;
+      Log.log('document_inspect_close', { id, open_ms: Log.now() - t, regions: this.seenNow.slice(), regions_ever: Object.keys(rec.regions), how: typeof how === 'string' ? how : 'input' });
+      Log.log('note_closed', { id, read_ms: Log.now() - t });
+      el.classList.remove('is-open'); await sleep(D(200));
+      el.hidden = true; el.innerHTML = ''; this.cur = null; this.sel = null;
+      if (back && back.isConnected && back.focus) back.focus({ preventScroll: true });
+    }
+  };
+
+  const Title = {
+    cur: null,
+    draw() {
+      const o = this.cur; if (!o) return;
+      const z = Settings.lang !== 'en' && o.i18n ? at(o.i18n) : undefined;
+      const zo = typeof z === 'string' ? { text: z } : z;
+      const kicker = pick(o, zo, 'kicker'), text = pick(o, zo, 'text'), sub = pick(o, zo, 'sub');
+      const extra = typeof o.extra === 'function' ? o.extra() : '';   // e.g. the end card's recap button (chart.js), redrawn with the language
+      dom.title.innerHTML = `<div class="title-card">${kicker ? `<div class="t-kicker">${esc(kicker)}</div>` : ''}<div class="t-main">${esc(text)}</div>${sub ? `<div class="t-sub">${esc(sub)}</div>` : ''}${extra ? `<div class="t-extra">${extra}</div>` : ''}</div>`;
+      dom.dlgSr.textContent = [kicker, text, sub].filter(Boolean).join('. ');
+    },
+    async show(o) {
+      this.cur = o;
+      dom.title.className = 'layer title' + (o.size === 'small' ? ' is-small' : '') + (o.prompt ? ' is-prompt' : '');
+      this.draw();
+      dom.title.hidden = false; void dom.title.offsetWidth; dom.title.classList.add('is-open');
+      Log.log('title_shown', { text: o.text });
+      if (o.persist) return;
+      const w = waitAdvance();
+      const r = await Promise.race([sleep(o.ms || 2400).then(() => 'timer'), w]);
+      w.cancel();
+      if (r !== 'timer') Log.log('title_skipped', { text: o.text });
+      dom.title.classList.remove('is-open'); await sleep(D(350));
+      dom.title.hidden = true; dom.title.innerHTML = ''; this.cur = null;
+    },
+    // Take down a persistent card (the end card) so another scene can follow it.
+    async hide() { if (!this.cur) return; dom.title.classList.remove('is-open'); await sleep(D(350)); dom.title.hidden = true; dom.title.innerHTML = ''; this.cur = null; }
+  };
+
+  /* ── Transitions ────────────────────────────────────────────────────── */
+  const veil = (cls, on) => { dom.veil.className = 'veil ' + cls + (on ? ' on' : ''); };
+  // A frozen copy of the outgoing scene, faded out over the incoming one (cross-fade).
+  const Ghost = {
+    el: null,
+    make(ownDefs) {
+      this.clear();
+      const g = dom.world.cloneNode(true);
+      g.id = ''; g.className = 'scene-ghost';
+      g.style.filter = getComputedStyle(dom.world).filter;
+      g.querySelectorAll('#art, #actors, #fg').forEach(n => n.removeAttribute('id'));
+      // ownDefs: give the copy's SVG gradients their own ids, so the frozen picture keeps its own colours while the
+      // repainted scene underneath (same art, same ids) changes. Used by the artState cross-fade only.
+      if (ownDefs) {
+        const map = {};
+        g.querySelectorAll('svg [id]').forEach(n => { map[n.id] = n.id + '-gh'; n.id = map[n.id]; });
+        g.querySelectorAll('svg *').forEach(n => ['fill', 'stroke', 'style', 'filter', 'clip-path', 'mask'].forEach(k => {
+          const v = n.getAttribute(k); if (v && v.includes('url(#')) n.setAttribute(k, v.replace(/url\(#([^)]+)\)/g, (m, id) => map[id] ? 'url(#' + map[id] + ')' : m));
+        }));
+      }
+      dom.world.after(g); this.el = g;
+    },
+    async fade(ms) {
+      const g = this.el; if (!g) return;
+      g.style.transition = `opacity ${D(ms)}ms ease`; void g.offsetWidth; g.style.opacity = '0';
+      await sleep(D(ms)); this.clear();
+    },
+    clear() { if (this.el) { this.el.remove(); this.el = null; } }
+  };
+  const Transition = {
+    fade: { async out() { veil('v-dark', true); await sleep(D(320)); }, async in() { veil('v-dark', false); await sleep(D(320)); } },
+    cut: { async out() { veil('v-dark fast', true); await sleep(D(150)); }, async in() { veil('v-dark fast', false); await sleep(D(160)); } },
+    zoom: {
+      async out() {
+        const r = State.lastRect;
+        if (r) dom.world.style.transformOrigin = `${((r[0] + r[2] / 2) / SW * 100).toFixed(2)}% ${((r[1] + r[3] / 2) / SH * 100).toFixed(2)}%`;
+        dom.world.classList.add('is-zooming'); veil('v-dark slow', true); await sleep(D(560));
+      },
+      async in() { veil('v-dark', false); await sleep(D(320)); }
+    },
+    // Warm, slightly desaturated cross-fade into the memory (sound muffles with it).
+    'memory-in': {
+      async out() { dom.frame.classList.add('is-remembering'); await sleep(D(520)); Ghost.make(); },
+      async in() { dom.frame.classList.remove('is-remembering'); veil('v-warm half', true); await Ghost.fade(1500); veil('v-warm slow', false); await sleep(D(600)); }
+    },
+    'memory-out': {
+      async out() { Ghost.make(); },
+      async in() { veil('v-warm half', true); await Ghost.fade(1400); veil('v-warm slow', false); await sleep(D(500)); }
+    },
+    light: { async out() { veil('v-light slow', true); await sleep(D(720)); }, async in() { veil('v-light slow', false); await sleep(D(900)); } },
+    // [V2.3 environments] Down the ladder into a hold, and back up: the view sinks (or rises) as it goes dark. No loading screen.
+    down: { async out() { dom.world.classList.add('is-descending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-dark', false); await sleep(D(380)); } },
+    up: { async out() { dom.world.classList.add('is-ascending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-light', false); veil('v-dark', false); await sleep(D(380)); } },
+    // Unhurried fade through dark, for hours passing within a day (Day 22 morning → evening).
+    later: { async out() { veil('v-dark slow', true); await sleep(D(900)); await sleep(D(500)); }, async in() { veil('v-dark slow', false); await sleep(D(800)); } },
+    // Overnight jump (Day 22 → Day 23): a long, quiet fade through deep night blue, then a slow fade up into ordinary
+    // morning light. [v0.9.1] was a fade to black and a quick fade back.
+    night: { async out() { veil('v-night night', true); await sleep(D(2400)); await sleep(D(900)); }, async in() { veil('v-night dawn', false); await sleep(D(1600)); } }
+  };
+
+  /* ── Scenes ─────────────────────────────────────────────────────────── */
+  const Scene = {
+    artState(id) { const sc = C.scenes[id] || {}; return Object.assign({}, sc.artState, State.artPatch[id]); },
+    paintArt(id) {
+      const sc = C.scenes[id]; if (!sc) return;
+      const draw = ART.scenes[sc.art];
+      const st = this.artState(id);
+      dom.art.innerHTML = draw ? draw(st, State.flags) : '';
+      // Optional foreground (drawn over the crew, e.g. a table they sit behind).
+      const fg = ART.fg && ART.fg[sc.art];
+      if (dom.fg) dom.fg.innerHTML = fg ? fg(st, State.flags) : '';
+    },
+    paint(id) {
+      const sc = C.scenes[id];
+      dom.world.classList.add('snap');
+      dom.world.classList.remove('is-zooming', 'is-rolling', 'is-descending', 'is-ascending', 'is-gazing');
+      dom.world.style.transformOrigin = '';
+      this.paintArt(id);
+      Actors.render(sc.actors);
+      Markers.clear();
+      HUD.set(id);
+      void dom.world.offsetWidth;
+      dom.world.classList.remove('snap');
+    },
+    async go(id, transition) {
+      const sc = C.scenes[id];
+      if (!sc) { console.error('[voyage] missing scene', id); return; }
+      State.busy = true; Hotspots.clear(); Nudge.stop();
+      await Ambient.stop('scene_change');       // [V2] ambient lines belong to their scene; their state actions stay there
+      if (State.guide && State.guide.scene !== id) Guide.clear('scene_change');
+      const tr = Transition[transition] || Transition.fade;
+      await tr.out(sc);
+      if (State.scene) {
+        const dwell = Log.now() - State.sceneT;
+        State.stats.dwell[State.scene] = (State.stats.dwell[State.scene] || 0) + dwell;
+        Log.log('scene_exit', { dwell_ms: dwell, to: id });
+      }
+      const first = !State.visited[id];
+      State.visited[id] = true;
+      State.scene = id; State.sceneT = Log.now();
+      this.paint(id);
+      Sound.scene(sc.audio);
+      Log.log('scene_enter', { first, period: sc.period || 'present', transition: transition || 'fade' });
+      await tr.in(sc);
+      if (first && sc.onFirstEnter) await run(sc.onFirstEnter);
+      if (sc.onEnter) await run(sc.onEnter);
+      State.busy = false; Hotspots.render(); Nudge.start();
+    }
+  };
+
+  /* ── Built-in actions ───────────────────────────────────────────────── */
+  // [V2] { dialogue: id, mode: 'ambient' } returns at once; { mode: 'grouped' } waits until the conversation ends or is skipped.
+  registerAction('dialogue', (id, a) => (a && a.mode === 'ambient' ? Ambient.play(C.dialogues[id], id, ['dialogues', id])
+    : a && a.mode === 'grouped' ? Dialogue.playGrouped(C.dialogues[id], id, ['dialogues', id])
+    : Dialogue.play(C.dialogues[id], id, ['dialogues', id])));
+  registerAction('inspect', id => Inspect.open(id));
+  registerAction('note', id => Note.show(id));
+  registerAction('goto', (id, a) => Scene.go(id, a.transition));
+  // [V2.3 · Day 24 opening] { linger: { id, caption, button, i18n } }: one caption over the scene and one button. It stays
+  // until the player presses the button (no timer, no countdown); the scene keeps moving behind it. Logs linger_shown / linger_end.
+  registerAction('linger', o => new Promise(res => {
+    o = o || {};
+    const n = document.createElement('div'); n.className = 'linger'; n.id = 'linger'; n.setAttribute('role', 'status');
+    const t0 = Log.now();
+    const draw = () => { const z = Settings.lang !== 'en' && o.i18n ? at(o.i18n) : undefined;
+      n.innerHTML = `<p class="linger-cap">${esc(pick(o, z, 'caption') || '')}</p><button type="button" class="btn linger-go">${esc(pick(o, z, 'button') || ui('continue'))}</button>`; };
+    draw();
+    const mo = new MutationObserver(draw); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    n.addEventListener('click', e => { if (!e.target.closest('.linger-go')) return; e.stopPropagation(); mo.disconnect(); n.remove(); Log.log('linger_end', { id: o.id || null, ms: Log.now() - t0 }); res(); });
+    ['pointerdown', 'mousedown', 'keydown'].forEach(ty => n.addEventListener(ty, e => e.stopPropagation()));
+    dom.frame.appendChild(n); Log.log('linger_shown', { id: o.id || null });
+  }));
+  // [V2.3 environments] { gaze: { id, rect, dialogue } }: lean toward part of the view (a gentle zoom), with one optional
+  // ambient line. It ends on the player's next press or key, or by itself after a few seconds. Atmosphere only: it sets
+  // no flag, card, clock or evidence; it logs one 'gaze' event.
+  registerAction('gaze', async o => {
+    o = o || {}; const r = o.rect || [0, 0, SW, SH];
+    dom.world.style.transformOrigin = `${((r[0] + r[2] / 2) / SW * 100).toFixed(2)}% ${((r[1] + r[3] / 2) / SH * 100).toFixed(2)}%`;
+    dom.world.classList.add('is-gazing');
+    Log.log('gaze', { id: o.id || null });
+    if (o.dialogue && C.dialogues[o.dialogue]) Ambient.play(C.dialogues[o.dialogue], o.dialogue, ['dialogues', o.dialogue]);
+    await new Promise(res => {
+      const t0 = performance.now(); let t = 0;
+      const end = () => { removeEventListener('pointerdown', h, true); removeEventListener('keydown', h, true); clearTimeout(t); res(); };
+      const h = () => { if (performance.now() - t0 > 700) end(); };
+      addEventListener('pointerdown', h, true); addEventListener('keydown', h, true); t = setTimeout(end, D(6500));
+    });
+    dom.world.classList.remove('is-gazing'); await sleep(D(700));
+  });
+  registerAction('set', obj => { Object.assign(State.flags, obj); Log.log('flag_set', { flags: obj }); });
+  registerAction('title', o => Title.show(Object.assign({ i18n: ['scenes', State.scene, 'title'] }, o)));
+  registerAction('actor', o => Actors.update(o));
+  registerAction('artState', async (patch, a) => {
+    const id = State.scene; if (!id) return;
+    State.artPatch[id] = Object.assign({}, State.artPatch[id], patch);
+    // Optional gentle cross-fade (e.g. a lamp turned down): freeze the old picture over the new one and fade it out.
+    const ms = a && a.fade ? D(a.fade) : 0;
+    if (ms > 80) Ghost.make(true);
+    Scene.paintArt(id);
+    if (ms > 80) await Ghost.fade(a.fade);
+  });
+  registerAction('effect', name => {
+    Log.log('effect', { name });
+    if (name === 'roll' && !reduceMotion) {
+      dom.world.classList.remove('is-rolling'); void dom.world.offsetWidth; dom.world.classList.add('is-rolling');
+      setTimeout(() => dom.world.classList.remove('is-rolling'), 1900);
+    }
+  });
+  registerAction('point', o => Markers.show(o));
+  registerAction('wait', ms => sleep(D(ms)));
+  registerAction('log', o => { Log.log(o.type || 'custom', o.data); });
+  // Ship time shown in the HUD for the current scene, e.g. { clock: '20:35' }.
+  registerAction('clock', v => { if (!State.scene) return; State.clock[State.scene] = v; HUD.set(State.scene); Log.log('clock', { ship_time: v }); });
+  // Light tutorial prompt at the top of the stage: { prompt: 'key' } shows C.prompts[key]; { prompt: null } clears it.
+  registerAction('prompt', key => Tut.show(key));
+  registerAction('beginDay', async o => {
+    await sleep(D(o.lingerMs || 3000));
+    const prompt = { text: o.label || '[ BEGIN DAY 22 ]', i18n: ['scenes', State.scene, 'begin'], persist: true, prompt: true };
+    if (cfg.beginDayMode === 'button') {
+      await new Promise(res => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'begin-btn';
+        const z = Settings.lang !== 'en' ? at(prompt.i18n) : null;
+        b.textContent = z || prompt.text;
+        b.addEventListener('click', e => {
+          e.stopPropagation();
+          State.stats.required.push({ id: 'begin_day', step: 8, t: Log.now() });
+          Log.log('hotspot_click', { id: 'begin_day', kind: 'required', label: prompt.text, step: 8 });
+          b.remove(); res();
+        });
+        dom.hotspots.appendChild(b);
+      });
+    }
+    if (o.chain) {
+      // Combined build: show the prompt for a moment, then let the content move on (next action is usually a goto).
+      await Title.show(Object.assign({}, prompt, { persist: false, ms: o.holdMs || 2600 }));
+      Log.log('prologue_end', summaryData());
+      return;
+    }
+    await Title.show(prompt);
+    State.ended = true;
+    if (State.scene) State.stats.dwell[State.scene] = (State.stats.dwell[State.scene] || 0) + (Log.now() - State.sceneT);
+    State.sceneT = Log.now();
+    Log.log('prologue_end', summaryData());
+    dom.btnTest.classList.add('is-ready');
+  });
+
+  /* ── Tutorial prompt banner (operational hints only) ───────────────── */
+  const Tut = {
+    draw() {
+      if (!dom.tut) return;
+      const key = State.prompt;
+      const en = key && C.prompts ? C.prompts[key] : null;
+      const zh = key ? at(['prompts', key]) : null;
+      const text = (Settings.lang !== 'en' && zh) || en || '';
+      dom.tut.textContent = text;
+      dom.tut.hidden = !text;
+      // With a spotlight target the same sentence is shown beside the target; the banner stays for screen readers only.
+      dom.tut.classList.toggle('is-sr', !!(State.guide && State.guide.target && key === State.guide.id));
+    },
+    show(key) {
+      const prev = State.prompt;
+      State.prompt = key || null;
+      if (prev && prev !== State.prompt) Log.log('prompt_hidden', { prompt: prev });
+      if (State.prompt) Log.log('prompt_shown', { prompt: State.prompt });
+      if (dom.tut) { dom.tut.classList.remove('is-in'); void dom.tut.offsetWidth; dom.tut.classList.add('is-in'); }
+      this.draw();
+    }
+  };
+
+  /* ── Contextual guidance (onboarding UI, not story) ───────────────────
+     { guide: { id, target } } shows C.prompts[id] in the tutorial banner and highlights one hotspot in the
+     current scene. Using that hotspot completes the step (it is never shown again in this run); leaving the
+     scene clears it without completing it. Nothing here sets a story flag, opens a note or grants a card. */
+  const Guide = {
+    show(o) {
+      if (!o || !o.id) return;
+      if (State.onboarding['guide:' + o.id] === 'done') return;
+      State.guide = { id: o.id, target: o.target || null, scene: State.scene };
+      Log.log('guide_shown', { id: o.id, target: o.target || null });
+      Tut.show(o.id);
+      if (!State.busy) { Hotspots.render(); Nudge.start(); }
+    },
+    isTarget(h) { const g = State.guide; return !!(g && g.target && h && g.scene === State.scene && g.target === h.id); },
+    done(reason) {
+      const g = State.guide; if (!g) return;
+      State.onboarding['guide:' + g.id] = 'done';
+      this.clear(reason || 'done', true);
+    },
+    clear(reason, done) {
+      const g = State.guide; if (!g) return;
+      State.guide = null;
+      Log.log(done ? 'guide_done' : 'guide_cleared', { id: g.id, reason });
+      if (State.prompt === g.id) Tut.show(null);
+      dom.hotspots.querySelectorAll('.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
+      dom.hotspots.classList.remove('has-spot');
+    }
+  };
+  registerAction('guide', o => Guide.show(o));
+
+  // End of a chapter in the combined build: let the scene breathe, then record the chapter's summary.
+  // No prompt is shown; the next chapter's own title card says where and when the story picks up.
+  registerAction('chapterEnd', async o => {
+    o = o || {};
+    await sleep(D(o.lingerMs || 3000));
+    if (State.scene) { State.stats.dwell[State.scene] = (State.stats.dwell[State.scene] || 0) + (Log.now() - State.sceneT); State.sceneT = Log.now(); }
+    const sum = summaryData();
+    Log.log('chapter_end', { chapter: o.id || null });
+    if (o.id === 'prologue') Log.log('prologue_end', sum); // kept for older analysis scripts
+  });
+
+  /* ── Idle nudge and "Look around" ───────────────────────────────────── */
+  const Nudge = {
+    timer: 0,
+    delay() { const sc = C.scenes[State.scene] || {}; return sc.nudgeMs != null ? sc.nudgeMs : cfg.idleNudgeMs; },
+    start() {
+      this.stop();
+      const ms = this.delay();
+      if (!ms || !State.started || State.ended) return;
+      this.timer = setTimeout(() => this.fire(), ms);
+    },
+    stop() { clearTimeout(this.timer); dom.hotspots.querySelectorAll('.is-nudge').forEach(n => n.classList.remove('is-nudge')); },
+    fire() {
+      if (State.busy || Panel.open) return;
+      // While a contextual hint is up, the nudge reinforces that one target instead of every required hotspot.
+      const g = State.guide;
+      let req = g && g.target && g.scene === State.scene ? dom.hotspots.querySelectorAll('[data-id="' + String(g.target).replace(/"/g, '') + '"]') : null;
+      if (!req || !req.length) req = dom.hotspots.querySelectorAll('[data-kind="required"]');
+      if (!req.length) return;
+      req.forEach(n => n.classList.add('is-nudge'));
+      State.stats.nudges++;
+      Log.log('idle_nudge', { targets: Array.from(new Set(Array.from(req).map(n => n.dataset.id))) });
+    },
+    poke() { if (State.started && !State.busy && !State.ended) this.start(); }
+  };
+
+  function lookAround() {
+    if (!State.started || State.busy || State.ended) return;
+    const n = dom.hotspots.querySelectorAll('.hs, .hs-btn').length;
+    dom.hotspots.classList.add('is-revealed'); dom.actors.classList.add('show-names');
+    State.stats.looks++;
+    Log.log('look_around', { visible: n });
+    clearTimeout(lookAround.t);
+    lookAround.t = setTimeout(() => { dom.hotspots.classList.remove('is-revealed'); dom.actors.classList.remove('show-names'); }, 2600);
+  }
+
+  /* ── Panels: settings, history, test summary ────────────────────────── */
+  const Panel = {
+    open: null, title: null, render: null,
+    show(kind, render) {
+      const first = this.open !== kind;
+      this.open = kind; this.render = render;
+      dom.panel.dataset.kind = kind;
+      this.redraw();
+      dom.panel.hidden = false;
+      if (first) { dom.panelClose.focus({ preventScroll: true }); Log.log('panel_open', { panel: kind }); }
+    },
+    redraw() {
+      if (!this.render) return;
+      const { title, html, mount } = this.render();
+      dom.panelTitle.textContent = title;
+      dom.panelClose.textContent = ui('close');
+      dom.panelBody.innerHTML = html;
+      if (mount) mount(dom.panelBody);
+    },
+    hide() {
+      if (!this.open) return;
+      Log.log('panel_close', { panel: this.open });
+      this.open = null; this.render = null; dom.panel.hidden = true; dom.panelBody.innerHTML = '';
+      Dialogue.scheduleAuto();
+    }
+  };
+
+  const seg = (name, value, options) => `<div class="p-row"><span class="p-label">${esc(name)}</span><div class="seg" role="group" aria-label="${esc(name)}">${options.map(([v, label, lang]) => `<button type="button" data-set="${esc(value)}" data-val="${esc(v)}"${lang ? ` lang="${lang}"` : ''} aria-pressed="${String(Settings[value]) === String(v)}">${esc(label)}</button>`).join('')}</div></div>`;
+  const langOptions = () => [['en', LANG_NAMES.en, 'en']].concat(Object.keys(I18N).filter(k => I18N[k]).map(k => [k, LANG_NAMES[k] || I18N[k].label || k, k === 'zh' ? 'zh-Hans' : k]));
+
+  function wireSettingButtons(body) {
+    body.querySelectorAll('[data-set]').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.set; let v = b.dataset.val;
+      if (v === 'true') v = true; else if (v === 'false') v = false;
+      if (k === 'lang') { setLanguage(v, 'settings'); return; }
+      Settings[k] = v; saveSettings(); applySettings();
+      Log.log('setting_changed', { setting: k, value: v });
+      if (k === 'testMode' || k === 'chapter') { Panel.redraw(); if (!State.started) Scene.paint(startScene()); return; }
+      b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+  }
+
+  function settingsView() {
+    const player = [
+      langOptions().length > 1 ? seg(ui('language'), 'lang', langOptions()) : '',
+      seg(ui('text_speed'), 'speed', [['slow', ui('slow')], ['normal', ui('normal')], ['fast', ui('fast')], ['instant', ui('instant')]]),
+      seg(ui('auto_advance'), 'auto', [[false, ui('off')], [true, ui('on')]]),
+      seg(ui('sound'), 'sound', [[true, ui('on')], [false, ui('off')]]),
+      seg(ui('outlines'), 'outlines', [['hover', ui('on_hover')], ['always', ui('always')]]),
+      window.VoyageCoach ? `<div class="p-actions"><button type="button" class="btn ghost" data-act="tips">${esc(window.VoyageCoach.label('tips'))}</button></div>` : ''
+    ].join('');
+    const tools = Settings.testMode
+      ? `<p class="p-help">${esc(ui('test_on_help', { n: Log.events.length }))}</p>
+         <div class="p-actions"><button type="button" class="btn" data-act="summary">${esc(ui('test_data_btn'))}</button><button type="button" class="btn ghost" data-act="copy">${esc(ui('copy_log'))}</button><button type="button" class="btn ghost" data-act="events">${esc(ui('recent_events'))}</button><button type="button" class="btn ghost" data-act="restart">${esc(ui('restart'))}</button></div>
+         <div class="p-out" hidden></div>`
+      : `<p class="p-help">${esc(ui('test_off_help')).replace('{code}', '<code>#test</code>')}</p>`;
+    const chapters = (C.meta && C.meta.chapters) || [];
+    const chapterRow = Settings.testMode && chapters.length > 1
+      ? seg(ui('start_from'), 'chapter', chapters.map(ch => [ch.id, chapterLabel(ch)])) + `<p class="p-help">${esc(ui('start_from_help'))}</p>` : '';
+    const facilitator = `<details class="p-details"${Settings.testMode ? ' open' : ''}><summary>${esc(ui('facilitator'))}</summary>${seg(ui('test_mode'), 'testMode', [[false, ui('off')], [true, ui('on')]])}${chapterRow}${tools}</details>`;
+    const pt = window.VoyageTelemetry ? window.VoyageTelemetry.panelHtml() : '';
+    return { title: ui('settings'), html: player + facilitator.replace('</details>', pt + '</details>'), mount: body => { wireSettingButtons(body); wireLogButtons(body); if (window.VoyageTelemetry) window.VoyageTelemetry.mount(body); } };
+  }
+  function openSettings() { Panel.show('settings', settingsView); }
+
+  /* ── Chapters (combined build): where Start begins ──────────────────── */
+  const chapterLabel = ch => { const z = at(['chapters', ch.id]); return (Settings.lang !== 'en' && z) || ch.label || ch.id; };
+  function startScene() {
+    // ?start=<scene id> always wins (handy for local testing); otherwise the facilitator's chapter in test mode.
+    let q = null;
+    try { q = new URLSearchParams(location.search).get('start'); } catch (_) { /* ignore */ }
+    if (q && C.scenes[q]) return q;
+    const ch = ((C.meta && C.meta.chapters) || []).find(c => c.id === Settings.chapter);
+    if (Settings.testMode && ch && C.scenes[ch.scene]) return ch.scene;
+    return C.meta.start;
+  }
+
+  function wireLogButtons(body) {
+    const out = body.querySelector('.p-out');
+    body.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+      const act = b.dataset.act;
+      if (act === 'copy') copyLog(b, out);
+      if (act === 'summary') Panel.show('summary', summaryView);
+      if (act === 'events') {
+        out.hidden = false;
+        out.innerHTML = `<pre class="events">${esc(Log.events.slice(-60).map(e => JSON.stringify(e)).join('\n'))}</pre>`;
+      }
+      if (act === 'restart') { Log.log('restart'); location.reload(); }
+      if (act === 'tips' && window.VoyageCoach) { window.VoyageCoach.reset(); b.textContent = window.VoyageCoach.label('tips_done'); b.disabled = true; }
+    }));
+  }
+
+  function copyLog(btn, out) {
+    const text = JSON.stringify(Log.export(), null, 2);
+    const fallback = () => {
+      out.hidden = false;
+      out.innerHTML = `<p class="p-help">${esc(ui('copy_blocked'))}</p><textarea class="events" id="log-raw" rows="8" readonly></textarea>`;
+      const ta = out.querySelector('textarea'); ta.value = text; ta.focus(); ta.select();
+    };
+    try {
+      navigator.clipboard.writeText(text).then(() => { btn.textContent = ui('copied'); Log.log('log_copied', { events: Log.events.length }); }, fallback);
+    } catch (_) { fallback(); }
+  }
+
+  function historyView() {
+    const items = Dialogue.history.map(h => {
+      if (h.you) {
+        const z = Settings.lang !== 'en' ? at(h.tl.concat('choice', h.opt.id)) : null;
+        return `<li><b style="color:var(--signal)">${esc(ui('you'))}</b> <span>${esc(z && z.text ? z.text : h.opt.text)}</span></li>`;
+      }
+      const r = Dialogue.resolveLine(h.ln, h.tl);
+      const cls = (h.memory ? 'is-memory' : '') + (h.skipped ? ' is-skipped' : '');
+      const tag = h.skipped ? ` <small class="h-skipped">${esc(ui('not_shown'))}</small>` : '';
+      if (h.skipped && !r.group) return `<li class="${cls}">${r.ch ? `<b style="color:${esc(r.ch.color)}">${esc(r.name)}</b> ` : ''}<span class="${r.ch ? '' : 'narr'}">${esc(r.text)}</span>${tag}</li>`;
+      if (r.group) return r.group.map(p => `<li class="${cls}">${p.ch ? `<b style="color:${esc(p.ch.color)}">${esc(p.name)}</b> ` : ''}<span class="${p.ch ? '' : 'narr'}">${esc(p.text)}</span></li>`).join('');
+      return `<li class="${h.memory ? 'is-memory' : ''}">${r.ch ? `<b style="color:${esc(r.ch.color)}">${esc(r.name)}</b> ` : ''}<span class="${r.ch ? '' : 'narr'}">${esc(r.text)}</span></li>`;
+    }).join('');
+    return {
+      title: ui('history_title'),
+      html: items ? `<ol class="history">${items}</ol>` : `<p class="p-help">${esc(ui('history_empty'))}</p>`,
+      mount: body => { const list = body.querySelector('.history'); if (list) list.scrollTop = list.scrollHeight; }
+    };
+  }
+  function openHistory() { Panel.show('history', historyView); }
+
+  function designCounts() {
+    const req = new Set(), opt = new Map();
+    for (const [sid, sc] of Object.entries(C.scenes)) for (const h of sc.hotspots || []) {
+      if ((h.kind || 'optional') === 'required') req.add(h.id); else if (!opt.has(h.id)) opt.set(h.id, { sid, h });
+    }
+    let choices = 0;
+    const walk = lines => (lines || []).forEach(l => { if (l.choice) { if ((l.kind || 'required') === 'required') choices++; l.choice.forEach(o => walk(o.then)); } });
+    Object.values(C.dialogues).forEach(walk);
+    return { requiredMin: req.size + choices + (cfg.beginDayMode === 'button' ? 1 : 0), optional: opt };
+  }
+
+  function median(xs) { if (!xs.length) return 0; const s = xs.slice().sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+
+  function summaryData() {
+    const d = designCounts(), st = State.stats;
+    const live = Object.assign({}, st.dwell);
+    if (State.scene && !State.ended) live[State.scene] = (live[State.scene] || 0) + (Log.now() - State.sceneT);
+    const onScreen = Log.events.filter(e => e.type === 'line_advanced').map(e => e.on_screen_ms);
+    const langs = Array.from(new Set(Log.events.map(e => e.lang)));
+    return {
+      total_ms: Log.now(),
+      ended: State.ended,
+      languages: langs,
+      required_interactions: st.required.length,
+      required_design_minimum: d.requiredMin,
+      required_sequence: st.required.map(r => r.id),
+      optional_opened: st.optional,
+      optional_clicks_incl_repeats: st.optionalClicks,
+      line_advances: st.advances,
+      auto_advances: st.autoAdvances,
+      lines_completed_early: st.early,
+      median_line_on_screen_ms: Math.round(median(onScreen)),
+      look_around_used: st.looks,
+      idle_nudges: st.nudges,
+      back_clicks: st.backs,
+      empty_spot_clicks: st.misses,
+      choices: st.choices,
+      dwell_ms: live
+    };
+  }
+
+  const fmt = ms => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+  function summaryView() {
+    const s = summaryData(), d = designCounts();
+    const opened = Object.entries(s.optional_opened).map(([id, n]) => {
+      const o = d.optional.get(id); const label = o ? hotspotLabel(o.sid, o.h) : id;
+      return `${label}${n > 1 ? ` ×${n}` : ''}`;
+    });
+    const dwell = Object.entries(s.dwell_ms).map(([id, ms]) => `<tr><td>${esc([sceneText(id, 'day'), sceneText(id, 'place')].filter(Boolean).join(' · ') || id)}</td><td>${fmt(ms)}</td></tr>`).join('');
+    const choice = s.choices.map(c => c.option).join(', ') || '—';
+    const html = `
+      <p class="p-help">${esc(s.ended ? ui('sum_finished') : ui('sum_running'))} ${esc(ui('sum_note'))}</p>
+      <dl class="stats">
+        <dt>${esc(ui('playtime'))}</dt><dd>${fmt(s.total_ms)} <small>${esc(ui('target'))}</small></dd>
+        <dt>${esc(ui('required'))}</dt><dd>${s.required_interactions} <small>${esc(ui('design_min', { n: s.required_design_minimum }))}</small></dd>
+        <dt>${esc(ui('optional'))}</dt><dd>${opened.length ? esc(opened.join(', ')) : esc(ui('none_opened'))}</dd>
+        <dt>${esc(ui('dialogue'))}</dt><dd>${esc(ui('lines_adv', { n: s.line_advances }))} <small>${esc(ui('early', { n: s.lines_completed_early }))} · ${esc(ui('median', { s: (s.median_line_on_screen_ms / 1000).toFixed(1) }))}${s.auto_advances ? ' · ' + esc(ui('auto_n', { n: s.auto_advances })) : ''}</small></dd>
+        <dt>${esc(ui('reply'))}</dt><dd>${esc(choice)}</dd>
+        <dt>${esc(ui('hints'))}</dt><dd>${esc(ui('look_n', { n: s.look_around_used }))} <small>${esc(ui('nudge_n', { n: s.idle_nudges }))}</small></dd>
+        <dt>${esc(ui('back_btn'))}</dt><dd>${s.back_clicks}</dd>
+        <dt>${esc(ui('empty_clicks'))}</dt><dd>${s.empty_spot_clicks}</dd>
+        <dt>${esc(ui('lang_used'))}</dt><dd>${esc(s.languages.map(l => LANG_NAMES[l] || l).join(', '))}</dd>
+      </dl>
+      <table class="dwell"><thead><tr><th>${esc(ui('scene'))}</th><th>${esc(ui('time'))}</th></tr></thead><tbody>${dwell || `<tr><td>${esc(ui('not_started'))}</td><td>—</td></tr>`}</tbody></table>
+      <div class="p-actions"><button type="button" class="btn" data-act="copy">${esc(ui('copy_log'))}</button><button type="button" class="btn ghost" data-act="restart">${esc(ui('restart'))}</button></div>
+      <div class="p-out" hidden></div>`;
+    return { title: ui('sum_title'), html, mount: wireLogButtons };
+  }
+
+  /* ── Language switching: redraw what is on screen, keep all state ───── */
+  function applyStaticText() {
+    document.documentElement.lang = Settings.lang === 'zh' ? 'zh-Hans' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = ui(el.dataset.i18n); });
+    (dom.btnSound.querySelector('.nav-l') || dom.btnSound).textContent = Settings.sound ? ui('sound_on') : ui('sound_off'); dom.btnSound.setAttribute('aria-label', Settings.sound ? ui('sound_on') : ui('sound_off'));
+    if (dom.startLang) dom.startLang.querySelectorAll('[data-val]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === Settings.lang)));
+    const z = Z();
+    ART.setLang && ART.setLang(Settings.lang, z ? z.art : null);
+  }
+
+  function setLanguage(lang, from) {
+    if (lang === Settings.lang || (lang !== 'en' && !I18N[lang])) return;
+    const prev = Settings.lang;
+    Settings.lang = lang; saveSettings();
+    applyStaticText();
+    // Redraw the scene in place: art (state-preserving), HUD, hotspot labels.
+    const sceneId = State.scene || startScene();
+    Scene.paintArt(sceneId);
+    HUD.set(sceneId);
+    if (State.started && !State.busy && !State.ended) Hotspots.render();
+    Dialogue.relocalize();
+    if (Title.cur) Title.draw();
+    Tut.draw();
+    if (Note.cur) Note.draw();
+    if (DocInspect.cur) DocInspect.draw();
+    if (Inspect.cur) Inspect.draw();
+    if (Panel.open) Panel.redraw();
+    if (State.started) Log.log('language_changed', { from: prev, to: lang, via: from || 'settings' });
+  }
+
+  function applySettings() {
+    dom.hotspots.classList.toggle('outlines-always', Settings.outlines === 'always');
+    dom.btnAuto.setAttribute('aria-pressed', String(!!Settings.auto));
+    dom.btnSound.setAttribute('aria-pressed', String(!!Settings.sound));
+    (dom.btnSound.querySelector('.nav-l') || dom.btnSound).textContent = Settings.sound ? ui('sound_on') : ui('sound_off'); dom.btnSound.setAttribute('aria-label', Settings.sound ? ui('sound_on') : ui('sound_off'));
+    dom.btnTest.hidden = !Settings.testMode;
+    if (Dialogue.line) dom.dlgTag.hidden = !(Dialogue.line.ln.placeholder && Settings.placeholders);
+    if (State.started) Sound.setOn(!!Settings.sound);
+    Dialogue.scheduleAuto();
+  }
+
+  /* ── Wiring ─────────────────────────────────────────────────────────── */
+  dom.frame.addEventListener('click', e => {
+    if (!State.started) return;
+    if (e.target.closest('button, a, textarea')) return;
+    Input.fire('click');
+  });
+  dom.stage.addEventListener('click', e => {
+    if (!State.started || State.busy || State.ended) return;
+    if (e.target.closest('button')) return;
+    const r = dom.stage.getBoundingClientRect();
+    State.stats.misses++;
+    Log.log('empty_click', { x: Math.round((e.clientX - r.left) / r.width * SW), y: Math.round((e.clientY - r.top) / r.height * SH) });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && Panel.open) { Panel.hide(); return; }
+    if (Panel.open || !State.started) return;
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
+      const t = e.target;
+      if (t && t.closest && t.closest('button, input, select, textarea, a, summary')) return;
+      if (Input.fire('key')) e.preventDefault();
+    }
+  });
+  ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => Nudge.poke(), true));
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#test' && !Settings.testMode) { Settings.testMode = true; saveSettings(); applySettings(); }
+    if (location.hash === '#zh') setLanguage('zh', 'hash');
+    if (location.hash === '#en') setLanguage('en', 'hash');
+  });
+
+  dom.btnAuto.addEventListener('click', e => {
+    e.stopPropagation();
+    Settings.auto = !Settings.auto; saveSettings(); applySettings();
+    Log.log('setting_changed', { setting: 'auto', value: Settings.auto, from: 'dialogue' });
+    dom.btnAuto.blur();
+  });
+  dom.btnSound.addEventListener('click', () => {
+    Settings.sound = !Settings.sound; saveSettings(); applySettings();
+    Log.log('setting_changed', { setting: 'sound', value: Settings.sound, from: 'hud' });
+  });
+  dom.btnHistory.addEventListener('click', e => { e.stopPropagation(); openHistory(); dom.btnHistory.blur(); });
+  dom.btnLook.addEventListener('click', lookAround);
+  dom.btnSettings.addEventListener('click', openSettings);
+  dom.btnTest.addEventListener('click', () => Panel.show('summary', summaryView));
+  dom.panelClose.addEventListener('click', () => Panel.hide());
+  dom.panel.addEventListener('click', e => { if (e.target === dom.panel) Panel.hide(); });
+  if (dom.startLang) dom.startLang.addEventListener('click', e => {
+    const b = e.target.closest('[data-val]'); if (!b) return;
+    e.stopPropagation(); setLanguage(b.dataset.val, 'start');
+  });
+
+  dom.btnStart.addEventListener('click', async e => {
+    e.stopPropagation();
+    if (State.started) return;
+    Log.start(); State.stats = newStats(); State.started = true;
+    if (Settings.sound) Sound.start();
+    Log.log('session_start', {
+      build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
+      touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
+      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg
+    });
+    dom.start.classList.add('is-gone');
+    await sleep(D(260));
+    dom.start.hidden = true;
+    const first = startScene();
+    if (first !== C.meta.start) Log.log('start_from', { scene: first });
+    await Scene.go(first, 'fade');
+  });
+
+  // First frame: the opening scene sits behind the start card.
+  applyStaticText();
+  Scene.paint(startScene());
+  applySettings();
+
+  /* ── Public API for extension and testing ───────────────────────────── */
+  window.Voyage = {
+    content: C, i18n: I18N, art: ART, state: State, settings: Settings, log: Log, guide: Guide, docInspect: DocInspect, conditions: Conditions,
+    run, registerAction, test, setLanguage, ambient: Ambient, voice: Voice, readMs, title: Title,
+    go: (id, transition) => Scene.go(id, transition),
+    onEvent: fn => Log.on(fn),
+    summary: summaryData,
+    ui,
+    // Web Audio context and master output for sound effects (null until sound has started).
+    audio: () => (Sound.ok ? { ctx: Sound.ctx, out: Sound.out } : null),
+    // Current ship time as "HH:MM" (clock override, else parsed from the scene's time), or null.
+    shipTime: () => {
+      const id = State.scene; if (!id) return null;
+      if (State.clock[id]) return State.clock[id];
+      const m = /(\d{1,2}:\d{2})/.exec(String((C.scenes[id] || {}).time || ''));
+      return m ? m[1] : null;
+    },
+    day: () => { const sc = C.scenes[State.scene] || {}; return sc.day || null; }
+  };
+})();
