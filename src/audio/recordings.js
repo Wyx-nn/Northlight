@@ -33,6 +33,7 @@ window.VOYAGE_AUDIO_FILES = {
   "amb_mess": "assets/audio/ambience/amb_mess.mp3",
   "amb_sherrard": "assets/audio/ambience/amb_sherrard.mp3",
   "amb_foredeck": "assets/audio/ambience/amb_foredeck.mp3",
+  "amb_ocean_waves": "assets/audio/ambience/amb_ocean_waves.mp3",
   "NL-SAM-018": "assets/audio/voice/sam/NL-SAM-018.mp3",
   "NL-SAM-017": "assets/audio/voice/sam/NL-SAM-017.mp3",
   "NL-SAM-015": "assets/audio/voice/sam/NL-SAM-015.mp3",
