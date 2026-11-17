@@ -16,11 +16,11 @@
   const LEVEL = { sfx_page: 0.8, sfx_stamp: 2.4, sfx_creak: 0.8, sfx_bell: 0.8, sfx_card_place: 1.5, sfx_pencil: 1.4, sfx_work_begins: 1.2,
     // second batch: the door and the ladder peak at 0 dB in the files, so they are turned well down and low-passed (SOFT)
     sfx_door_steel: 0.2, sfx_ladder: 0.2, sfx_hull_creak_soft: 2.4, sfx_coffee_pour: 1.8, sfx_cup_clink: 0.28,
-    amb_wheelhouse: 0.55, amb_hold: 0.22, amb_mess: 2.4, amb_sherrard: 2.2, amb_foredeck: 0.9, amb_ocean_waves: 0.95,
+    amb_wheelhouse: 0.55, amb_hold: 0.22, amb_mess: 2.4, amb_sherrard: 2.2, amb_foredeck: 0.9, amb_ocean_waves: 1.35,
     bgm_main: 0.23, bgm_decision: 0.24 };
   const SOFT = { sfx_door_steel: 3200, sfx_ladder: 3600 };   // low-pass corner in Hz: takes the hard edge off
   const SPEECH_MUSIC_GAIN = 0.34, TEXT_MUSIC_GAIN = 0.58;
-  const SPEECH_WAVE_GAIN = 0.42, SPEECH_AMBIENCE_GAIN = 0.62;
+  const SPEECH_WAVE_GAIN = 0.30, SPEECH_AMBIENCE_GAIN = 0.62;
   const SFX = { page: 'sfx_page', stamp: 'sfx_stamp', creak: 'sfx_creak', bell: 'sfx_bell' };
   const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves'];
   const LOOPS = [...AMBIENCE, 'bgm_main', 'bgm_decision'];
