@@ -239,3 +239,15 @@
 .jr-bottom.is-solo { display: block; margin-top: 22px; }
 .jr-bottom.is-solo .jr-slip { max-width: 520px; margin-left: auto; }
 .jr-detail .jr-doc { max-height: 46vh; }
+
+@media (max-width: 699px) and (orientation: portrait) {
+  .jr { padding-inline: 8px; }
+  .jr .jb-tabs { padding-left: 10px; }
+  .jr .jb-tab { padding-inline: 10px; font-size: 15px; }
+  .jr .jb-close { margin-right: 0; }
+  .jr .jb-frame { padding: 12px; }
+  .jr .jb-paper { grid-template-columns: minmax(0, 1fr); background: var(--jp); }
+  .jr .jb-left, .jr .jb-right { padding-inline: 12px; }
+  .jr .jr-evrow { flex-direction: column; gap: 6px; }
+  .jr .jr-evtext { width: 100%; }
+}

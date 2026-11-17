@@ -271,7 +271,7 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
 .start { background: linear-gradient(to top, rgba(12, 27, 31, .97) 0%, rgba(12, 27, 31, .82) 55%, rgba(12, 27, 31, .45) 100%); }
 .start-kicker { font: 700 12px/1.3 var(--f-body); font-size: clamp(10px, 1.3cqw, 14px); letter-spacing: .14em; color: var(--sh-mist); }
 /* opening card: game title on one line on a computer (two on a phone, broken after the colon), the mission below */
-/* Desktop only (2026-11-16). Title, a setting line, then two short blocks side by side under small gold headings. */
+/* The title and setting line sit above the two briefing blocks. */
 .start-card { max-width: 1080px; gap: 12px; gap: clamp(10px, 1.5cqw, 20px); }
 .start-title {
   font-family: var(--f-serif); font-weight: 700; letter-spacing: .03em; line-height: 1.08;
@@ -460,6 +460,12 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
 }
 
 /* ── Upright phones: top bar in two rows, dialogue and choices below the stage ── */
+@media (max-width: 699px) and (orientation: portrait), (max-height: 520px) and (orientation: landscape) {
+  /* Let the briefing determine the opening height so the Start button remains in the page's scroll flow. */
+  .stage:has(> .start:not([hidden])) { aspect-ratio: auto; }
+  .start { position: relative; padding-block: 20px; }
+}
+
 @media (max-width: 699px) and (orientation: portrait) {
   :root { --fw: 100vw; }
   @supports (height: 100dvh) { :root { --fw: 100vw; } }
@@ -485,6 +491,9 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
   .hud-status { order: 4; }
   .hs-icon, .hs-k { display: none; }
   .stage { border-radius: 0; }
+  .start-brief { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .start-block { padding: 0; }
+  .start-block + .start-block { border-left: 0; border-top: 1px solid var(--rule); padding-top: 12px; }
   .dialogue { position: relative; left: auto; right: auto; bottom: auto; margin: 10px 10px 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "note" "text" "hint" "choices" "foot"; }
   .dlg-note { margin-top: 4px; }
   .dlg-foot { justify-content: flex-start; margin-top: 8px; }
