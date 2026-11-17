@@ -36,7 +36,8 @@
   const dom = {
     hud: $('#hud'), hudPeriod: $('#hud-period'), hudWhere: $('#hud-where'), hudWhen: $('#hud-when'),
     tl: $('#hud-timeline'), tlDone: $('#tl-done'), tlShip: $('#tl-ship'), tlNow: $('#tl-now'), tlFirst: $('#tl-first'), tlLast: $('#tl-last'),
-    frame: $('#frame'), stage: $('#stage'), world: $('#world'), art: $('#art'), fg: $('#fg'), actors: $('#actors'), markers: $('#markers'), tut: $('#tut'),
+    frame: $('#frame'), stage: $('#stage'), motion: $('#scene-motion'), world: $('#world'), art: $('#art'),
+    fg: $('#fg'), actors: $('#actors'), markers: $('#markers'), tut: $('#tut'),
     stageTag: $('#stage-tag'), hotspots: $('#hotspots'), inspect: $('#inspect'), note: $('#note'), title: $('#title'),
     veil: $('#veil'), start: $('#start'), btnStart: $('#btn-start'), startLang: $('#start-lang'),
     dlg: $('#dialogue'), dlgName: $('#dlg-name'), dlgTag: $('#dlg-tag'), dlgNote: $('#dlg-note'), dlgText: $('#dlg-text'), dlgSr: $('#dlg-sr'),
@@ -353,7 +354,7 @@
       this.clear();
       if (!State.started || State.busy || State.ended) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
-      let spotlight = '';
+      let spotlight = '', shipHotspots = null;
       for (const h of sc.hotspots || []) {
         if (!test(h.when)) continue;
         const kind = h.kind || 'optional';
@@ -403,7 +404,12 @@
           sp.textContent = chip; b.appendChild(sp); b.classList.add('is-tour');
         }
         b.addEventListener('click', e => { e.stopPropagation(); onHotspot(h); });
-        dom.hotspots.appendChild(b);
+        if (h.shipMotion && !shipHotspots) {
+          shipHotspots = document.createElement('div');
+          shipHotspots.className = 'ship-hotspots';
+          dom.hotspots.appendChild(shipHotspots);
+        }
+        (h.shipMotion ? shipHotspots : dom.hotspots).appendChild(b);
       }
       if (spotlight) dom.hotspots.insertAdjacentHTML('afterbegin', spotlightLayer(spotlight));
       if (sc.back) {
@@ -1172,8 +1178,8 @@
     zoom: {
       async out() {
         const r = State.lastRect;
-        if (r) dom.world.style.transformOrigin = `${((r[0] + r[2] / 2) / SW * 100).toFixed(2)}% ${((r[1] + r[3] / 2) / SH * 100).toFixed(2)}%`;
-        dom.world.classList.add('is-zooming'); veil('v-dark slow', true); await sleep(D(560));
+        if (r) dom.motion.style.transformOrigin = `${((r[0] + r[2] / 2) / SW * 100).toFixed(2)}% ${((r[1] + r[3] / 2) / SH * 100).toFixed(2)}%`;
+        dom.motion.classList.add('is-zooming'); veil('v-dark slow', true); await sleep(D(560));
       },
       async in() { veil('v-dark', false); await sleep(D(320)); }
     },
@@ -1188,8 +1194,8 @@
     },
     light: { async out() { veil('v-light slow', true); await sleep(D(720)); }, async in() { veil('v-light slow', false); await sleep(D(900)); } },
     // [V2.3 environments] Down the ladder into a hold, and back up: the view sinks (or rises) as it goes dark. No loading screen.
-    down: { async out() { dom.world.classList.add('is-descending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-dark', false); await sleep(D(380)); } },
-    up: { async out() { dom.world.classList.add('is-ascending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-light', false); veil('v-dark', false); await sleep(D(380)); } },
+    down: { async out() { dom.motion.classList.add('is-descending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-dark', false); await sleep(D(380)); } },
+    up: { async out() { dom.motion.classList.add('is-ascending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-light', false); veil('v-dark', false); await sleep(D(380)); } },
     // Unhurried fade through dark, for hours passing within a day (Day 22 morning → evening).
     later: { async out() { veil('v-dark slow', true); await sleep(D(900)); await sleep(D(500)); }, async in() { veil('v-dark slow', false); await sleep(D(800)); } },
     // Overnight jump (Day 22 → Day 23): a long, quiet fade through deep night blue, then a slow fade up into ordinary
@@ -1211,14 +1217,17 @@
     },
     paint(id) {
       const sc = C.scenes[id];
+      dom.motion.classList.add('snap');
       dom.world.classList.add('snap');
-      dom.world.classList.remove('is-zooming', 'is-rolling', 'is-descending', 'is-ascending', 'is-gazing');
-      dom.world.style.transformOrigin = '';
+      dom.motion.classList.remove('is-zooming', 'is-rolling', 'is-descending', 'is-ascending', 'is-gazing');
+      dom.motion.style.transformOrigin = '';
+      dom.stage.classList.toggle('is-sea-view', sc.art === 'vista' || sc.art === 'seaview');
       this.paintArt(id);
       Actors.render(sc.actors);
       Markers.clear();
       HUD.set(id);
-      void dom.world.offsetWidth;
+      void dom.motion.offsetWidth;
+      dom.motion.classList.remove('snap');
       dom.world.classList.remove('snap');
     },
     async go(id, transition) {
@@ -1275,8 +1284,8 @@
   // no flag, card, clock or evidence; it logs one 'gaze' event.
   registerAction('gaze', async o => {
     o = o || {}; const r = o.rect || [0, 0, SW, SH];
-    dom.world.style.transformOrigin = `${((r[0] + r[2] / 2) / SW * 100).toFixed(2)}% ${((r[1] + r[3] / 2) / SH * 100).toFixed(2)}%`;
-    dom.world.classList.add('is-gazing');
+    dom.motion.style.transformOrigin = `${((r[0] + r[2] / 2) / SW * 100).toFixed(2)}% ${((r[1] + r[3] / 2) / SH * 100).toFixed(2)}%`;
+    dom.motion.classList.add('is-gazing');
     Log.log('gaze', { id: o.id || null });
     if (o.dialogue && C.dialogues[o.dialogue]) Ambient.play(C.dialogues[o.dialogue], o.dialogue, ['dialogues', o.dialogue]);
     await new Promise(res => {
@@ -1285,7 +1294,8 @@
       const h = () => { if (performance.now() - t0 > 700) end(); };
       addEventListener('pointerdown', h, true); addEventListener('keydown', h, true); t = setTimeout(end, D(6500));
     });
-    dom.world.classList.remove('is-gazing'); await sleep(D(700));
+    dom.motion.classList.remove('is-gazing'); await sleep(D(700));
+    dom.motion.style.transformOrigin = '';
   });
   registerAction('set', obj => { Object.assign(State.flags, obj); Log.log('flag_set', { flags: obj }); });
   registerAction('title', o => Title.show(Object.assign({ i18n: ['scenes', State.scene, 'title'] }, o)));
@@ -1302,8 +1312,9 @@
   registerAction('effect', name => {
     Log.log('effect', { name });
     if (name === 'roll' && !reduceMotion) {
-      dom.world.classList.remove('is-rolling'); void dom.world.offsetWidth; dom.world.classList.add('is-rolling');
-      setTimeout(() => dom.world.classList.remove('is-rolling'), 1900);
+      dom.motion.classList.remove('is-rolling');
+      void dom.motion.offsetWidth;
+      dom.motion.classList.add('is-rolling');
     }
   });
   registerAction('point', o => Markers.show(o));
@@ -1756,6 +1767,9 @@
   }
 
   /* ── Wiring ─────────────────────────────────────────────────────────── */
+  dom.motion.addEventListener('animationend', e => {
+    if (e.target === dom.motion && e.animationName === 'roll') dom.motion.classList.remove('is-rolling');
+  });
   document.addEventListener('fullscreenchange', syncFullscreenButton);
   dom.frame.addEventListener('click', e => {
     if (!State.started) return;

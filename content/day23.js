@@ -172,9 +172,9 @@ window.VOYAGE_CONTENT = {
       hotspots: [
         { id: 'horizon', label: 'Look out at the horizon', kind: 'optional', rect: [330, 330, 940, 240],
           onClick: [{ gaze: { id: 'horizon', rect: [300, 300, 1000, 240], dialogue: 'obs_horizon' } }] },
-        { id: 'hold2_hatch', label: 'Hold 2 hatch · inspection record', kind: 'optional', rect: [650, 756, 300, 138],
+        { id: 'hold2_hatch', label: 'Hold 2 hatch · inspection record', kind: 'optional', rect: [650, 756, 300, 138], shipMotion: true,
           onClick: [{ note: 'EV_HOLD2_TAG' }, { evidence: 'EV_HOLD2_TAG' }] },
-        { id: 'hold2_below', label: 'Go below to Hold 2', kind: 'optional', rect: [428, 792, 156, 176],
+        { id: 'hold2_below', label: 'Go below to Hold 2', kind: 'optional', rect: [428, 792, 156, 176], shipMotion: true,
           onClick: [{ goto: 'd23_hold2', transition: 'down' }] },
         { id: 'sam_talk', label: 'Sam', kind: 'optional', rect: [972, 728, 120, 214],
           onClick: [{ dialogue: 'ask_sam' }] }

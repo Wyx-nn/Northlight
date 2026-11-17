@@ -84,14 +84,16 @@ button { font: inherit; color: inherit; }
   user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
 }
 .frame.has-dialogue .stage { cursor: pointer; }
-.world { position: absolute; inset: 0; transition: filter .9s ease, transform .55s ease-in; }
-.world.snap { transition: none !important; }
+.scene-motion, .world { position: absolute; inset: 0; }
+.scene-motion { transition: transform .55s ease-in; }
+.world { transition: filter .9s ease; }
+.scene-motion.snap, .world.snap { transition: none !important; }
 .art, .actors, .markers { position: absolute; inset: 0; }
 .art svg { display: block; width: 100%; height: 100%; }
 .frame.is-memory .world { filter: sepia(.62) saturate(.68) contrast(.94) brightness(1.03); }
 .frame.is-remembering .world { filter: sepia(.95) blur(3px) brightness(1.25); }
-.world.is-zooming { transform: scale(1.7); }
-.world.is-rolling { transform-origin: 50% 85%; animation: roll 1.8s ease-in-out; }
+.scene-motion.is-zooming { transform: scale(1.7); }
+.scene-motion.is-rolling { transform-origin: 50% 85%; animation: roll 1.8s ease-in-out; }
 @keyframes roll { 0% { transform: none; } 30% { transform: rotate(1.4deg) translateY(.8%); } 65% { transform: rotate(-.7deg) translateY(-.3%); } 100% { transform: none; } }
 .scene-ghost { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 
@@ -142,6 +144,8 @@ button { font: inherit; color: inherit; }
 /* ── Hotspots ────────────────────────────────────────────────────────── */
 .hotspots { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .hotspots > * { pointer-events: auto; }
+.hotspots > .ship-hotspots { position: absolute; inset: 0; pointer-events: none; }
+.ship-hotspots > .hs { pointer-events: auto; }
 .hs { position: absolute; padding: 0; margin: 0; border: 0; background: transparent; border-radius: 12px; cursor: pointer; }
 .hs-outline, .hs-shade { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .hs-outline { overflow: visible; pointer-events: none; opacity: .84; }
@@ -576,17 +580,27 @@ html, body { max-width: 100%; }
 }
 
 /* [V2.3 environments] ladder transitions and the horizon gaze */
-.world.is-descending { transform: translateY(-7%) scale(1.08); transition: transform .46s ease-in; }
-.world.is-ascending { transform: translateY(7%) scale(1.08); transition: transform .46s ease-in; }
-.world.is-gazing { transform: scale(1.16); transition: transform 1.8s ease; }
+.scene-motion.is-descending { transform: translateY(-7%) scale(1.08); transition: transform .46s ease-in; }
+.scene-motion.is-ascending { transform: translateY(7%) scale(1.08); transition: transform .46s ease-in; }
+.scene-motion.is-gazing { transform: scale(1.16); transition: transform 1.8s ease; }
 
 /* [V2.3 · Day 24 opening] caption that stays with the view */
 .linger { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); z-index: 19; max-width: min(84%, 900px); display: flex; align-items: center; gap: 16px;
   background: rgba(10, 14, 18, .8); border: 1px solid #ffffff22; border-radius: 10px; padding: 12px 14px 12px 18px; box-shadow: 0 10px 24px -14px #000; }
 .linger-cap { margin: 0; color: var(--ink); font: 400 17px/1.4 var(--f-body); }
 .linger .btn { flex: none; }
-/* Slow environmental movement in the sea views and on the foredeck. Hotspots are a separate layer and do not move. */
+/* One stage animation drives both the SVG ship fittings and their full-stage hotspot group. */
+@property --ship-rise { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+@property --ship-tilt { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+.art .mv-ship, .ship-hotspots {
+  transform-origin: 50% 100%;
+  transform: translateY(var(--ship-rise, 0%)) rotate(var(--ship-tilt, 0deg));
+}
+.art .mv-ship { transform-box: view-box; }
+
+/* Slow environmental movement in the sea views and on the foredeck. */
 @media (prefers-reduced-motion: no-preference) {
+  .stage.is-sea-view { animation: mv-bob 8s ease-in-out infinite alternate; }
   .art .mv-cloud-a { animation: mv-drift 110s linear infinite alternate; }
   .art .mv-cloud-b { animation: mv-drift 170s linear infinite alternate-reverse; }
   .art .mv-sea-far { animation: mv-swell-far 11s ease-in-out infinite alternate; }
@@ -594,12 +608,14 @@ html, body { max-width: 100%; }
   .art .mv-ripple { animation: mv-swell-far 9s ease-in-out infinite alternate; }
   .art .mv-land-mid { animation: mv-par 60s ease-in-out infinite alternate; }
   .art .mv-land-near { animation: mv-par-near 60s ease-in-out infinite alternate; }
-  .art [viewBox] .mv-ship { transform-origin: 800px 1000px; animation: mv-bob 8s ease-in-out infinite alternate; }
 }
 @keyframes mv-drift { from { transform: translateX(-26px); } to { transform: translateX(26px); } }
 @keyframes mv-swell-far { from { transform: translate(-6px, 0); } to { transform: translate(8px, 1.5px); } }
 @keyframes mv-swell-near { from { transform: translate(12px, -2px); } to { transform: translate(-16px, 3px); } }
 @keyframes mv-par { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
 @keyframes mv-par-near { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
-@keyframes mv-bob { from { transform: translateY(-2px) rotate(-.12deg); } to { transform: translateY(3px) rotate(.14deg); } }
+@keyframes mv-bob {
+  from { --ship-rise: -.2%; --ship-tilt: -.12deg; }
+  to { --ship-rise: .3%; --ship-tilt: .14deg; }
+}
 .t-btn-go { border-color: var(--signal); margin-left: 10px; }
