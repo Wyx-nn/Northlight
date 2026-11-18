@@ -100,11 +100,8 @@ window.VOYAGE_CONTENT = {
       ],
       onFirstEnter: [
         { title: { kicker: 'July 1998. Northern Waters.', text: 'DAY 22', sub: 'M/S Cormorant', ms: 2800 } },
-        // [Playtest build] Claire's logbook guidance is on screen from the first moment and stays until the logbook is opened,
-        // whether or not the coffee lines are heard. The ambient lines never block the logbook.
-        // [V2.3 onboarding] Stage A: the HUD tour comes first (coach marks on the real controls; the room stays usable).
-        // The logbook prompt and the coffee lines follow once the tour is finished or skipped.
-        { coach: { seq: 'hud', then: [{ guide: { id: 'p_logbook', target: 'logbook' } }, { dialogue: 'opening', mode: 'ambient' }] } }
+        { dialogue: 'opening' },
+        { guide: { id: 'p_logbook', target: 'logbook' } }
       ],
       hotspots: [
         { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],
@@ -249,12 +246,9 @@ window.VOYAGE_CONTENT = {
   },
 
   dialogues: {
-    /* Scene 01 [V2]: the coffee joke, Marek on the speaking tube, Claire's logbook handoff, in two clicks.
-       A `group` line shows a short exchange together (engine.js); the player still moves it on. */
+    /* Scene 01: the coffee joke, Marek on the speaking tube, and Claire's logbook handoff. */
     opening: [
-      // [V2 dialogue delivery] AMBIENT: subtitles while the player can already look around and open the logbook. The stage
-      // actions ride on the lines they belong to; if the player leaves early, the state ones (Sam on stage, the mugs) still
-      // apply (engine.js relocateActions). Claire's line points at the logbook with a contextual highlight, not a dialogue.
+      // The stage actions run with their lines. The logbook guide follows the conversation.
       { who: 'sam', do: [{ actor: { id: 'sam', show: true, enter: 'up' } }],
         voice: 'NL-SAM-001', text: 'Don’t touch the wheel. I filled the mug way too high.' },
       { who: 'sam', do: [{ effect: 'roll' }, { sfx: 'creak', wait: false }, { actor: { id: 'sam', prop: 'none' } }, { actor: { id: 'claire', prop: 'mug' } }, { artState: { mug: true } }],

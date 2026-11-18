@@ -864,9 +864,8 @@
   };
 
   /* GROUPED: Dialogue.playGrouped(lines, id, tp). Each line stays for its voice or reading time, then the next one comes.
-     Controls: Pause / Resume (P), Replay from the start (R), Skip the rest (S or Escape); Space, Enter or → move to the next
-     line sooner (optional). Clicks on the scene do nothing, so nothing is skipped by accident. A choice inside the
-     sequence is shown and waited for (focused); Skip stops at it. */
+     Controls: Pause / Resume (P), Replay from the start (R), Skip the rest (S or Escape). Click, Space, Enter or → move to
+     the next line sooner. A choice inside the sequence is shown and waited for; Skip stops at it. */
   Object.assign(Dialogue, {
     g: null,
     blocking() { return !!(this.line || this.state === 'choosing' || this.g); },
@@ -877,7 +876,7 @@
       const g = this.g = { id, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, paused: false, timer: 0, left: 0, t0: 0, wake: null, ran: new Set(), replays: 0, dur: 0 };
       this.gControls(true);
       Log.log('dialogue_start', { dialogue: id, lines: g.items.length, mode: 'grouped' });
-      const h = Input.push(src => { if (src !== 'click') this.gSignal('next', src); });
+      const h = Input.push(src => this.gSignal('next', src));
       let how = 'end';
       try {
         while (g.i < g.items.length) {
