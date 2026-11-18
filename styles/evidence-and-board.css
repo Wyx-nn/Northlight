@@ -9,7 +9,19 @@
   overscroll-behavior: contain;
 }
 #evidence-reveal[open] { display: grid; place-items: safe center; }
-#evidence-reveal::backdrop { background: rgba(5, 12, 16, .83); }
+#evidence-reveal::backdrop { background: rgba(5, 12, 16, .83); animation: evidenceBackdrop .28s ease-out both; }
+.evidence-reveal-content {
+  display: grid; justify-items: center; gap: clamp(8px, 2.8dvh, 24px);
+  width: 100%; text-align: center; pointer-events: none;
+}
+#evidence-reveal-heading {
+  margin: 0; color: #f4dfad; text-wrap: balance;
+  font: 700 clamp(23px, min(5vw, 6.4dvh), 46px)/1.12 var(--f-serif);
+}
+#evidence-reveal-help {
+  margin: 0; color: #dfd7c4; text-wrap: balance;
+  font: 500 clamp(12px, 2.2dvh, 15px)/1.4 var(--f-body);
+}
 .evidence-reveal-cards {
   --reveal-gap: clamp(8px, 3vw, 28px);
   display: flex; justify-content: center; gap: var(--reveal-gap); width: 100%; pointer-events: none;
@@ -17,7 +29,11 @@
 .evidence-reveal-card {
   flex: 0 1 min(224px, 42dvh); min-width: 0; display: grid; grid-template-rows: auto 1fr;
   justify-items: center; gap: clamp(5px, 1vw, 10px); text-align: center;
-  animation: evidenceReveal .55s cubic-bezier(.2, .7, .28, 1) var(--reveal-delay) both;
+  opacity: 0; visibility: hidden;
+}
+.evidence-reveal-card.is-revealed {
+  animation: evidenceSlide .86s cubic-bezier(.32, .03, .24, 1) var(--reveal-delay) both,
+    evidenceFade .42s ease-out var(--reveal-delay) both;
 }
 .evidence-reveal-art {
   display: block; width: 100%; aspect-ratio: 640 / 920; max-height: 48dvh;
@@ -32,14 +48,19 @@
   align-self: start; overflow-wrap: anywhere; font: 700 clamp(11px, 2.8vw, 16px)/1.2 var(--f-serif); pointer-events: auto;
 }
 .evidence-reveal-paper .evidence-reveal-card-title { align-self: center; }
-@keyframes evidenceReveal {
-  from {
-    opacity: 0; visibility: hidden;
-    transform: translate(calc(var(--reveal-offset) * (100% + var(--reveal-gap))), 14px) scale(.9);
-  }
-  to { opacity: 1; visibility: visible; transform: none; }
+@keyframes evidenceBackdrop { from { opacity: 0; } }
+@keyframes evidenceSlide {
+  from { transform: translate3d(calc(var(--reveal-offset) * (100% + var(--reveal-gap))), 18px, 0) scale(.92); }
+  to { transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .evidence-reveal-card { animation: none; } }
+@keyframes evidenceFade {
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #evidence-reveal::backdrop { animation: none; }
+  .evidence-reveal-card.is-revealed { animation: none; opacity: 1; visibility: visible; }
+}
 
 /* ── Enlarged card ── */
 #card-zoom { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(5, 12, 16, .84); padding: 18px; }

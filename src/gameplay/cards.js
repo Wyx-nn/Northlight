@@ -24,8 +24,10 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const UI = { card_MEMORY: 'Memory card', card_EVIDENCE: 'Evidence card', card_recorded: 'In the Journal',
-    card_new: 'New evidence', card_close: 'Close', card_enlarge: 'Enlarge card', card_noart: 'No card artwork supplied' };
-  const UI_ZH = { card_new: '新证据', card_close: '关闭', card_enlarge: '放大卡片', card_noart: '这张证据暂无卡面图' };
+    card_new: 'Evidence acquired', card_continue: 'Click outside the cards to continue',
+    card_close: 'Close', card_enlarge: 'Enlarge card', card_noart: 'No card artwork supplied' };
+  const UI_ZH = { card_new: '获得证据卡', card_continue: '点击卡牌外继续',
+    card_close: '关闭', card_enlarge: '放大卡片', card_noart: '这张证据暂无卡面图' };
   const ui = k => { const z = V.settings.lang !== 'en' && V.i18n[V.settings.lang]; return (z && z.ui && z.ui[k]) || (V.settings.lang !== 'en' && UI_ZH[k]) || UI[k]; };
 
   /* [Evidence Card artwork] Team-supplied card faces, mapped by what each card shows to the evidence it belongs to.
@@ -104,9 +106,17 @@
   const reveal = document.createElement('dialog');
   reveal.id = 'evidence-reveal';
   reveal.setAttribute('autofocus', '');
-  reveal.innerHTML = '<div class="evidence-reveal-cards" role="list"></div>';
+  reveal.setAttribute('aria-labelledby', 'evidence-reveal-heading');
+  reveal.setAttribute('aria-describedby', 'evidence-reveal-help');
+  reveal.innerHTML = `<div class="evidence-reveal-content">
+    <h2 id="evidence-reveal-heading"></h2>
+    <div class="evidence-reveal-cards" role="list"></div>
+    <p id="evidence-reveal-help"></p>
+  </div>`;
   document.body.appendChild(reveal);
+  const revealHeading = reveal.querySelector('#evidence-reveal-heading');
   const revealCards = reveal.querySelector('.evidence-reveal-cards');
+  const revealHelp = reveal.querySelector('#evidence-reveal-help');
   const pendingEvidence = [], shownEvidence = [];
 
   function revealEvidence(r, title) {
@@ -132,26 +142,40 @@
     const batch = pendingEvidence.splice(0);
     const first = revealCards.children.length;
     const center = (first + batch.length - 1) / 2;
+    const artwork = [];
+    const entering = [];
     batch.forEach(({ r, title, resolve }, i) => {
       const a = art(r.id);
       const card = document.createElement('article');
       card.className = 'evidence-reveal-card';
       card.dataset.card = r.id;
       card.setAttribute('role', 'listitem');
-      card.style.setProperty('--reveal-delay', `${i * 175}ms`);
+      card.style.setProperty('--reveal-delay', `${i * 100}ms`);
       card.style.setProperty('--reveal-offset', center - first - i);
       const caption = `<b class="evidence-reveal-card-title">${esc(title)}</b>`;
-      card.innerHTML = a ? revealArt(a) + caption : `<div class="evidence-reveal-art evidence-reveal-paper">${caption}</div>`;
+      const paper = `<div class="evidence-reveal-art evidence-reveal-paper">${caption}</div>`;
+      card.innerHTML = a ? revealArt(a) + caption : paper;
+      const image = card.querySelector('image');
+      if (image) artwork.push(new Promise(resolve => {
+        image.addEventListener('load', resolve, { once: true });
+        image.addEventListener('error', () => { card.innerHTML = paper; resolve(); }, { once: true });
+      }));
       revealCards.appendChild(card);
+      entering.push(card);
       r.stampPlayed = true;
       shownEvidence.push(resolve);
       V.log.log('card_reveal_shown', { card_id: r.id, card_type: r.type, artwork: a ? a.key : null });
     });
     if (!reveal.open) {
-      reveal.setAttribute('aria-label', ui('card_new'));
+      revealHeading.textContent = ui('card_new');
+      revealHelp.textContent = ui('card_continue');
       reveal.showModal();
       if (window.VoyageSfx) window.VoyageSfx.play('stamp');
     }
+    // Start the batch together after its artwork loads, while bounding the wait on slow connections.
+    Promise.race([Promise.all(artwork), sleep(450)]).then(() => {
+      for (const card of entering) if (card.isConnected) card.classList.add('is-revealed');
+    });
   }
 
   function dismissEvidence() {
