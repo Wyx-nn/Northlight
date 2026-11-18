@@ -147,6 +147,8 @@
     const animation = e.target.getAnimations?.().find(a => a.animationName === e.animationName);
     if (animation && animation.currentTime - animation.effect.getTiming().delay - e.elapsedTime * 1000 > 160) return;
     updateSonarMix();
+    // Each pip starts on a silent bus. Set its gain before the new input becomes active.
+    sonar.output.gain.setValueAtTime(sonar.target, ctx.currentTime);
     window.VoyageSfx.sonarPing(ctx, sonar.output);
   });
 
