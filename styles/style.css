@@ -159,7 +159,6 @@ button { font: inherit; color: inherit; }
 .hs:nth-of-type(3n + 2) .hs-outline { animation-delay: -.7s; }
 .hs:nth-of-type(3n) .hs-outline { animation-delay: -1.4s; }
 @keyframes hotspotBreathe { 0%, 100% { opacity: .52; } 50% { opacity: 1; } }
-.scene-motion:has(.hs-shade) .hs:not(.is-guide):not(:focus-visible) .hs-outline path { stroke-opacity: .68; }
 .hs:has(.hs-outline):focus-visible { outline: none; }
 .scene-motion .hs:focus-visible .hs-outline { animation: none; opacity: 1; }
 .hs.is-guide .hs-outline, .hs.is-tour .hs-outline { opacity: 1; }

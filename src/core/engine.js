@@ -378,6 +378,12 @@
       <rect width="${SW}" height="${SH}" mask="url(#hs-spotlight-mask)"/>
     </svg>`;
   }
+  function spotlightContains(path, x, y) {
+    const transform = path.getScreenCTM();
+    if (!transform) return false;
+    const point = new DOMPoint(x, y).matrixTransform(transform.inverse());
+    return path.isPointInFill(point) || path.isPointInStroke(point);
+  }
   const Hotspots = {
     clear() {
       dom.hotspots.innerHTML = '';
@@ -388,9 +394,15 @@
       this.clear();
       if (!State.started || State.busy || State.ended) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
-      let spotlight = '', shipHotspots = null;
-      for (const h of sc.hotspots || []) {
-        if (!test(h.when)) continue;
+      const available = (sc.hotspots || []).filter(h => test(h.when));
+      const target = available.find(h => Guide.isTarget(h));
+      const guideId = State.guide?.id;
+      const tip = target ? ((Settings.lang !== 'en' && at(['prompts', guideId])) || C.prompts?.[guideId] || '') : '';
+      const spotlight = tip && target.rect && !target.actor && target.type !== 'button' && !State.guide.soft ? hotspotPath(target.id) : '';
+      let opening = null, shipHotspots = null;
+      for (const h of available) {
+        // A hard spotlight hides and disables the objects outside the guide, including for keyboard navigation.
+        if (spotlight && h !== target) continue;
         const actor = h.actor ? Actors.nodes[h.actor] : null;
         if (h.actor && !actor) continue;
         const stageRect = actor ? Actors.stageRect(h.actor, h.rect) : h.rect;
@@ -423,18 +435,14 @@
           b.innerHTML = outline + `<span class="hs-label">${esc(label)}</span>`;
         }
         // Contextual guidance gives the relevant object a stronger outline and a nearby hint.
-        if (Guide.isTarget(h)) {
+        if (h === target) {
           b.classList.add('is-guide'); if (dom.tut) b.setAttribute('aria-describedby', 'tut');
-          // The spotlight uses the same silhouette as the outline, in stage coordinates.
-          const gid = State.guide.id, tipEn = C.prompts ? C.prompts[gid] : '', tipZh = at(['prompts', gid]);
-          const tip = (Settings.lang !== 'en' && tipZh) || tipEn || '';
           if (tip && stageRect) {
             const [gx, gy, gw, gh] = stageRect, cx = gx + gw / 2;
             const sp = document.createElement('span');
             sp.className = 'hs-tip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
             sp.textContent = tip; b.appendChild(sp); b.classList.add('has-tip');
             if (State.guide.soft || actor) b.classList.add('is-soft');
-            else spotlight = path;
             dom.motion.classList.add('has-spot');
           }
         }
@@ -446,7 +454,12 @@
           sp.className = 'hs-chip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
           sp.textContent = chip; b.appendChild(sp); b.classList.add('is-tour');
         }
-        b.addEventListener('click', e => { e.stopPropagation(); onHotspot(h); });
+        b.addEventListener('click', e => {
+          e.stopPropagation();
+          // The rectangular button stays keyboard accessible; pointer input must land in the lit silhouette.
+          if (opening && e.detail > 0 && !spotlightContains(opening, e.clientX, e.clientY)) return;
+          onHotspot(h);
+        });
         if (h.shipMotion && !shipHotspots) {
           shipHotspots = document.createElement('div');
           shipHotspots.className = 'ship-hotspots';
@@ -454,7 +467,10 @@
         }
         (actor || (h.shipMotion ? shipHotspots : dom.hotspots)).appendChild(b);
       }
-      if (spotlight) dom.hotspots.insertAdjacentHTML('afterbegin', spotlightLayer(spotlight));
+      if (spotlight) {
+        dom.hotspots.insertAdjacentHTML('afterbegin', spotlightLayer(spotlight));
+        opening = dom.hotspots.querySelector('.hs-shade mask path');
+      }
       if (sc.back) {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'hs-back'; b.dataset.kind = 'nav';
@@ -1483,8 +1499,10 @@
       if (State.prompt === g.id) Tut.show(null);
       dom.motion.querySelectorAll('.hs.is-guide, .hs-btn.is-guide').forEach(n => { n.classList.remove('is-guide', 'has-tip', 'is-soft'); n.removeAttribute('aria-describedby'); const tp = n.querySelector('.hs-tip'); if (tp) tp.remove(); });
       dom.motion.querySelectorAll('.hs.is-tour').forEach(n => { n.classList.remove('is-tour'); const tp = n.querySelector('.hs-chip'); if (tp) tp.remove(); });
-      dom.hotspots.querySelector('.hs-shade')?.remove();
+      const spotlight = dom.hotspots.querySelector('.hs-shade');
+      spotlight?.remove();
       dom.motion.classList.remove('has-spot');
+      if (spotlight && !State.busy) Hotspots.render();
     }
   };
   registerAction('guide', o => Guide.show(o));
