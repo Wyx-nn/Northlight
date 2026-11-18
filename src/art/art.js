@@ -119,11 +119,27 @@ window.VOYAGE_ART = (function () {
     s += `<line x1="60" y1="452" x2="1420" y2="452" stroke="#58686f" stroke-width="3"/>`;
     s += `<rect x="18" y="540" width="1444" height="232" fill="#27343b"/>`;
     s += `<line x1="18" y1="540" x2="1462" y2="540" stroke="#1b252a" stroke-width="4"/>`;
-    // Radar
+    // Radar scope. Its sweep and echoes share the screen's local coordinates.
     s += `<rect x="370" y="562" width="200" height="186" rx="10" fill="#1b2529"/>`;
-    s += `<circle cx="470" cy="654" r="76" fill="#0f241c" stroke="#42604f" stroke-width="6"/>`;
-    s += `<circle cx="470" cy="654" r="50" fill="none" stroke="#2d5a43" stroke-width="2"/><circle cx="470" cy="654" r="25" fill="none" stroke="#2d5a43" stroke-width="2"/>`;
-    s += `<line x1="470" y1="654" x2="526" y2="604" stroke="#7fd4a0" stroke-width="3" opacity=".8"/><circle cx="442" cy="622" r="4" fill="#7fd4a0"/><circle cx="510" cy="680" r="3" fill="#7fd4a0" opacity=".7"/>`;
+    s += `<g data-art="wheelhouse-sonar" transform="translate(470 654)" pointer-events="none">
+      <circle r="76" fill="#0f241c" stroke="#42604f" stroke-width="6"/>
+      <circle r="50" fill="none" stroke="#2d5a43" stroke-width="2"/>
+      <circle r="25" fill="none" stroke="#2d5a43" stroke-width="2"/>
+      <g class="wh-sonar-sweep">
+        <path d="M0 0L-50.9 -50.9A72 72 0 0 1 0 -72Z" fill="#58d68a" opacity=".09"/>
+        <path d="M0 0L-30.4 -65.3A72 72 0 0 1 0 -72Z" fill="#58d68a" opacity=".13"/>
+        <path d="M0 0L-10 -71.3A72 72 0 0 1 0 -72Z" fill="#7ce9a4" opacity=".18"/>
+        <path d="M0 0V-70" stroke="#5bdf91" stroke-width="6" opacity=".25" stroke-linecap="round"/>
+        <path d="M0 0V-71" stroke="#a5f1b9" stroke-width="2.5" stroke-linecap="round"/>
+      </g>
+      <g class="wh-sonar-echo" transform="translate(-28 -32)" style="--echo-delay: -1.2s">
+        <circle r="7" fill="#7fe6a5" opacity=".24"/><circle r="3.5" fill="#aaf5be"/>
+      </g>
+      <g class="wh-sonar-echo" transform="translate(40 26)" style="--echo-delay: -3.92s">
+        <circle r="6" fill="#7fe6a5" opacity=".24"/><circle r="3" fill="#aaf5be"/>
+      </g>
+      <circle r="2.5" fill="#a5e5b7"/>
+    </g>`;
     // Binnacle
     s += `<ellipse cx="800" cy="492" rx="58" ry="20" fill="#2a373d"/><path d="M752,490 Q800,420 848,490 Z" fill="#7b8a8f"/><ellipse cx="800" cy="452" rx="10" ry="5" fill="#b39555"/>`;
     // Radio (VHF)

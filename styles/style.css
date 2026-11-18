@@ -619,4 +619,15 @@ html, body { max-width: 100%; }
   from { --ship-rise: -.2%; --ship-tilt: -.12deg; }
   to { --ship-rise: .3%; --ship-tilt: .14deg; }
 }
+
+/* The wheelhouse scope turns about the local origin of the screen art. */
+.wh-sonar-sweep { transform-box: view-box; transform-origin: 0 0; transform: rotate(45deg); }
+.wh-sonar-echo { opacity: .5; }
+@media (prefers-reduced-motion: no-preference) {
+  .wh-sonar-sweep { animation: wh-sonar-scan 5s linear infinite; }
+  .wh-sonar-echo { animation: wh-sonar-decay 5s ease-out var(--echo-delay) infinite; }
+}
+@keyframes wh-sonar-scan { to { transform: rotate(405deg); } }
+@keyframes wh-sonar-decay { from { opacity: 1; } 32%, to { opacity: .18; } }
+
 .t-btn-go { border-color: var(--signal); margin-left: 10px; }
