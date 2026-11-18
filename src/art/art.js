@@ -239,6 +239,14 @@ window.VOYAGE_ART = (function () {
     return svg(s);
   }
 
+  function humidityStrip(transform, label = '') {
+    return `<g data-art="humidity-strip" transform="${transform}">
+      <rect width="210" height="58" rx="6" fill="#ecc3cd" stroke="#d6a2b0" stroke-width="2"/>
+      <circle cx="32" cy="29" r="14" fill="#dc97aa"/><circle cx="70" cy="29" r="14" fill="#dc97aa"/><circle cx="108" cy="29" r="14" fill="#c9b3d9"/>
+      ${label ? `<text x="12" y="52" font-family="${MONO}" font-size="9" fill="#8a6470" letter-spacing="1.5">${label}</text>` : ''}
+    </g>`;
+  }
+
   /* ── Logbook close-up (open at Day 11) ───────────────────────────────── */
   function logbook() {
     const r = rng(11);
@@ -248,11 +256,7 @@ window.VOYAGE_ART = (function () {
     s += `<polygon points="1160,1000 1600,1000 1600,760 1300,840" fill="#d8d1b8" opacity=".5"/>`;
     s += `<rect x="228" y="92" width="1144" height="836" rx="16" fill="#5c2723"/>`;
     // Faded pink humidity strip, tucked into an earlier page and sticking out past the edge
-    s += `<g transform="rotate(-8 230 300)">
-      <rect x="92" y="272" width="210" height="58" rx="6" fill="#ecc3cd" stroke="#d6a2b0" stroke-width="2"/>
-      <circle cx="124" cy="301" r="14" fill="#dc97aa"/><circle cx="162" cy="301" r="14" fill="#dc97aa"/><circle cx="200" cy="301" r="14" fill="#c9b3d9"/>
-      <text x="104" y="324" font-family="${MONO}" font-size="9" fill="#8a6470" letter-spacing="1.5">${T('strip_label', 'HUMIDITY %')}</text>
-    </g>`;
+    s += humidityStrip('rotate(-8 230 300) translate(92 272)', T('strip_label', 'HUMIDITY %'));
     for (let i = 0; i < 5; i++) s += `<line x1="${232 + i * 5}" y1="112" x2="${232 + i * 5}" y2="908" stroke="#d9d0b6" stroke-width="2"/>`;
     s += `<rect x="258" y="114" width="538" height="792" fill="#ede6d0"/>`;
     s += `<rect x="804" y="114" width="538" height="792" fill="#ebe3cc"/>`;
@@ -993,7 +997,11 @@ window.VOYAGE_ART = (function () {
     if (id === 'jonas') s += `<path d="M57,62 Q57,18 100,18 Q143,18 143,62 Z" fill="#2f3a55"/><rect x="54" y="52" width="92" height="16" rx="7" fill="#3b4868"/><circle cx="100" cy="16" r="8" fill="#3b4868"/>`;
     const p = a && a.prop;
     const steam = (x) => `<path d="M${x},196 q-8,-14 0,-26 q8,-12 0,-24" stroke="#e7ebe4" stroke-width="4" fill="none" opacity=".55" stroke-linecap="round"/>`;
-    if (p === 'strip') s += `<path d="M156,190 Q192,150 176,100" stroke="${c}" stroke-width="26" fill="none" stroke-linecap="round"/><circle cx="175" cy="94" r="14" fill="${skin}"/><rect x="160" y="40" width="30" height="46" rx="3" fill="#e58aa6" stroke="#fff" stroke-width="2"/>`;
+    if (p === 'strip') {
+      s += `<path d="M156,190 Q192,150 176,100" stroke="${c}" stroke-width="26" fill="none" stroke-linecap="round"/>`;
+      s += humidityStrip('translate(175 94) rotate(82) scale(.42) translate(-206 -29)');
+      s += `<circle cx="175" cy="94" r="14" fill="${skin}"/>`;
+    }
     if (p === 'mugs') s += steam(66) + steam(134) + `<rect x="42" y="204" width="48" height="52" rx="6" fill="#3f6fb5"/><ellipse cx="66" cy="205" rx="24" ry="6" fill="#e9eef2"/><path d="M42,218 q-14,4 -10,18 q4,10 10,8" stroke="#3f6fb5" stroke-width="6" fill="none"/>`
       + `<rect x="110" y="204" width="48" height="52" rx="6" fill="#eef1ee"/><ellipse cx="134" cy="205" rx="24" ry="6" fill="#ffffff"/><rect x="110" y="204" width="48" height="6" fill="#3f6fb5"/><path d="M158,218 q14,4 10,18 q-4,10 -10,8" stroke="#eef1ee" stroke-width="6" fill="none"/>`
       + `<circle cx="66" cy="266" r="13" fill="${skin}"/><circle cx="134" cy="266" r="13" fill="${skin}"/>`;
