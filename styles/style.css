@@ -622,6 +622,11 @@ html, body { max-width: 100%; }
 
 /* The wheelhouse scope turns about the local origin of the screen art. */
 .wh-sonar-sweep { transform-box: view-box; transform-origin: 0 0; transform: rotate(45deg); }
+.wh-sonar-trail {
+  width: 100%; height: 100%; border-radius: 50%;
+  background: conic-gradient(from -56deg, #7ce9a400 0deg, #7ce9a409 18deg,
+    #7ce9a41e 35deg, #7ce9a450 56deg, #7ce9a400 56deg);
+}
 .wh-sonar-echo { opacity: .5; }
 @media (prefers-reduced-motion: no-preference) {
   .wh-sonar-sweep { animation: wh-sonar-scan 5s linear infinite; }

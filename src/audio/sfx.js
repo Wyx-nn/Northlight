@@ -63,6 +63,10 @@
     return o;
   }
 
+  function sonarPing(ctx, dest) {
+    tone(ctx, dest, ctx.currentTime, { freq: 760, slide: 700, dur: 0.13, gain: 0.028 });
+  }
+
   // Plucked string (Karplus–Strong), cached per pitch: a stand-in for the acoustic guitar on the tape.
   const plucks = new Map();
   function pluck(ctx, freq) {
@@ -218,5 +222,5 @@
   }
 
   V.registerAction('sfx', (name, a) => { const p = play(name); return a && a.wait === false ? undefined : p; });
-  window.VoyageSfx = { play, names: Object.keys(SYNTH) };
+  window.VoyageSfx = { play, sonarPing, names: Object.keys(SYNTH) };
 })();

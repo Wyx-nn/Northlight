@@ -21,11 +21,12 @@
   const SOFT = { sfx_door_steel: 3200, sfx_ladder: 3600 };   // low-pass corner in Hz: takes the hard edge off
   const SPEECH_MUSIC_GAIN = 0.34, TEXT_MUSIC_GAIN = 0.58;
   const SPEECH_WAVE_GAIN = 0.30, SPEECH_AMBIENCE_GAIN = 0.62;
+  const SPEECH_SONAR_GAIN = 0.15;
   const SFX = { page: 'sfx_page', stamp: 'sfx_stamp', creak: 'sfx_creak', bell: 'sfx_bell' };
   const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves'];
   const LOOPS = [...AMBIENCE, 'bgm_main', 'bgm_decision'];
   const buf = {}, ch = {}, speaking = new Set();
-  let ctx = null, out = null, decoding = false, track = null;
+  let ctx = null, out = null, decoding = false, track = null, sonar = null;
   const PHONE = { 'NL-MAREK-013': true };
   // Spoken replies when a crew member is put on a task (the quote already shown on the task card). Never blocks planning.
   const BARK = { 'CLAIRE>MF_RADIO': 'NL-CLAIRE-025', 'SAM>HOLD2': 'NL-SAM-029', 'MAREK>SEA_CHEST': 'NL-MAREK-021' };
@@ -107,6 +108,7 @@
     return w;
   }
   function applyMix() {
+    if (sonar) updateSonarMix();
     const w = want();
     const time = ctx.currentTime;
     for (const key of LOOPS) {
@@ -121,6 +123,33 @@
     }
     return w;
   }
+
+  function updateSonarMix() {
+    const voice = V.voice.cur;
+    const playing = speaking.size || (voice instanceof HTMLMediaElement && !voice.paused && !voice.ended);
+    const target = playing ? SPEECH_SONAR_GAIN : 1;
+    if (!sonar) {
+      const output = ctx.createGain();
+      output.gain.value = target;
+      output.connect(out);
+      sonar = { output, target };
+      return;
+    }
+    if (target === sonar.target) return;
+    sonar.output.gain.setTargetAtTime(target, ctx.currentTime, playing ? 0.012 : 0.10);
+    sonar.target = target;
+  }
+
+  // Use the echo's own animation clock so the sound follows artwork repaints and never comes from a transition copy.
+  document.getElementById('art').addEventListener('animationiteration', e => {
+    if (e.animationName !== 'wh-sonar-decay' || !e.target.isConnected || document.hidden ||
+      !V.state.started || V.state.ended || !V.settings.sound || !ready() || ctx.state !== 'running') return;
+    const animation = e.target.getAnimations?.().find(a => a.animationName === e.animationName);
+    if (animation && animation.currentTime - animation.effect.getTiming().delay - e.elapsedTime * 1000 > 160) return;
+    updateSonarMix();
+    window.VoyageSfx.sonarPing(ctx, sonar.output);
+  });
+
   const spot = { place: null, at: 0 };
   function tick() {
     if (!ready()) return;

@@ -126,9 +126,9 @@ window.VOYAGE_ART = (function () {
       <circle r="50" fill="none" stroke="#2d5a43" stroke-width="2"/>
       <circle r="25" fill="none" stroke="#2d5a43" stroke-width="2"/>
       <g class="wh-sonar-sweep">
-        <path d="M0 0L-50.9 -50.9A72 72 0 0 1 0 -72Z" fill="#58d68a" opacity=".09"/>
-        <path d="M0 0L-30.4 -65.3A72 72 0 0 1 0 -72Z" fill="#58d68a" opacity=".13"/>
-        <path d="M0 0L-10 -71.3A72 72 0 0 1 0 -72Z" fill="#7ce9a4" opacity=".18"/>
+        <foreignObject x="-72" y="-72" width="144" height="144">
+          <div xmlns="http://www.w3.org/1999/xhtml" class="wh-sonar-trail"></div>
+        </foreignObject>
         <path d="M0 0V-70" stroke="#5bdf91" stroke-width="6" opacity=".25" stroke-linecap="round"/>
         <path d="M0 0V-71" stroke="#a5f1b9" stroke-width="2.5" stroke-linecap="round"/>
       </g>
