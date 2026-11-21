@@ -8,11 +8,11 @@ BTN = "[...document.querySelectorAll('button')].filter(b => b.getClientRects().l
 def run(br, L):
     pg = br.new_page(viewport={'width': 1440, 'height': 900}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
-    pg.goto((__import__('os').environ.get('NORTHLIGHT_URL') or 'http://127.0.0.1:8765/index.html') + '#' + L); pg.wait_for_timeout(500); pg.click('#start button'); until(pg, lambda s: s['scene'] == 'd22_wheelhouse' and s['hs'] and not s['busy']); pg.wait_for_timeout(700)
+    pg.goto((__import__('os').environ.get('NORTHLIGHT_URL') or 'http://127.0.0.1:8765/index.html') + '#' + L); pg.wait_for_timeout(500); pg.click('#start button'); pg.wait_for_function("!!Voyage.ambient.run && Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')", timeout=30000); pg.wait_for_timeout(700)
     # [11-17c] The opening help ribbon is gone: nothing is explained while the first lines are being spoken.
     ck(f'[{L}] 1 no hint of any kind over the opening lines (no ribbon, nothing lit)', pg.evaluate("document.getElementById('hud-hint').hidden") and pg.evaluate("document.querySelectorAll('#scene-motion .is-guide, #scene-motion .is-tour').length") == 0 and pg.evaluate("!!Voyage.ambient.run"))
     ck(f'[{L}] no old tutorial layer in the page (cards, badges, outlines, Got it, Skip tutorial)', pg.evaluate(OLD) == 0 and pg.evaluate(BTN) == 0)
-    ck(f'[{L}] story is not waiting on anything: logbook live, opening lines already playing', pg.evaluate("!!document.querySelector('#scene-motion [data-id=logbook]')") and pg.evaluate("Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')"))
+    ck(f'[{L}] opening lines already playing by themselves; the room is closed until they end or are closed', pg.evaluate("!document.querySelector('#scene-motion .hs')") and pg.evaluate("Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')"))
     if L == 'en': pg.screenshot(path='shots/final-1-wheelhouse.png')
     pg.click('#scene-motion [data-id="logbook"]'); pg.wait_for_timeout(600)
     until(pg, lambda s: s['scene'] == 'd22_logbook' and not s['busy'] and s['hs'] and not s['dlg']); pg.click('#scene-motion [data-id="humidity_strip"]'); until(pg, lambda s: s['board'] == 'plan', 900); pg.wait_for_timeout(700)

@@ -32,8 +32,8 @@ with sync_playwright() as p:
     for _ in range(100):
         if len(pg.evaluate(VK)) >= 1: break
         pg.wait_for_timeout(100)
-    pg.click('#scene-motion [data-id="logbook"]'); pg.wait_for_timeout(4000); keys = pg.evaluate(VK)
-    ck('opening interrupted by opening the logbook: no further voice lines play', len(keys) <= 2 and all(k.startswith('NL-SAM-00') for k in keys), keys)
+    pg.click('#ambient .amb-x'); pg.wait_for_timeout(300); pg.click('#scene-motion [data-id="logbook"]'); pg.wait_for_timeout(4000); keys = pg.evaluate(VK)
+    ck('opening closed with × and the logbook opened: no further voice lines play', len(keys) <= 2 and all(k.startswith('NL-SAM-00') for k in keys), keys)
     # sound off → no voice
     pg.close(); pg = br.new_page(viewport={'width': 1440, 'height': 900}); pg.goto((__import__('os').environ.get('NORTHLIGHT_URL') or 'http://127.0.0.1:8765/index.html') + '?start=d23_brief#en'); pg.wait_for_timeout(500); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button'); pg.wait_for_timeout(600); pg.click('#btn-sound')
     until(pg, lambda s: s['scene'] == 'd23_bridge' and not s['busy'] and s['hs'] and not s['dlg']); ck('Sound off: briefing shows as text only, no voice played', pg.evaluate(VK) == [], pg.evaluate(VK))

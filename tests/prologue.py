@@ -24,16 +24,15 @@ def pump(pg, want, limit=500):
 with sync_playwright() as p:
     # 1 · Day 22 opening: interact without listening
     b, pg, errs = page(p); pg.click('#start button'); 
-    for _ in range(80):
-        pg.wait_for_timeout(100); s = st(pg)
-        if 'logbook' in s['hs'] and not s['busy']: break
+    pg.wait_for_function("!!Voyage.ambient.run && Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')", timeout=30000); pg.wait_for_timeout(700); s = st(pg)
     t_ready = pg.evaluate("Voyage.log.now()")
-    ck('1 logbook hotspot is live while the coffee lines are still playing', 'logbook' in s['hs'] and s['amb'], s)
+    ck('1 the room is closed while the opening lines play (11-20: no hotspots until they end or are closed)', not s['hs'] and s['amb'] and not s['busy'], s)
     ck('1 logbook is not lit while the opening lines are spoken (11-17b: spotlight comes after the dialogue)', pg.evaluate("!document.querySelector('#scene-motion [data-id=logbook].is-guide')"), s)
     shown0 = len([e for e in ev(pg, 'line_shown')]); pg.screenshot(path='shots/1-open.png')
     ck('1 no blocking dialogue box, no Next needed', not s['dlg'])
+    pg.click('#ambient .amb-x'); pg.wait_for_timeout(400)
     pg.click('#scene-motion [data-id="logbook"]'); pg.wait_for_timeout(1200); s = st(pg)
-    ck('1 logbook opens at once (after %d of 5 lines)' % shown0, s['scene'] == 'd22_logbook' and shown0 < 5, s)
+    ck('1 × closes the lines and the logbook then opens (after %d of 5 lines)' % shown0, s['scene'] == 'd22_logbook' and shown0 < 5, s)
     stop = ev(pg, 'ambient_stopped'); ck('1 interrupted lines logged as not shown', stop and len(stop[0]['not_shown']) == 5 - shown0, stop)
     flags = pg.evaluate("document.querySelector('#art svg') ? true : false")
     # continue into Day 11 replay
