@@ -31,6 +31,10 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State, Phase 1: a read-only, versioned
+snapshot of Day 23 (`VoyageCampaign.snapshotNow()`). Day 23 state in `chart.js` stays authoritative; nothing in the game
+reads the snapshot yet and it writes nothing. Its header lists the open rules (G1–G5) that are deliberately left null.
+
 Finding things: `content/day23.js` and `src/core/engine.js` list their sections at the top; search for the banner text
 (`SCENE · 14:00`, `DIALOGUE · 17:45`, `SETTLEMENT · 14:00`, `── Hotspots`).
 
