@@ -10,8 +10,17 @@ with sync_playwright() as p:
         pg = br.new_page(viewport={'width': 1440, 'height': 900}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         # ── opening: plays by itself, nothing pressed
-        pg.goto(URL + '#' + L); pg.wait_for_timeout(500); pg.click('#btn-start')
+        pg.goto(URL + '#' + L); pg.wait_for_timeout(500)
+        # ── opening card: says this is Day 22 of a voyage already under way (11-20)
+        c = pg.evaluate("""(() => { const q = s => document.querySelector('.start-card ' + s), kids = [...document.querySelector('.start-card').children].map(n => n.className.split(' ')[0]), b = document.getElementById('btn-start').getBoundingClientRect();
+          return { when: q('.start-when').textContent, sub: q('.start-sub').textContent, lead: q('.start-lead').textContent, order: kids.slice(0, 4), blocks: document.querySelectorAll('.start-card .start-block').length, tags: document.querySelectorAll('.start-card .start-tags li').length, btn: document.getElementById('btn-start').textContent, onScreen: b.bottom <= innerHeight && b.top >= 0, started: Voyage.state.started }; })()""")
+        ck(f'[{L}] opening card: time label above the title, who you are, one line of context', c['order'] == ['start-when', 'start-title', 'start-sub', 'start-lead'] and c['when'] == ('July 1998 · Day 22 of the voyage' if L == 'en' else '1998 年 7 月 · 航程第 22 天') and c['sub'] == ('You are the captain of the M/S Cormorant.' if L == 'en' else '你是 Cormorant 号的船长。') and c['lead'] == ('Three weeks into the voyage, the Cormorant is already far from home. Decisions made along the way still shape what lies ahead.' if L == 'en' else '航程已经过了三周，Cormorant 号早已远离母港。一路上作出的决定，仍在影响前面的路。'), c)
+        ck(f'[{L}] the rest of the card is as before: mission and stakes, three tags, one button on screen, no extra page', c['blocks'] == 2 and c['tags'] == 3 and c['btn'] == ('Meet Your Crew' if L == 'en' else '认识你的船员') and c['onScreen'] and not c['started'], c)
+        k = pg.evaluate("""(() => { const C = window.VOYAGE_CONTENT.scenes, Z = (window.VOYAGE_I18N.zh.scenes || {}), t = (id) => { const e = (C[id].onFirstEnter.find(a => a.title) || {}).title || {}, z = (Z[id] || {}).title || {}; return [e.kicker, e.text, z.kicker, z.text]; }; return { d11: t('d11_hold'), back: t('d22_wheelhouse_return') }; })()""")
+        ck(f'[{L}] the two scene titles carry the time labels (no new page: they are the existing title cards)', k == {'d11': ['Earlier in the voyage', 'DAY 11', '航程早些时候', '第 11 天'], 'back': [None, 'BACK TO DAY 22', None, '回到第 22 天']}, k)
+        pg.click('#btn-start')
         pg.wait_for_function("Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')", timeout=20000); pg.wait_for_timeout(300)
+        ck(f'[{L}] Meet Your Crew goes straight into the story', pg.evaluate("Voyage.state.started && Voyage.state.scene") == 'd22_wheelhouse')
         s = pg.evaluate("({ amb: !!Voyage.ambient.run, busy: Voyage.state.busy, box: !document.getElementById('dialogue').hidden, bar: !document.getElementById('ambient').hidden, book: !!document.querySelector('.hs[data-id=logbook]'), lit: document.querySelectorAll('.hs.is-guide').length, next: !!document.querySelector('#ambient .amb-next') })")
         ck(f'[{L}] opening lines are subtitles: no dialogue box, the room stays closed while they run (no hotspots), nothing lit, a Next control is offered', s['amb'] and not s['busy'] and not s['box'] and s['bar'] and not s['book'] and s['lit'] == 0 and s['next'] and pg.evaluate("document.querySelectorAll('.hs').length") == 0, s)
         pg.wait_for_function("Voyage.log.events.filter(e => e.type === 'line_shown' && e.dialogue === 'opening').length >= 2", timeout=30000)

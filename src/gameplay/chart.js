@@ -1462,7 +1462,7 @@
     d24Going = true;
     if (!el('cb-recap').hidden) closeSheet('cb-recap');
     V.log.log('day24_opening_start', { route: V.persistent.route_id });
-    V.title.hide().then(() => V.go(id, 'night'));
+    V.title.hide().then(() => V.go(id, 'overnight'));
   }, true);
 
   function runRecord() {

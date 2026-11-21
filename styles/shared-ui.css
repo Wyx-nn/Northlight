@@ -9,6 +9,12 @@
 /* Long overnight fade (Day 22 → Day 23) */
 .veil.night { transition-duration: 2.4s; }
 .veil.dawn { transition-duration: 1.6s; }
+/* [11-20] overnight transition (engine.js): 1 s into night, then a 2.2 s lift with a warm first light low in the picture */
+.veil.dusk { transition-duration: 1s; transition-timing-function: ease-in; }
+.veil.daybreak { transition-duration: 2.2s; transition-timing-function: ease-out; }
+.veil.daybreak::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(222, 160, 98, .5) 0%, rgba(150, 138, 140, .26) 40%, transparent 72%); animation: daybreak 2.6s linear both; }
+@keyframes daybreak { 0% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .veil.dusk, .veil.daybreak { transition-duration: .2s; } .veil.daybreak::after { animation: none; opacity: 0; } }
 .veil.v-night { background: #0b1118; }
 
 /* Tutorial prompt: one short operational line over the top of the stage (below it on an upright phone) */

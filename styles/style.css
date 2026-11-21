@@ -293,6 +293,15 @@ button { font: inherit; color: inherit; }
   letter-spacing: .16em; text-transform: uppercase; color: var(--ink); opacity: .85;
 }
 .frame.is-memory .t-main { color: var(--memory); }
+/* [11-20] passing title: the same lettering, the scene stays in view (a soft shade behind the words only), no input */
+.title.is-pass { background: radial-gradient(ellipse closest-side at center, rgba(8, 13, 16, .62) 0%, rgba(8, 13, 16, .3) 55%, transparent 100%); background-size: 78% 46%; background-position: center; background-repeat: no-repeat; pointer-events: none; cursor: default; }
+.title.is-pass:not(.is-small) { background-size: 84% 58%; }
+.title.is-pass .t-main { text-shadow: 0 2px 18px rgba(5, 9, 11, .7); }
+.title.is-pass:not(.is-small) .t-main { font-size: clamp(34px, 8.6cqw, 108px); }
+.title.is-pass .t-kicker, .title.is-pass .t-sub { color: #d5dcd8; }
+.title.is-gentle { transition-duration: .9s; }
+.linger.is-auto { transition: opacity .5s ease; }
+.linger.is-auto.is-leaving { opacity: 0; }
 .title.is-prompt { place-items: end center; padding-bottom: 4%; background: none; cursor: default; pointer-events: none; }
 .title.is-prompt .t-main {
   font: 600 18px/1 var(--f-mono); font-size: clamp(13px, 2.6cqw, 30px); letter-spacing: .32em; color: var(--ink);

@@ -49,6 +49,8 @@ Finding things: `content/day23.js` and `src/core/engine.js` list their sections 
 
 - No extra mandatory clicks, as little interruption as possible. Spoken opening lines are subtitles that play by
   themselves and can be skipped line by line; the evidence reveal files itself.
+- Time passing is shown by a passing title (`title: { pass: true }`): the large lettering over the scene, no dark cover,
+  no input, nothing waits (or a short `wait` before a full-page board). Chapter openings keep the covering title.
 - Guidance appears when it is first useful, never during spoken lines or a card reveal. Dimming only where a single
   thing must be done.
 - English and Simplified Chinese stay in step. A change to one is a change to both.
