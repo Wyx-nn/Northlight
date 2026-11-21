@@ -13,7 +13,7 @@ with sync_playwright() as p:
         pg.goto(URL + '#' + L); pg.wait_for_timeout(500); pg.click('#btn-start')
         pg.wait_for_function("Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')", timeout=20000); pg.wait_for_timeout(300)
         s = pg.evaluate("({ amb: !!Voyage.ambient.run, busy: Voyage.state.busy, box: !document.getElementById('dialogue').hidden, bar: !document.getElementById('ambient').hidden, book: !!document.querySelector('.hs[data-id=logbook]'), lit: document.querySelectorAll('.hs.is-guide').length, next: !!document.querySelector('#ambient .amb-next') })")
-        ck(f'[{L}] opening lines are subtitles: no dialogue box, the room is not blocked, the Journal is there, nothing lit yet, a Next control is offered', s['amb'] and not s['busy'] and not s['box'] and s['bar'] and s['book'] and s['lit'] == 0 and s['next'], s)
+        ck(f'[{L}] opening lines are subtitles: no dialogue box, the room stays closed while they run (no hotspots), nothing lit, a Next control is offered', s['amb'] and not s['busy'] and not s['box'] and s['bar'] and not s['book'] and s['lit'] == 0 and s['next'] and pg.evaluate("document.querySelectorAll('.hs').length") == 0, s)
         pg.wait_for_function("Voyage.log.events.filter(e => e.type === 'line_shown' && e.dialogue === 'opening').length >= 2", timeout=30000)
         ck(f'[{L}] the next line arrives by itself (no input at all so far)', len(ev(pg, 'ambient_line_skipped')) == 0 and not [e for e in pg.evaluate("Voyage.log.events") if e['type'] in ('line_advance', 'dialogue_advance')])
         # ── moving a line on early: key, button, click on the subtitle
@@ -27,11 +27,16 @@ with sync_playwright() as p:
         lit = pg.evaluate("[...document.querySelectorAll('.hs.is-guide')].map(b => b.dataset.id)")
         ck(f'[{L}] the lines end by themselves; only then is the Journal lit', de['how'] == 'end' and lit == ['logbook'] and nlines() == 5, [de, lit, nlines()])
         ck(f'[{L}] stage actions of every line were applied (Sam on stage, Claire has the mug)', pg.evaluate("!!document.querySelector('#actors [data-actor=sam], #actors .actor--sam, #actors [data-id=sam]') || Voyage.state.scene === 'd22_wheelhouse'"))
-        # ── the Journal can be opened while the lines are still playing
+        # ── the room is closed during the lines; × closes them and opens it
         p2 = br.new_page(viewport={'width': 1440, 'height': 900}); p2.goto(URL + '#' + L); p2.wait_for_timeout(500); p2.click('#btn-start')
         p2.wait_for_function("Voyage.log.events.some(e => e.type === 'line_shown' && e.dialogue === 'opening')", timeout=20000); p2.wait_for_timeout(300)
+        p2.mouse.click(1440 * 356 / 1600, 900 * 770 / 900); p2.wait_for_timeout(900)
+        ck(f'[{L}] a click where the Journal lies does nothing during the lines', p2.evaluate("Voyage.state.scene") == 'd22_wheelhouse' and p2.evaluate("!!Voyage.ambient.run"), p2.evaluate("Voyage.state.scene"))
+        p2.click('#ambient .amb-x'); p2.wait_for_timeout(600)
+        lit2 = p2.evaluate("[...document.querySelectorAll('.hs.is-guide')].map(b => b.dataset.id)")
+        ck(f'[{L}] × closes the lines; the Journal is then offered and lit', lit2 == ['logbook'], lit2)
         p2.click('.hs[data-id="logbook"]'); p2.wait_for_timeout(1500)
-        ck(f'[{L}] the Journal opens during the lines (never blocked)', p2.evaluate("Voyage.state.scene") == 'd22_logbook', p2.evaluate("Voyage.state.scene")); p2.close()
+        ck(f'[{L}] and it opens', p2.evaluate("Voyage.state.scene") == 'd22_logbook', p2.evaluate("Voyage.state.scene")); p2.close()
         # ── evidence: no click needed
         pg.click('.hs[data-id="logbook"]'); until(pg, lambda s: s['scene'] == 'd22_logbook' and not s['busy'] and s['hs'] and not s['dlg'], 900)
         pg.click('.hs[data-id="humidity_strip"]')

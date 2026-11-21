@@ -100,11 +100,11 @@ window.VOYAGE_CONTENT = {
       ],
       onFirstEnter: [
         { title: { kicker: 'July 1998. Northern Waters.', text: 'DAY 22', sub: 'M/S Cormorant', ms: 2800 } },
-        // The opening lines play by themselves as subtitles and never block the room: the Journal can be opened at any
-        // time, and each line can be moved on early (Space, Enter, → or the Next button). The Journal is lit once the
-        // lines are over (engine.js Guide.quiet).
+        // The opening lines play by themselves as subtitles. `hold` keeps the room closed while they run, so the opening
+        // is followed first: each line can be moved on early (Space, Enter, →, the Next button or a click on the line),
+        // × closes them all. The Journal is offered and lit once they are over (engine.js Hotspots.render, Guide.quiet).
         { guide: { id: 'p_logbook', target: 'logbook' } },
-        { dialogue: 'opening', mode: 'ambient' }
+        { dialogue: 'opening', mode: 'ambient', hold: true }
       ],
       hotspots: [
         { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],

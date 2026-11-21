@@ -421,6 +421,8 @@
     render() {
       this.clear();
       if (!State.started || State.busy || State.ended) return;
+      // Subtitles played with { hold: true } keep the room closed until they end or the player closes them (×).
+      if (Ambient.run && Ambient.run.hold) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
       const available = (sc.hotspots || []).filter(h => test(h.when));
       const target = available.find(h => Guide.isTarget(h));
@@ -821,7 +823,8 @@
     stop() { if (this.cur) { try { this.cur.pause(); } catch (_) { /* ignore */ } this.cur = null; } }
   };
 
-  /* AMBIENT: subtitles over the scene, one line after another, no Next and no input captured. Hotspots stay live. */
+  /* AMBIENT: subtitles over the scene, one line after another, no Next and no input captured. Hotspots stay live, unless
+     the content asks for { hold: true }: then the scene's hotspots are not offered until the lines end or are closed. */
   const Ambient = {
     el: null, run: null,
     node() {
@@ -837,12 +840,13 @@
       dom.frame.insertBefore(n, dom.dlg);
       return (this.el = n);
     },
-    play(lines, id, tp) {
+    play(lines, id, tp, opt) {
       const prev = this.stop('replaced');
-      const r = { id, tp, scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null, gen: 0, key: null };
+      const r = { id, tp, hold: !!(opt && opt.hold), scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null, gen: 0, key: null };
       this.run = r;
       r.key = Input.push(() => this.skipLine('key'));   // Space, Enter or → while the subtitles are running
-      Log.log('dialogue_start', { dialogue: id, lines: r.items.length, mode: 'ambient' });
+      Log.log('dialogue_start', { dialogue: id, lines: r.items.length, mode: 'ambient', ...(r.hold ? { hold: true } : {}) });
+      if (r.hold) Hotspots.render();
       Promise.resolve(prev).then(() => this.next(r));
     },
     // The player moves the current line on before its voice or reading time is up. The rest still plays by itself.
@@ -888,6 +892,7 @@
       if (this.run !== r) return;
       clearTimeout(r.timer); this.run = null; this.hide(); Input.pop(r.key);
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how });
+      if (r.hold) Hotspots.render();
       Guide.afterAmbient();
     },
     hide() { const n = this.el; if (n) { n.classList.remove('is-on'); n.hidden = true; } Actors.speaking(null); Markers.clear(); },
@@ -900,6 +905,7 @@
       Log.log('ambient_stopped', { dialogue: r.id, reason, shown: r.items.filter(it => it.shown).map(it => it.idx), not_shown: rest.map(it => it.idx) });
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how: reason });
       if (State.scene === r.scene) for (const it of rest) await relocateActions(it.ln.do, 'ambient_' + reason);
+      if (r.hold) Hotspots.render();
       Guide.afterAmbient();
     }
   };
@@ -1359,7 +1365,7 @@
 
   /* ── Built-in actions ───────────────────────────────────────────────── */
   // [V2] { dialogue: id, mode: 'ambient' } returns at once; { mode: 'grouped' } waits until the conversation ends or is skipped.
-  registerAction('dialogue', (id, a) => (a && a.mode === 'ambient' ? Ambient.play(C.dialogues[id], id, ['dialogues', id])
+  registerAction('dialogue', (id, a) => (a && a.mode === 'ambient' ? Ambient.play(C.dialogues[id], id, ['dialogues', id], { hold: a.hold })
     : a && a.mode === 'grouped' ? Dialogue.playGrouped(C.dialogues[id], id, ['dialogues', id])
     : Dialogue.play(C.dialogues[id], id, ['dialogues', id])));
   registerAction('inspect', id => Inspect.open(id));
