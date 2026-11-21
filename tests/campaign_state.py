@@ -22,7 +22,7 @@ PURE = """(() => { const fp = () => JSON.stringify([VoyageDays.S.d23, Voyage.per
   return { untouched: a === b, same: JSON.stringify(s1) === JSON.stringify(s2), ok: v.ok, errors: v.errors, hiddenFree: strip(s1) === strip(swapped), worldCopied: s1.world.hidden.hold2 === VoyageDays.S.d23.hidden.hold2,
     leak: strip(s1).includes('LATENT_SLACK') || strip(s1).includes('NOMINAL_TENSION'), safe: /safe/i.test(strip(s1)) }; })()"""
 
-def play(br, plan, world, accept=None, lang='en'):
+def play(br, plan, world, accept=None, lang='en', route=None):
     cx = br.new_context(viewport={'width': 1440, 'height': 900}); pg = cx.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.add_init_script("try { localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '12345', hold2: '%s' })); } catch (e) {}" % world)
@@ -62,9 +62,33 @@ def play(br, plan, world, accept=None, lang='en'):
         wrongMandatoryDay: bad(s => { s.cores.HOLD2.mandatory_day = 24; }), wrongDeadline: bad(s => { s.voyage.deadline.time = '08:00'; }), resources: bad(s => { s.voyage.resources.fuel = 80; }),
         commitmentDone: bad(s => { s.commitments.push({ id: 'x', status: 'COMPLETED', source: {} }); }),
         declaresSafe: bad(s => { s.knowledge.hold2.cargo_safe = true; }), wrongVersion: bad(s => { s.version = 1; }), empty: VoyageCampaign.validate(null).ok }; })()""")
+    o['fresh'] = pg.evaluate("""(() => { const K = VoyageCampaign, X = VoyageDays.DAYS.d23, before = JSON.stringify([X.crew, X.tasks]);
+      const f = K.create({ crew: X.crew, tasks: X.tasks, deadlineDay: VOYAGE_CONTENT.meta.voyage.deadlineDay, day: 23 }), v = K.validate(K.serialize(f));
+      return { ok: v.ok, errors: v.errors, defsUntouched: before === JSON.stringify([X.crew, X.tasks]), cores: Object.keys(f.cores).sort(), daily: Object.keys(f.daily).sort(), crew: Object.keys(f.crew).sort(),
+        h2: { remaining: f.cores.HOLD2.remaining, stages: Object.fromEntries(f.cores.HOLD2.stages.map(s => [s.id, s.state])), resolved: f.cores.HOLD2.resolved, lifecycle: f.cores.HOLD2.lifecycle, req: f.cores.HOLD2.requirements },
+        sc: { remaining: f.cores.SEA_CHEST.remaining, resolved: f.cores.SEA_CHEST.resolved, req: f.cores.SEA_CHEST.requirements }, viaApi: K.remainingStages(f),
+        optional: K.CORE_DEFS.HOLD2.optional, future: K.coreDefinition({ core_id: 'O24-ETA', first_available_day: 24, stages: ['A', 'B'], optional: ['B'] }), futureRegistered: 'O24-ETA' in f.cores || Object.values(f.cores).some(c => c.core_id === 'O24-ETA'),
+        jonas: f.crew.JONAS, days: Object.values(f.crew).every(c => Object.keys(c.days).length === 0), source: f.source, deadline: f.voyage.deadline }; })()""")
     o['defs'] = pg.evaluate("""(() => { const K = VoyageCampaign, e = K.create({}); return { h2: K.CORE_DEFS.HOLD2, sc: K.CORE_DEFS.SEA_CHEST, eta: K.coreDefinition({ core_id: 'O24-ETA', first_available_day: 24, stages: ['A'] }), recv: K.coreDefinition({ core_id: 'O25-RECV', first_available_day: 25, stages: ['A'] }),
       deadline: K.DEADLINE, emptyDeadline: e.voyage.deadline, due: Voyage.ui('tl_due'), metaDay: VOYAGE_CONTENT.meta.voyage.deadlineDay, daily: K.DAILY_TASKS, version: K.VERSION, slack: VOYAGE_CONTENT.days.d23.slackChance,
       remaining: K.remainingStages(K.snapshotNow()) }; })()""")
+    if route:
+        # on to 18:00 through the game's own flow, then choose and commit on the real route board
+        pg.click('#cb [data-act="continue"]'); pg.wait_for_timeout(300)
+        until(pg, lambda s: s['board'] == 'route', 1500); pg.wait_for_timeout(900)
+        o['pre_route'] = pg.evaluate(SNAP); o['pre_src'] = pg.evaluate(SRC)
+        other = 'SHERRARD_SOUND' if route == 'OUTER_PELAGIC' else 'OUTER_PELAGIC'
+        pg.click(f'button[data-route="{other}"]'); pg.wait_for_timeout(200)          # looked at first; must not be what is recorded
+        o['selected_only'] = pg.evaluate(SNAP)
+        pg.click(f'button[data-route="{route}"]'); pg.wait_for_timeout(200)
+        pg.click('[data-act="route_commit"]'); pg.wait_for_timeout(300); pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(700)
+        o['route_src'] = pg.evaluate(SRC); o['route_id'] = pg.evaluate("Voyage.persistent.route_id || null")
+        o['route_morale'] = pg.evaluate("[Voyage.persistent.crew_morale, (Voyage.persistent.morale_events || []).slice()]")
+        o['route'] = pg.evaluate(SNAP); o['route_pure'] = pg.evaluate(PURE)
+        o['route_after'] = pg.evaluate("[Voyage.persistent.crew_morale, (Voyage.persistent.morale_events || []).slice(), VoyageCards.snapshot().filter(c => c.obtained_ms != null).length, Voyage.log.events.filter(e => /^(assign|unassign|evidence_discovered|morale)/.test(e.type)).length]")
+        o['route_again'] = pg.evaluate(SNAP)
+        o['route_after2'] = pg.evaluate("[Voyage.persistent.crew_morale, (Voyage.persistent.morale_events || []).slice(), VoyageCards.snapshot().filter(c => c.obtained_ms != null).length, Voyage.log.events.filter(e => /^(assign|unassign|evidence_discovered|morale)/.test(e.type)).length]")
+        o['errs'] = errs
     cx.close(); return o
 
 stage = lambda snap, core: {s['id']: s['state'] for s in snap['cores'][core]['stages']}
@@ -127,6 +151,13 @@ with sync_playwright() as p:
     ck('   planning: nothing reported, nobody has used the day, draft placements are drafts', o['plan0']['source']['phase'] == 'PLANNING' and not any(x['days']['23']['primary_used'] for x in o['plan0']['crew'].values()) and o['draft']['crew']['MAREK']['days']['23']['draft_task'] == 'SEA_CHEST' and o['draft']['crew']['MAREK']['days']['23']['current_task'] is None and stage(o['draft'], 'SEA_CHEST')['CLEAN_FILTER'] == 'NOT_DONE' and o['draft']['cores']['SEA_CHEST']['resolved'] is False)
     m = o['mid']
     ck('C  at 14:00 the sea-chest is under way: filter done, cooling flow to do, resolved false, not the day’s final outcome', stage(m, 'SEA_CHEST') == {'CLEAN_FILTER': 'DONE', 'CHECK_COOLING_FLOW': 'NOT_DONE'} and m['cores']['SEA_CHEST']['resolved'] is False and m['cores']['SEA_CHEST']['resolution_basis'] == 'WORK_UNDER_WAY' and m['cores']['SEA_CHEST']['day_outcome_final'] is False and o['end']['cores']['SEA_CHEST']['day_outcome_final'] is True, m['cores']['SEA_CHEST'])
+
+    f = o['fresh']
+    ck('create() with the real Day 23 crew and tasks: a valid state; the definitions are not touched', f['ok'] and f['defsUntouched'] and f['cores'] == ['HOLD2', 'SEA_CHEST'] and f['daily'] == ['MF_RADIO', 'WX_LOG'] and f['crew'] == ['CAPTAIN', 'CLAIRE', 'JONAS', 'MAREK', 'SAM'] and f['source'] == {'from': 'none', 'phase': 'NOT_STARTED'} and f['days'], [f['ok'], f['errors']])
+    ck('a new Hold 2 Core owes the inspection and the tool securing only; the temporary securing is optional and not outstanding', f['h2']['remaining'] == [INS, TOOL] and f['h2']['stages'] == {INS: 'NOT_DONE', TMP: 'NOT_REQUIRED', TOOL: 'NOT_DONE'} and f['viaApi'] == {'HOLD2': [INS, TOOL], 'SEA_CHEST': ['CLEAN_FILTER', 'CHECK_COOLING_FLOW']} and f['optional'] == [TMP] and f['h2']['resolved'] is False and f['h2']['lifecycle'] == 'OPEN', f['h2'])
+    ck('a new state carries the game’s own requirements (Hold 2: two places, Sam or Marek needed; sea-chest: Marek only) and the deadline', f['h2']['req']['capacity'] == 2 and f['h2']['req']['needs_one_of'] == ['SAM', 'MAREK'] and sorted(f['h2']['req']['qualified']) == ['CAPTAIN', 'MAREK', 'SAM'] and list(f['sc']['req']['qualified']) == ['MAREK'] and f['sc']['remaining'] == ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'] and f['deadline'] == {'day': 28, 'time': '07:30', 'time_basis': 'ST'} and f['jonas']['assignable'] is False, f['h2']['req'])
+    ck('coreDefinition() builds a definition (with its optional stages) and registers nothing: later Cores are not in the state', f['future'] == {'core_id': 'O24-ETA', 'task_id': None, 'first_available_day': 24, 'mandatory_day': 26, 'stages': ['A', 'B'], 'optional': ['B']} and not f['futureRegistered'], f['future'])
+    ck('the planning snapshot agrees with the fresh state on what Hold 2 owes', o['plan0']['cores']['HOLD2']['remaining'] == [INS, TOOL] and stage(o['plan0'], 'HOLD2')[TMP] == 'NOT_REQUIRED')
 
     # ── A2 / A7 · Sam alone, plan kept (and D22: the Captain's call makes no appointment)
     o = play(br, [('SAM', 'HOLD2'), ('MAREK', 'SEA_CHEST'), ('CAPTAIN', 'MF_RADIO')], S, accept=False); t = 'A2/A7 Sam alone, plan kept ·'; common(t, o)
@@ -205,5 +236,20 @@ with sync_playwright() as p:
     ck(t + ' allowance used; the Captain keeps today’s primary assignment as used and is on no task now', o['src']['reassignment_used'] and o['end']['shared']['reassignment']['used'] and (cp['confirmed_task'], cp['current_task'], cp['interrupted_from'], cp['primary_used']) == ('HOLD2', None, 'HOLD2', True), cp)
     tm = stg(o['end'], 'HOLD2', TMP)
     ck(t + ' F27 the morning’s lashing work keeps its own participants (Sam and the Captain); the tool work is Marek’s', sorted(tm['participants']) == ['CAPTAIN', 'SAM'] and tm['unattributed'] == ['LASHING'] and stg(o['end'], 'HOLD2', TOOL)['performers'] == ['MAREK'] and o['end']['cores']['HOLD2']['resolved'] is True, tm)
+    # ── 18:00 · route committed, both routes, through the real route board
+    def routed(tag, o, route):
+        r, e = o['route'], o['end']; p = o['route_pure']
+        ck(f'{tag} before the commit nothing is committed, and a route only looked at is not recorded', o['pre_route']['voyage']['route'] == {'committed': False, 'id': None} and o['selected_only']['voyage']['route'] == {'committed': False, 'id': None} and o['pre_route']['source']['phase'] == 'END_17_30')
+        ck(f'{tag} after the commit: committed, and the id is the route the player chose ({route})', r['voyage']['route'] == {'committed': True, 'id': route} and o['route_id'] == route and r['source']['phase'] == 'ROUTE_COMMITTED', r['voyage']['route'])
+        ck(f'{tag} Core progress is exactly what it was at 17:30', r['cores'] == e['cores'] and r['daily'] == e['daily'], [r['cores']['HOLD2']['resolved'], e['cores']['HOLD2']['resolved']])
+        ck(f'{tag} crew assignments and the day’s usage are unchanged', r['crew'] == e['crew'] and o['route_src']['assign'] == o['src']['assign'] and sorted(o['route_src']['dispatched']) == sorted(o['src']['dispatched']))
+        ck(f'{tag} commitments, the reassignment flag and what the crew knows are unchanged', r['commitments'] == e['commitments'] and r['shared']['reassignment'] == e['shared']['reassignment'] and r['knowledge']['hold2'] == e['knowledge']['hold2'] and r['gaps'] == e['gaps'] and r['world'] == e['world'])
+        ck(f'{tag} taking snapshots creates no work, evidence, assignment or morale change', p['untouched'] and o['route_after'] == o['route_after2'] and o['route_after'][:2] == o['route_morale'] and r['shared']['morale'] == {'value': o['route_morale'][0], 'events_applied': o['route_morale'][1]}, [o['route_after'], o['route_after2']])
+        ck(f'{tag} deterministic, JSON-serializable and valid; hidden world still only in `world`', o['route'] == o['route_again'] and p['same'] and p['ok'] and p['hiddenFree'] and not p['leak'], p['errors'])
+        ck(f'{tag} no JavaScript errors', not o['errs'], o['errs'])
+    o = play(br, [('SAM', 'HOLD2'), ('MAREK', 'SEA_CHEST'), ('CLAIRE', 'MF_RADIO')], S, accept=True, route='OUTER_PELAGIC'); t = '18:00 Outer Pelagic ·'; routed(t, o, 'OUTER_PELAGIC')
+    ck(t + ' with it: Hold 2 resolved, sea-chest still owes the cooling-flow check, allowance used, Claire’s check-in pending', o['route']['cores']['HOLD2']['resolved'] is True and o['route']['cores']['SEA_CHEST']['remaining'] == ['CHECK_COOLING_FLOW'] and o['route']['shared']['reassignment']['used'] and [c['status'] for c in o['route']['commitments']] == ['PENDING'])
+    o = play(br, PLANS['B'], S, accept=False, route='SHERRARD_SOUND'); t = '18:00 Sherrard Sound ·'; routed(t, o, 'SHERRARD_SOUND')
+    ck(t + ' with it: Hold 2 unresolved (tool securing owed), sea-chest resolved, allowance unused', o['route']['cores']['HOLD2']['resolved'] is False and o['route']['cores']['HOLD2']['remaining'] == [TOOL] and o['route']['cores']['SEA_CHEST']['resolved'] is True and not o['route']['shared']['reassignment']['used'])
     br.close()
 print(f'\n{sum(R)}/{len(R)} passed')

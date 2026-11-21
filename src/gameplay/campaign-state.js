@@ -17,7 +17,8 @@
  *   remainingStages(state)    { taskId: [stage ids still to do] } for Core Tasks; reads only
  *   serialize(state)          JSON-safe deep copy with stable key order (for future persistence; nothing is stored here)
  *   snapshotNow()             convenience: collects the live inputs (window.VoyageDays, Voyage) and calls fromDay23
- *   coreDefinition(def)       a Core definition with its lifecycle dates (mandatory day = first available day + 2)
+ *   coreDefinition(def)       a Core definition with its lifecycle dates (mandatory day = first available day + 2).
+ *                             Builds a definition only; it does not register a Core with create() or validate() (see CORE_DEFS).
  *
  * APPROVED RULES (Phase 1.1)
  *   Classification   HOLD2 → Core C23-H2, SEA_CHEST → Core C23-SC (three-day Cores). MF_RADIO and WX_LOG are Daily Tasks:
@@ -66,12 +67,18 @@
   const DEADLINE = { day: 28, time: '07:30', time_basis: 'ST' };   // content/meta.js ui.tl_due "Day 28, 07:30 ST"; meta.voyage.deadlineDay 28
   const mandatoryDay = first => (first == null ? null : first + 2);
 
-  /* ── Core definitions: identity, stages and lifecycle dates. A later day adds its Cores with coreDefinition(). ── */
+  /* ── Core definitions: identity, stages and lifecycle dates ──
+     `optional` stages may be done but are never owed: they start NOT_REQUIRED and are not counted in `remaining`.
+     For C23-H2 the inspection and the tool securing are required (the support is loose in the approved game);
+     Sam's temporary securing is optional and is not a precondition of Marek's tool work.
+     coreDefinition() only builds a definition. It does not register a Core: create() and validate() know the two
+     Day 23 Cores in CORE_DEFS and nothing else. Registering Cores of later days (O24-ETA, O25-RECV) belongs to the
+     general Task Lifecycle engine and is not implemented here. */
   function coreDefinition(d) {
-    return { core_id: d.core_id, task_id: d.task_id || null, first_available_day: d.first_available_day, mandatory_day: mandatoryDay(d.first_available_day), stages: (d.stages || []).slice() };
+    return { core_id: d.core_id, task_id: d.task_id || null, first_available_day: d.first_available_day, mandatory_day: mandatoryDay(d.first_available_day), stages: (d.stages || []).slice(), optional: (d.optional || []).slice() };
   }
   const CORE_DEFS = {
-    HOLD2: coreDefinition({ core_id: 'C23-H2', task_id: 'HOLD2', first_available_day: 23, stages: ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE', 'TOOL_SECURE'] }),
+    HOLD2: coreDefinition({ core_id: 'C23-H2', task_id: 'HOLD2', first_available_day: 23, stages: ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE', 'TOOL_SECURE'], optional: ['TEMPORARY_SECURE'] }),
     SEA_CHEST: coreDefinition({ core_id: 'C23-SC', task_id: 'SEA_CHEST', first_available_day: 23, stages: ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'] })
   };
   const DAILY_TASKS = ['MF_RADIO', 'WX_LOG'];
@@ -103,7 +110,7 @@
   // check-in with F/V Northern Star."). Restated as data; a test checks the two stay in step.
   const COMMITMENTS = { commit_radio: { day: 24, time: '06:30', time_basis: 'ST', kind: 'RADIO_CHECK_IN', with: 'F/V Northern Star', text_key: 'commit_radio', source_task: 'MF_RADIO' } };
   const REASSIGNMENT = { allowance: 1, first_day: 23, last_day: 24 };   // "your one reassignment across Days 23–24" (chart.text.js quota_*)
-  const newStage = id => ({ id, state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] });
+  const newStage = (id, optional) => ({ id, state: optional ? 'NOT_REQUIRED' : 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] });
 
   /* ── 1 · create ───────────────────────────────────────────────────────────────────────────────────── */
   // defs: { crew: [{ id, assignable }], tasks: [{ id, roles, cap, needsOneOf }], deadlineDay, day }
@@ -118,7 +125,7 @@
       cores: Object.fromEntries(tasks.filter(t => CORE_DEFS[t.id]).map(t => { const d = CORE_DEFS[t.id]; return [t.id, {
         id: t.id, core_id: d.core_id, kind: 'CORE', first_available_day: d.first_available_day, mandatory_day: d.mandatory_day,
         requirements: req(t), assignment_status: 'PENDING', day_outcome_final: false,
-        stages: d.stages.map(newStage), remaining: d.stages.slice(),
+        stages: d.stages.map(id => newStage(id, d.optional.includes(id))), remaining: d.stages.filter(id => !d.optional.includes(id)),
         resolved: false, resolution_basis: 'NOT_STARTED', lifecycle: 'OPEN', compatibility: null, observed: []
       }]; })),
       daily: Object.fromEntries(tasks.filter(t => DAILY_TASKS.includes(t.id)).map(t => [t.id, {
