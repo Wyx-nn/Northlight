@@ -252,6 +252,25 @@ button { font: inherit; color: inherit; }
 .note--pencil .note-text { color: #55595d; }
 .note--ink .note-text { color: #1f2a44; }
 .note-foot { margin-top: .9em; text-align: right; font: 500 10px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #8a877d; }
+/* Historical evidence card (engine.js Note.draw, notes.<id>.card): date and source → found at the time → note on it. */
+.note-card.note-hist { width: min(540px, 92%); transform: none; background: var(--deck); color: #e9ece6; border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px 16px; box-shadow: 0 30px 80px -30px #000; }
+.hist-paper { background: #efe6d2; color: #2a2a26; border: 1px solid #cdbf9c; border-radius: 4px; box-shadow: 0 2px 0 #b9a878; padding: 20px 24px 16px; }
+.hist-kick { margin: 0; font: 600 12px/1.2 var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: #7a6a48; }
+.hist-src { display: inline-block; margin: 8px 0 0; padding: 4px 9px; border: 1px solid #b9a878; border-radius: 3px; font: 700 13px/1.2 var(--f-body); color: #24424b; background: #f6efdf; }
+.hist-body { display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: 6px 18px; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid #cdbf9c; }
+.hist-body.no-fig { grid-template-columns: 1fr; }
+.hist-lab { margin: 0 0 6px; font: 600 11px/1.2 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #7a6a48; }
+.hist-find { margin: 0 0 6px; font: 700 30px/1.1 var(--f-serif, 'Alegreya', Georgia, serif); letter-spacing: 0; text-transform: none; color: #1f2a2e; }
+.hist-det { margin: 0; font: 400 16px/1.45 var(--f-body); }
+.hist-fig { width: 168px; height: auto; display: block; mix-blend-mode: multiply; filter: grayscale(1) brightness(1.17) contrast(1.5) sepia(.3); }
+.hist-pencil { margin-top: 12px; padding: 10px 12px 2px; border-top: 1px dashed #b9a878; }
+.hist-hand { margin: 0; font: 400 24px/1.25 var(--f-hand); color: #55595d; }
+.hist-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+.hist-go { display: inline-block; padding: 12px 18px; border-radius: 6px; border: 2px solid #e7c98f; color: #f6efdf; font: 700 16px/1 var(--f-body); }
+:root:lang(zh) .hist-kick, :root:lang(zh) .hist-lab { letter-spacing: .06em; }
+:root:lang(zh) .hist-find { font-family: 'Songti SC', 'Noto Serif SC', SimSun, serif; }
+:root:lang(zh) .hist-hand { font-size: 21px; line-height: 1.45; }
+@media (max-width: 520px) { .hist-body { grid-template-columns: 1fr; } .hist-fig { width: 150px; } .hist-find { font-size: 25px; } .hist-paper { padding: 16px 16px 12px; } }
 
 .title {
   display: grid; place-items: center; text-align: center;

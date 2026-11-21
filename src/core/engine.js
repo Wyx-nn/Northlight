@@ -1096,6 +1096,20 @@
       const n = C.notes[this.cur]; if (!n) return '';
       const z = at(['notes', this.cur]);
       const heading = pick(n, z, 'heading') || '', text = pick(n, z, 'text') || '';
+      /* Historical evidence card (content: notes.<id>.card): the same record laid out as date and source → what was
+         found at the time → any note on it. Presentation only: `text` above stays the full record (Journal, Records &
+         Log, the log's `chars`), and the card must not say more than that text does. */
+      const k = pick(n, z, 'card');
+      if (k) {
+        const art = n.card && n.card.art, src = art && window.VOYAGE_CARD_ART && window.VOYAGE_CARD_ART[art.key];
+        const fig = src ? `<svg class="hist-fig" viewBox="${art.crop.join(' ')}" role="img" aria-label="${esc(k.artAlt || '')}"><image href="${esc(src.src)}" width="${src.w}" height="${src.h}"/></svg>` : '';
+        dom.note.innerHTML = `<div class="note-card note-hist" role="note"><div class="hist-paper">
+          <p class="hist-kick">${esc(k.kicker)}</p><span class="hist-src">${esc(k.source)}</span>
+          <div class="hist-body${fig ? '' : ' no-fig'}"><div><p class="hist-lab">${esc(k.foundLabel)}</p><h2 class="hist-find">${esc(k.finding)}</h2><p class="hist-det">${esc(k.detail)}</p></div>${fig}</div>
+          ${k.pencil ? `<div class="hist-pencil"><p class="hist-lab">${esc(k.pencilLabel)}</p><p class="hist-hand">${esc(k.pencil)}</p></div>` : ''}
+        </div><div class="hist-foot"><span class="hist-go">${esc(ui('continue'))}</span></div></div>`;
+        return [k.kicker, k.source, k.finding, k.detail, k.pencil].filter(Boolean).join('. ');
+      }
       dom.note.innerHTML = `<div class="note-card note--${esc(n.style || 'pencil')}" role="note"><div class="note-head">${esc(heading)}</div><p class="note-text">${esc(text)}</p><div class="note-foot">${esc(ui('continue'))}</div></div>`;
       return (heading ? heading + '. ' : '') + text;
     },
@@ -1107,7 +1121,7 @@
       dom.dlgSr.textContent = this.draw();
       dom.note.hidden = false; void dom.note.offsetWidth; dom.note.classList.add('is-open');
       const t = Log.now();
-      Log.log('note_shown', { id, chars: n.text.length });
+      Log.log('note_shown', { id, chars: n.text.length, ...(n.card ? { view: 'card' } : {}) });
       await waitAdvance();
       Log.log('note_closed', { id, read_ms: Log.now() - t });
       dom.note.classList.remove('is-open'); await sleep(D(220));
