@@ -100,8 +100,11 @@ window.VOYAGE_CONTENT = {
       ],
       onFirstEnter: [
         { title: { kicker: 'July 1998. Northern Waters.', text: 'DAY 22', sub: 'M/S Cormorant', ms: 2800 } },
-        { dialogue: 'opening' },
-        { guide: { id: 'p_logbook', target: 'logbook' } }
+        // The opening lines play by themselves as subtitles and never block the room: the Journal can be opened at any
+        // time, and each line can be moved on early (Space, Enter, → or the Next button). The Journal is lit once the
+        // lines are over (engine.js Guide.quiet).
+        { guide: { id: 'p_logbook', target: 'logbook' } },
+        { dialogue: 'opening', mode: 'ambient' }
       ],
       hotspots: [
         { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],
@@ -248,7 +251,8 @@ window.VOYAGE_CONTENT = {
   dialogues: {
     /* Scene 01: the coffee joke, Marek on the speaking tube, and Claire's logbook handoff. */
     opening: [
-      // The stage actions run with their lines. The logbook guide follows the conversation.
+      // AMBIENT: subtitles while the player can already look around. The stage actions run with their lines; if the player
+      // leaves early, the state ones (Sam on stage, the mugs) still apply (engine.js relocateActions).
       { who: 'sam', do: [{ actor: { id: 'sam', show: true, enter: 'up' } }],
         voice: 'NL-SAM-001', text: 'Don’t touch the wheel. I filled the mug way too high.' },
       { who: 'sam', do: [{ effect: 'roll' }, { sfx: 'creak', wait: false }, { actor: { id: 'sam', prop: 'none' } }, { actor: { id: 'claire', prop: 'mug' } }, { artState: { mug: true } }],

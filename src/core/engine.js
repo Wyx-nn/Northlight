@@ -84,7 +84,7 @@
     optional: 'Optional hotspots', none_opened: 'None opened', dialogue: 'Dialogue', lines_adv: '{n} lines advanced', early: '{n} finished early', median: 'median {s} s on screen', auto_n: '{n} automatic',
     reply: 'Reply chosen', hints: 'Hints', look_n: 'Look around ×{n}', nudge_n: 'idle nudges ×{n}', back_btn: 'Back button', empty_clicks: 'Clicks on empty spots', lang_used: 'Language used',
     scene: 'Scene', time: 'Time', not_started: 'Not started',
-    g_pause: 'Pause', g_resume: 'Resume', g_replay: 'Replay', g_skip: 'Skip', g_progress: '{i} / {n}', hide_subtitles: 'Hide subtitles', not_shown: '(not shown)',
+    g_pause: 'Pause', g_resume: 'Resume', g_replay: 'Replay', g_skip: 'Skip', g_progress: '{i} / {n}', hide_subtitles: 'Hide subtitles', next_line: 'Next line', not_shown: '(not shown)',
     hud_map: 'Map', hud_voyage: 'Voyage', tl_day: 'Day {d}', tl_due: 'Day 28, 07:30 ST',
     tl_label: '{day} of the voyage. Delivery deadline: {due}. This shows time passed, not distance travelled.',
     k_talk: 'Conversation', k_inspect: 'Opens a document', k_leave: 'Ends the conversation', choose_hint: 'Choose a reply. Number keys work too.',
@@ -800,21 +800,33 @@
       if (this.el) return this.el;
       const n = document.createElement('div');
       n.id = 'ambient'; n.className = 'ambient'; n.hidden = true;
-      n.innerHTML = '<p class="amb-line" role="status" aria-live="polite"></p><button type="button" class="amb-x"><span aria-hidden="true">×</span></button>';
+      n.innerHTML = '<p class="amb-line" role="status" aria-live="polite"></p><button type="button" class="amb-next"><span aria-hidden="true">›</span></button><button type="button" class="amb-x"><span aria-hidden="true">×</span></button>';
       n.querySelector('.amb-x').addEventListener('click', e => { e.stopPropagation(); this.stop('dismissed'); });
+      // Move the current line on early: the Next button or a click on the subtitle itself (never a click on the scene).
+      n.querySelector('.amb-next').addEventListener('click', e => { e.stopPropagation(); this.skipLine('button'); });
+      n.querySelector('.amb-line').addEventListener('click', e => { e.stopPropagation(); this.skipLine('click'); });
       // In the frame next to the tutorial prompt, like it: over the bottom of the stage, below the stage on an upright phone.
       dom.frame.insertBefore(n, dom.dlg);
       return (this.el = n);
     },
     play(lines, id, tp) {
       const prev = this.stop('replaced');
-      const r = { id, tp, scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null };
+      const r = { id, tp, scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null, gen: 0, key: null };
       this.run = r;
+      r.key = Input.push(() => this.skipLine('key'));   // Space, Enter or → while the subtitles are running
       Log.log('dialogue_start', { dialogue: id, lines: r.items.length, mode: 'ambient' });
       Promise.resolve(prev).then(() => this.next(r));
     },
+    // The player moves the current line on before its voice or reading time is up. The rest still plays by itself.
+    skipLine(src) {
+      const r = this.run; if (!r || !r.cur || Dialogue.blocking() || overlayOpen()) return;
+      clearTimeout(r.timer); Voice.stop(); r.gen++;
+      Log.log('ambient_line_skipped', { dialogue: r.id, line: r.cur.idx, input: src });
+      r.i = r.items.indexOf(r.cur) + 1; this.next(r);
+    },
     async next(r) {
       if (this.run !== r) return;
+      const gen = r.gen;
       if (Dialogue.blocking() || overlayOpen()) { r.timer = setTimeout(() => this.next(r), 400); return; }   // never over a blocking line
       if (r.i >= r.items.length) return this.finish(r, 'end');
       const it = r.items[r.i];
@@ -822,14 +834,14 @@
       it.shown = true;
       Markers.clear();
       if (it.ln.do) await run(it.ln.do);
-      if (this.run !== r) return;
+      if (this.run !== r || r.gen !== gen) return;
       const text = this.draw(it);
       Actors.speaking(it.ln.who || null);
       Dialogue.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'ambient' });
       Log.log('line_shown', { dialogue: r.id, line: it.idx, who: it.ln.who || 'narration', chars: text.length, mode: 'ambient' });
       const v = await Voice.play(it.ln);
-      if (this.run !== r) return;
-      r.timer = setTimeout(() => { if (this.run !== r) return; r.i++; this.next(r); }, (v || readMs(text)) + READ.gap);
+      if (this.run !== r || r.gen !== gen) return;
+      r.timer = setTimeout(() => { if (this.run !== r || r.gen !== gen) return; r.i++; this.next(r); }, (v || readMs(text)) + READ.gap);
     },
     draw(it) {
       const r = this.run; if (!r) return '';
@@ -838,6 +850,7 @@
       const parts = res.group || [res];
       n.querySelector('.amb-line').innerHTML = parts.map(p => `<span class="amb-part"${p.ch ? ` style="--c:${esc(p.ch.color)}"` : ''}>${p.name ? `<b class="amb-name">${esc(p.name)}</b>` : ''}<span class="amb-text">${esc(p.text)}</span></span>`).join('');
       const x = n.querySelector('.amb-x'); x.setAttribute('aria-label', ui('hide_subtitles')); x.title = ui('hide_subtitles');
+      const nx = n.querySelector('.amb-next'); nx.setAttribute('aria-label', ui('next_line')); nx.title = ui('next_line');
       if (n.hidden) { n.hidden = false; void n.offsetWidth; }
       n.classList.add('is-on');
       return res.text;
@@ -845,7 +858,7 @@
     relocalize() { if (this.run && this.run.cur) this.draw(this.run.cur); },
     finish(r, how) {
       if (this.run !== r) return;
-      clearTimeout(r.timer); this.run = null; this.hide();
+      clearTimeout(r.timer); this.run = null; this.hide(); Input.pop(r.key);
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how });
       Guide.afterAmbient();
     },
@@ -853,7 +866,7 @@
     // Stop now (a blocking line, a note, a scene change, the player's ×). Lines not shown yet keep their state actions.
     async stop(reason) {
       const r = this.run; if (!r) return;
-      this.run = null; clearTimeout(r.timer); Voice.stop(); this.hide();
+      this.run = null; clearTimeout(r.timer); Voice.stop(); this.hide(); Input.pop(r.key);
       const rest = r.items.slice(r.cur ? r.items.indexOf(r.cur) + 1 : r.i).filter(it => !it.shown && !(it.ln.if && !test(it.ln.if)));
       for (const it of rest) Dialogue.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'ambient', skipped: true });
       Log.log('ambient_stopped', { dialogue: r.id, reason, shown: r.items.filter(it => it.shown).map(it => it.idx), not_shown: rest.map(it => it.idx) });

@@ -24,9 +24,9 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const reduce = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const UI = { card_MEMORY: 'Memory card', card_EVIDENCE: 'Evidence card', card_recorded: 'In the Journal',
-    card_new: 'Evidence acquired', card_continue: 'Click outside the cards to continue',
+    card_new: 'Evidence acquired', card_continue: 'Added to the Captain’s Journal',
     card_close: 'Close', card_enlarge: 'Enlarge card', card_noart: 'No card artwork supplied' };
-  const UI_ZH = { card_new: '获得证据卡', card_continue: '点击卡牌外继续',
+  const UI_ZH = { card_new: '获得证据卡', card_continue: '已收进船长手记',
     card_close: '关闭', card_enlarge: '放大卡片', card_noart: '这张证据暂无卡面图' };
   const ui = k => { const z = V.settings.lang !== 'en' && V.i18n[V.settings.lang]; return (z && z.ui && z.ui[k]) || (V.settings.lang !== 'en' && UI_ZH[k]) || UI[k]; };
 
@@ -118,6 +118,10 @@
   const revealCards = reveal.querySelector('.evidence-reveal-cards');
   const revealHelp = reveal.querySelector('#evidence-reveal-help');
   const pendingEvidence = [], shownEvidence = [];
+  // The reveal needs no input: it files itself after a short look (a little longer for several cards at once). Any click,
+  // Escape, Space or Enter files it sooner.
+  let revealTimer = 0;
+  const revealMs = n => Math.min(4800, 2600 + 600 * Math.max(0, n - 1));
 
   function revealEvidence(r, title) {
     return new Promise(resolve => {
@@ -176,9 +180,13 @@
     Promise.race([Promise.all(artwork), sleep(450)]).then(() => {
       for (const card of entering) if (card.isConnected) card.classList.add('is-revealed');
     });
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(() => { if (reveal.open) dismissEvidence('auto'); }, revealMs(revealCards.children.length));
   }
 
-  function dismissEvidence() {
+  function dismissEvidence(how) {
+    clearTimeout(revealTimer);
+    V.log.log('card_reveal_closed', { how: how || 'input', cards: revealCards.children.length });
     reveal.close();
     revealCards.replaceChildren();
     shownEvidence.splice(0).forEach(resolve => resolve(true));
@@ -187,14 +195,14 @@
 
   reveal.addEventListener('click', e => {
     e.stopPropagation();
-    if (e.target === reveal) dismissEvidence();
+    dismissEvidence('click');
   });
-  reveal.addEventListener('cancel', e => { e.preventDefault(); dismissEvidence(); });
+  reveal.addEventListener('cancel', e => { e.preventDefault(); dismissEvidence('escape'); });
   window.addEventListener('keydown', e => {
     if (!reveal.open) return;
     // Game shortcuts listen globally, outside the inert game UI.
     e.stopImmediatePropagation();
-    if (e.key === 'Escape') { e.preventDefault(); dismissEvidence(); }
+    if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); dismissEvidence('key'); }
   }, true);
 
   function journalFeedback() {

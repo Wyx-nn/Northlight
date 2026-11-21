@@ -85,7 +85,7 @@ VoyagePack.meta({
     restart: '重新开始', sum_finished: '本次游玩已完成（第 23 天切片结束）。', sum_running: '本次游玩仍在进行中。',
     target: '设计目标：序章 2–4 分钟',
     test_off_help: '测试模式会在顶部加上“测试统计”和“决策记录”两个按钮：本次游玩的计数、事件记录、隐藏的世界状态、卡牌时间、船员士气的数值和多次游玩的对比。玩家测试时请保持关闭。在网址末尾加上 {code} 也能打开测试模式。',
-    g_pause: '暂停', g_resume: '继续', g_replay: '重播', g_skip: '跳过', g_progress: '{i} / {n}', hide_subtitles: '隐藏字幕', not_shown: '（未显示）',
+    g_pause: '暂停', g_resume: '继续', g_replay: '重播', g_skip: '跳过', g_progress: '{i} / {n}', hide_subtitles: '隐藏字幕', next_line: '下一句', not_shown: '（未显示）',
     clock_fmt: '船时 {t}', start_from: '从哪里开始', start_from_help: '仅供主持人使用。下次点击“开始”时生效（如果已经开始，请用“重新开始”）。',
     card_MEMORY: '回忆卡', card_EVIDENCE: '证据卡', card_recorded: '已收进手记',
     morale_label: '船员士气', morale_same: '船员士气：和开始时差不多', morale_up: '船员士气：比开始时高', morale_down: '船员士气：比开始时低',
