@@ -6,6 +6,34 @@
  * window.VOYAGE_I18N (other languages, same structure) and window.VOYAGE_ART (pictures).
  * No story text lives here. Public API on window.Voyage (see the bottom of this file).
  */
+/*
+ * SECTIONS, in file order (search for "── <name>"):
+ *   Settings (remembered per browser when storage is available)
+ *   Language
+ *   State
+ *   Event log (stable IDs only; English labels kept for readability)
+ *   Generic "advance" input: click/tap on the stage, Space, Enter, →
+ *   Conditions and actions
+ *   Ambient sound (synthesised; no audio files)
+ *   HUD
+ *   Actors (placeholder crew figures)
+ *   Hotspots
+ *   Dialogue
+ *   [V2] Dialogue delivery
+ *   Close-ups, notes, title cards
+ *   Document inspector [v0.9]
+ *   Transitions
+ *   Scenes
+ *   Built-in actions
+ *   Tutorial prompt banner (operational hints only)
+ *   Contextual guidance (onboarding UI, not story)
+ *   Idle nudge and "Look around"
+ *   Panels: settings, history, test summary
+ *   Chapters (combined build): where Start begins
+ *   Language switching: redraw what is on screen, keep all state
+ *   Wiring
+ *   Public API for extension and testing
+ */
 (function () {
   'use strict';
 

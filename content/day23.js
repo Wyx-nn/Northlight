@@ -13,6 +13,13 @@
  * → primary crew assignment → task outcomes → conditional revision.
  * Language: English here; Simplified Chinese in content/day23.zh.js (same IDs and line order). Both PROVISIONAL until 6A.3 is final.
  *
+ * FINDING YOUR WAY: every part starts with a banner you can search for.
+ *   "§ SCENES"      then "SCENE · 08:00", "SCENE · 08:30", "SCENE · 09:00", "SCENE · 14:00", "SCENE · 17:30", "SCENE · 18:00", "SCENE · Day 24"
+ *   "§ DIALOGUES"   then "DIALOGUE · 08:00", "· 08:30", "· 14:00", "· 14:10", "· 17:30", "· 17:45", "· 18:00"
+ *   "§ DOCUMENTS"   notes and evidence source texts
+ *   "§ BOARD DATA"  then "BOARD · crew / tasks / evidence / ...", "SETTLEMENT · 14:00", "SETTLEMENT · 17:30", "ROUTE · 18:00"
+ * The Chinese file mirrors this one by id; change both together.
+ *
  * v0.8 (independent playtest fixes, 2026-10-25):
  *   - 14:00 extra-work branch: if Sam confirms the loose support and Marek had no primary task, the Captain may ask
  *     Marek to take on unscheduled repair work (revision kind EXTRA_WORK; the INTERRUPT kind is unchanged).
@@ -21,6 +28,7 @@
  *   - crew morale events (shared value, see content/meta.js and morale.js): D23_MAREK_INTERRUPTED, D23_MAREK_EXTRA_WORK.
  */
 window.VOYAGE_CONTENT = {
+  /* ── § META ──────────────────────────────────────────────────────────────────────────────────────── */
   meta: {
     id: 'voyage-day23',
     title: 'Voyage Game · Day 23',
@@ -38,6 +46,7 @@ window.VOYAGE_CONTENT = {
     }
   },
 
+  /* ── § GUIDANCE PROMPTS (onboarding text, not story) ─────────────────────────────────────────────── */
   /* Contextual guidance (onboarding UI, not story). */
   prompts: {
     d23_tour: 'Before work starts at nine, you can move around the ship and talk to the crew.',
@@ -51,6 +60,7 @@ window.VOYAGE_CONTENT = {
     d23_journal: 'When you’re ready, open the Captain’s Journal to plan today’s work.'
   },
 
+  /* ── § CHARACTERS ────────────────────────────────────────────────────────────────────────────────── */
   characters: {
     claire: { name: 'Claire', color: '#b7c46a' },
     marek: { name: 'Marek', color: '#d8664e' },
@@ -60,7 +70,9 @@ window.VOYAGE_CONTENT = {
     captain: { name: 'Captain', color: '#d9c48f' }
   },
 
+  /* ── § SCENES (in story order) ───────────────────────────────────────────────────────────────────── */
   scenes: {
+    /* ── SCENE · 08:00 · Morning briefing in the wheelhouse (mandatory, same in every world) ───────── */
     /* 08:00 · Morning briefing [CONFIRMED beat; dialogue PROVISIONAL] */
     d23_brief: {
       period: 'present', day: 'Day 23', place: 'Wheelhouse', time: '08:00 ST',
@@ -84,6 +96,7 @@ window.VOYAGE_CONTENT = {
       hotspots: []
     },
 
+    /* ── SCENE · 08:30 · Wheelhouse before work starts: overview, Journal, chart, night watch log, fax ──── */
     /* 08:30 · Optional exploration: wheelhouse */
     d23_bridge: {
       period: 'present', day: 'Day 23', place: 'Wheelhouse', time: '08:30 ST',
@@ -130,6 +143,7 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
+    /* ── SCENE · 08:30 · Mess (Marek) ──────────────────────────────────────────────────────────────── */
     /* 08:30 · Optional: the mess, as Day 22 left it (tin and tape player only; no new information) */
     d23_mess: {
       period: 'present', day: 'Day 23', place: 'Mess', time: '08:30 ST',
@@ -156,6 +170,7 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
+    /* ── SCENE · 08:30 · Foredeck (Sam, Hold 2 hatch record, way below) ────────────────────────────── */
     /* 08:30 · Optional exploration: foredeck (art.js vista). [V2.3 environments] Outdoor scene: sea and sky first.
        Sam stays by the Hold 2 hatch; Marek is in the mess. The hatch record (EV_HOLD2_TAG) and going below are two
        separate hotspots. Rects follow the recomposed art (stem at y 650): hatch 654–946 × 764–890, scuttle 434–578 × 800–962. */
@@ -181,6 +196,7 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
+    /* ── SCENE · 08:30 · Hold 2, below the foredeck ────────────────────────────────────────────────── */
     /* 08:30 · Optional exploration: Hold 2, below deck (art.js hold2). [V2.3 environments]
        A place to stand in, not an inspection: nothing here reads the hidden world, grants a card, moves the clock, uses an
        assignment or changes a flag. Observations are single ambient lines. The pouch re-opens EV_HOLD2_TAG only if the
@@ -205,6 +221,7 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
+    /* ── SCENE · Day 24 opening preview · Outer Pelagic (shown only if that route was committed) ───── */
     /* [V2.3 · Day 24 opening] The morning after Point Meridian: scenery for the committed route, one caption, an honest end
        card. Reached only from the Day 23 end card / recap (chart.js). No Day 24 task, check-in, report, hidden state or
        outcome exists here; these scenes set no flag and grant no card. Sound: more wind and sea outside, less in the Sound. */
@@ -219,6 +236,7 @@ window.VOYAGE_CONTENT = {
         { title: { persist: true, prompt: false, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_outer', 'end'] } }
       ]
     },
+    /* ── SCENE · Day 24 opening preview · Sherrard Sound (shown only if that route was committed) ──── */
     d24_inner: {
       period: 'present', day: 'Day 24', place: 'Sherrard Sound · inner passage', time: 'Morning',
       art: 'seaview', artState: { route: 'inner' },
@@ -231,6 +249,7 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
+    /* ── SCENE · 09:00 · Chart table: the plan board (Today’s Work), then work begins ──────────────── */
     /* 09:00 · Chart table, primary assignment, RUN TURN [CONFIRMED] */
     d23_chart: {
       period: 'present', day: 'Day 23', place: 'Chart table', time: '09:00 ST',
@@ -249,6 +268,7 @@ window.VOYAGE_CONTENT = {
       hotspots: []
     },
 
+    /* ── SCENE · 14:00 · Mid-day reports and the 14:10 reassignment decision ───────────────────────── */
     /* ~14:00 · Mid-turn resolution; the single conditional revision [CONFIRMED rule; timing PROVISIONAL] */
     d23_1400: {
       period: 'present', day: 'Day 23', place: 'Wheelhouse', time: '14:00 ST',
@@ -290,6 +310,7 @@ window.VOYAGE_CONTENT = {
       hotspots: []
     },
 
+    /* ── SCENE · 17:30 · End-of-day reports, then the 17:45 weather picture ────────────────────────── */
     /* 17:30 · Task outcomes, then 17:45 · what the weather information adds up to */
     d23_1730: {
       period: 'present', day: 'Day 23', place: 'Wheelhouse', time: '17:30 ST',
@@ -326,6 +347,7 @@ window.VOYAGE_CONTENT = {
       hotspots: []
     },
 
+    /* ── SCENE · 18:00 · Point Meridian: route decision, recap, end of the slice ───────────────────── */
     /* 18:00 · Point Meridian: the crew's advice, then the irreversible route commitment [SPEC §3, §9, §12] */
     d23_1800: {
       period: 'present', day: 'Day 23', place: 'Wheelhouse', time: '18:00 ST',
@@ -360,7 +382,9 @@ window.VOYAGE_CONTENT = {
     }
   },
 
+  /* ── § DIALOGUES (in story order; each voiced line carries its clip id) ──────────────────────────── */
   dialogues: {
+    /* ── DIALOGUE · 08:00 briefing ─────────────────────────────────────────────────────────────────── */
     /* 08:00 briefing [CONFIRMED: six topics, mandatory; wording PROVISIONAL].
        Characters report what they know. Nobody names a source for the knocking or recommends an assignment.
        Identical in every hidden world. */
@@ -379,6 +403,7 @@ window.VOYAGE_CONTENT = {
         voice: 'NL-MAREK-004', text: 'The seawater intake’s overdue, too. It’s on the work board.' }
     ],
 
+    /* ── DIALOGUE · 08:30 talks and observations (Claire, Sam, Marek, things looked at) ────────────── */
     /* 08:30 optional conversations: more detail on concerns the briefing already raised, plus small talk. */
     ask_claire: [
       { id: 'ask_claire', kind: 'optional', prompt: 'Ask Claire',
@@ -446,6 +471,7 @@ window.VOYAGE_CONTENT = {
         ] }
     ],
 
+    /* ── DIALOGUE · 14:00 Hold 2 reports (one per plan and world) ──────────────────────────────────── */
     /* 14:00 · Hold 2 reports. Exactly one plays for every legal plan (flags set in resolveMid).
        Physical model [SPEC §7.3 + team decision E1]: LATENT_SLACK = about 6 mm of side-to-side movement at one
        rack 3 support, from two slack strap tensioners and a deck fitting working loose. Repairs use only the
@@ -514,6 +540,7 @@ window.VOYAGE_CONTENT = {
       { who: 'marek', text: 'I didn’t open the instrument crates. That’s Sam’s call.' }
     ],
 
+    /* ── DIALOGUE · 14:10 Marek on the phone, and the replies after the decision ───────────────────── */
     /* 14:00 · The single conditional revision: what moving Marek would cost, then the spoken confirmation. */
     mid_marek_cost: [
       { who: 'marek', note: 'on the engine-room phone', /* voice: 'NL-MAREK-013' — wording changed 11-17; re-enable when the new take is in */ text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. If you take me off this now, the engine work stays half-done.' }
@@ -547,6 +574,7 @@ window.VOYAGE_CONTENT = {
       { who: 'sam', text: 'I’ll keep an eye on it this afternoon.' }
     ],
 
+    /* ── DIALOGUE · 17:30 end-of-day reports ───────────────────────────────────────────────────────── */
     /* 17:30 · Extra-work branch: only the established securing work; no new inspection or measurement [addendum 4] */
     end_extra_done: [
       { text: 'Marek comes up the stairs with Sam.', do: [{ actor: { id: 'marek', show: true, enter: 'up' } }, { actor: { id: 'sam', show: true, enter: 'up' } }] },
@@ -570,6 +598,7 @@ window.VOYAGE_CONTENT = {
       { who: 'marek', text: 'Nobody’s worked on the seawater intake today. The filter and the cooling flow are as they were this morning.' }
     ],
 
+    /* ── DIALOGUE · 17:45 Claire introduces the weather picture (six variants) ─────────────────────── */
     /* 17:45 · Claire puts together only what the crew obtained today: pressure log (09:00–13:00), radio report
        (Northern Star or coast station), or nothing. No new readings are invented. [team decision E5]
        [v0.9.2] Same six conditions (the scene's `if`s are unchanged); each is now a short, natural introduction, and the
@@ -599,6 +628,7 @@ window.VOYAGE_CONTENT = {
       { who: 'claire', text: 'We’re still working with old weather reports, Captain. Nothing new was logged or heard today.' }
     ],
 
+    /* ── DIALOGUE · 18:00 Point Meridian ───────────────────────────────────────────────────────────── */
     /* 18:00 · Point Meridian. Base trade-off, then only the lines that match what the crew established. */
     route_base: [
       { who: 'claire', voice: 'NL-CLAIRE-021', text: 'Point Meridian, Captain. Time to choose.' },
@@ -623,6 +653,7 @@ window.VOYAGE_CONTENT = {
       { text: 'The Cormorant turns in toward the land and the mouth of Sherrard Sound.' }
     ],
 
+    /* ── DIALOGUE · evening transition ─────────────────────────────────────────────────────────────── */
     evening: [
       // v0.8: neutral transition; weather knowledge comes only from the day's actual records (17:45). [playtest G]
       { text: '17:30. Half an hour to Point Meridian. The kettle is on again.' },
@@ -630,6 +661,7 @@ window.VOYAGE_CONTENT = {
     ]
   },
 
+  /* ── § DOCUMENTS (notes that become Evidence Cards when read) ────────────────────────────────────── */
   /* Documents. Exploration documents become Evidence Cards when read. */
   notes: {
     /* Captain's notes from the briefing: added to the Journal for everyone, so nobody has to remember the briefing. */
@@ -699,6 +731,7 @@ window.VOYAGE_CONTENT = {
 
   inspects: {},
 
+  /* ── § BOARD DATA AND RULES (read by chart.js) ───────────────────────────────────────────────────── */
   /* ── Chart Table data and rules (read by chart.js) ───────────────────── */
   day23: {
     label: 'Day 23',
@@ -707,6 +740,7 @@ window.VOYAGE_CONTENT = {
     // picks it by hand in the decision trace (Next run's world → Hold 2 state).
     slackChance: 1.0,
 
+    /* ── BOARD · crew ──────────────────────────────────────────────────────────────────────────────── */
     crew: [
       { id: 'CAPTAIN', name: 'Captain', role: 'Command · navigation · can assist', color: '#d9c48f', assignable: true },
       { id: 'CLAIRE', name: 'Claire', role: 'Navigation · radio · weather', color: '#b7c46a', assignable: true },
@@ -715,6 +749,7 @@ window.VOYAGE_CONTENT = {
       { id: 'JONAS', name: 'Jonas', role: 'Night lookout', color: '#9aa3c0', assignable: false, note: 'Asleep after the night watch. Not assigned by day.' }
     ],
 
+    /* ── BOARD · tasks, who may take them, slots ───────────────────────────────────────────────────── */
     // [CONFIRMED] task list, preferred/alternative crew and slot capacity.
     // [PROVISIONAL] Hold 2 needs Sam or Marek; the Captain assists only; Claire is not on the Hold 2 list.
     // Descriptions explain each object at the decision point (sea-chest, Hold 2) [comprehension pass].
@@ -753,6 +788,7 @@ window.VOYAGE_CONTENT = {
         } }
     ],
 
+    /* ── BOARD · why an assignment is refused ──────────────────────────────────────────────────────── */
     // Why a card cannot go somewhere (Known Rules, said plainly).
     refusals: {
       SEA_CHEST: 'Only Marek does specialist engine maintenance.',
@@ -763,6 +799,7 @@ window.VOYAGE_CONTENT = {
       JONAS: 'Jonas is asleep after the night watch. He isn’t assigned by day.'
     },
 
+    /* ── BOARD · rules sheet ───────────────────────────────────────────────────────────────────────── */
     // [CONFIRMED] Known Rules shown at the chart table.
     rules: [
       'Each crew member takes one primary task a day. That includes you, the Captain.',
@@ -773,6 +810,7 @@ window.VOYAGE_CONTENT = {
       'Once work starts, the crew get on with it. Assignments change only if something important comes up.'
     ],
 
+    /* ── BOARD · the six concerns and what bears on each ───────────────────────────────────────────── */
     // Which exploration documents exist, and their role (facilitator view only; never shown to players).
     // [CONFIRMED] The six briefing topics. Everyone hears them. Exploration items add detail to a concern;
     // they never reveal that a concern exists. Item lists are for the facilitator view only.
@@ -795,6 +833,7 @@ window.VOYAGE_CONTENT = {
       { talk: 'ask_claire:jonas', label: 'Claire on Jonas' }, { talk: 'ask_sam:camera', label: 'Sam’s film' }, { talk: 'ask_marek:peaches', label: 'Marek’s peaches' }],
 
 
+    /* ── BOARD · evidence cards (ids, titles, where found) ─────────────────────────────────────────── */
     evidence: {
       EV_BRIEFING: { title: 'Captain’s notes, 08:00 briefing', origin: 'briefing' },
       EV_NIGHT_LOG: { title: 'Night log, Jonas', concern: 'knock', role: 'detail', origin: 'exploration' },
@@ -819,6 +858,7 @@ window.VOYAGE_CONTENT = {
     // It is not a reliable indicator of LATENT_SLACK.
     knockIndependentOfHold2: true,
 
+    /* ── BOARD · Hold 2 schematic (chart.hold2.js) ─────────────────────────────────────────────────── */
     // [v0.9] Hold 2 support schematic, opened from a Hold 2 inspection card. Every sentence is taken from that card
     // (or from the 17:30 confirmed result); nothing here adds a measurement, a damage forecast or a verdict.
     // Which text applies is decided by the card the player holds, never by the hidden world.
@@ -911,6 +951,7 @@ window.VOYAGE_CONTENT = {
       }
     },
 
+    /* ── BOARD · 17:45 weather picture (chart.weather.js) ──────────────────────────────────────────── */
     /* [v0.9.2] 17:45 weather picture (chart.js wxBoard). Opens by itself after Claire's introduction and is built only
        from the cards the Captain holds: the pressure log (EV_WX_*) and the radio card (EV_RADIO_*). It adds no readings,
        grants no card and changes nothing; the player leaves it with "Continue to Point Meridian".
@@ -1053,6 +1094,7 @@ window.VOYAGE_CONTENT = {
       }
     },
 
+    /* ── BOARD · cargo status wording ──────────────────────────────────────────────────────────────── */
     // Cargo preparation states shown as Confirmed Results. None of them claims the cargo is safe.
     cargo: {
       UNCHANGED: 'Not inspected today. Condition of Hold 2 unknown.',
@@ -1064,6 +1106,7 @@ window.VOYAGE_CONTENT = {
       RESECURED: 'About 6 mm of side-to-side movement found at a rack 3 support. Re-secured: deck fitting refastened, tensioners re-tightened, extra lashing.'
     },
 
+    /* ── BOARD · report and result text ────────────────────────────────────────────────────────────── */
     // Text shown in task reports, keyed so the reports redraw when the language changes.
     text: {
       nobody: 'Nobody assigned.',
@@ -1194,6 +1237,7 @@ window.VOYAGE_CONTENT = {
       fig_support: 'support', fig_fitting: 'deck fitting', fig_gap: 'about 6 mm side to side', fig_note: 'Sketch · not to scale'
     },
 
+    /* ── BOARD · 14:10 reassignment wording ────────────────────────────────────────────────────────── */
     revision: {
       header: 'Move Marek to Hold 2?',
       prompt: 'One reassignment is possible. You can also keep the current plan.',
@@ -1214,6 +1258,7 @@ window.VOYAGE_CONTENT = {
       }
     },
 
+    /* ── SETTLEMENT · 14:00 (do not change without the team: tests/baseline/day23_settlement.json) ──── */
     /* ~14:00 resolution [PROVISIONAL outcomes and times; rules CONFIRMED] */
     resolveMid(D) {
       const A = D.assign, on = (t, c) => A[t].includes(c), slack = D.hidden.hold2 === 'LATENT_SLACK';
@@ -1286,6 +1331,7 @@ window.VOYAGE_CONTENT = {
       return r;
     },
 
+    /* ── SETTLEMENT · 17:30 ────────────────────────────────────────────────────────────────────────── */
     /* ~17:30 resolution [PROVISIONAL outcomes and times] */
     resolveEnd(D) {
       const A = D.assign, mid = D.midStatus, rev = D.revisionDecision || {};
@@ -1318,6 +1364,7 @@ window.VOYAGE_CONTENT = {
       return r;
     },
 
+    /* ── ROUTE · 18:00 comparison data ─────────────────────────────────────────────────────────────── */
     /* 18:00 · Point Meridian route commitment [SPEC §3, §3.2, §9; team decision E8]. Trade-offs, not forecasts. */
     route: {
       header: 'Point Meridian · choose the route',
@@ -1333,6 +1380,7 @@ window.VOYAGE_CONTENT = {
       confirm_help: 'This becomes the main route for the rest of the voyage. You won’t be able to switch to {other} later.',
       confirm_go: 'Commit'
     },
+    /* ── DERIVED · status words, risk labels, route implications, recap ────────────────────────────── */
     // Status word for a task card (presentation only) [v0.8 B]. Returns a text key or null (generic word).
     statusKey(taskId, st, D) {
       if (st === 'PENDING' && !(D.assign[taskId] || []).length) return taskId === 'HOLD2' ? 'st_h2_none' : taskId === 'SEA_CHEST' ? 'st_sc_none' : 'st_none';
