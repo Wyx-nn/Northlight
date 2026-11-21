@@ -1,8 +1,29 @@
 /* campaign-state.js */
 /*
  * Northlight — Canonical Campaign State: the contract and a READ-ONLY view of Day 23.
- * Schema version 2 (Phase 1.1). Version 1 (Phase 1) put all four Day 23 tasks under `cores`, left Hold 2 resolution
- * and mandatory days open, and named the crate fields loosely; version 2 applies the approved rules below.
+ * Schema version 3 (Phase 2). Version 1 (Phase 1) put all four Day 23 tasks under `cores`, left Hold 2 resolution and
+ * mandatory days open, and named the crate fields loosely; version 2 (Phase 1.1) applied the approved rules below;
+ * version 3 adds `transition` (null in a Day 23 snapshot) and the one-time handoff into Day 24.
+ *
+ * AUTHORITY, AND THE HANDOFF (Phase 2)
+ *   While Day 23 is played, the Day 23 state (chart.js `S.d23`, `Voyage.persistent`) is the authority and this file only
+ *   reads it. When Day 23 is over and the player enters Day 24, the finished Day 23 is read ONCE into the Campaign State
+ *   kept inside this file. From then on that state is the authority for cross-day gameplay; Day 23's own state stays as
+ *   it was, as the historical source, and is never written back to (no two-way synchronisation).
+ *     Activation guard   handoffToDay24() activates only if ALL hold: the 17:30 outcome exists (D.end); a route is
+ *                        committed (D.route.id equal to persistent.route_id: a hovered or selected route is neither);
+ *                        Day 23's ending has run (D.ended); the game is in a Day 24 scene; and the snapshot validates. It
+ *                        is called by this file when a Day 24 scene is entered (one log listener; no new navigation), and
+ *                        refuses everywhere else: at 17:30, on the route board, on the end card, in the recap or Journal.
+ *     Exactly once       After activation every further call returns the stored state unchanged: nothing is recomputed,
+ *                        re-read from Day 23 or overwritten. A refused call stores nothing and can be retried.
+ *     Storage            A private variable in this closure. Not in Voyage.persistent (the engine logs and reads that),
+ *                        not in localStorage, not in the event log. A reload starts a new playthrough.
+ *     Access             active() returns a deep copy of the whole state, hidden world included: for systems, tests and
+ *                        facilitators. playerView() returns a copy without the hidden world, in which open Core work is
+ *                        limited to what the crew has established. Changing a returned object changes nothing here.
+ *   The handoff adds no rules: nobody is dispatched or locked, no Day 24 task exists, the reassignment allowance and
+ *   morale are carried as they stand, no incident is created, no evidence is filed.
  *
  * What it is NOT:
  *   - It is not a second source of truth. Day 23 (chart.js `S.d23`, `Voyage.persistent`) stays authoritative. Nothing
@@ -17,6 +38,8 @@
  *   remainingStages(state)    { taskId: [stage ids still to do] } for Core Tasks; reads only
  *   serialize(state)          JSON-safe deep copy with stable key order (for future persistence; nothing is stored here)
  *   snapshotNow()             convenience: collects the live inputs (window.VoyageDays, Voyage) and calls fromDay23
+ *   handoffToDay24(src?)      the one-time Day 23 → Day 24 handoff: { ok, activated, reason, state }. See above.
+ *   isActive() / active() / playerView() / openCores() / handoffStatus()   controlled reads of the stored state (copies)
  *   coreDefinition(def)       a Core definition with its lifecycle dates (mandatory day = first available day + 2).
  *                             Builds a definition only; it does not register a Core with create() or validate() (see CORE_DEFS).
  *
@@ -62,7 +85,7 @@
  */
 (function () {
   'use strict';
-  const SCHEMA = 'northlight.campaign', VERSION = 2;
+  const SCHEMA = 'northlight.campaign', VERSION = 3;
   const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
   const DEADLINE = { day: 28, time: '07:30', time_basis: 'ST' };   // content/meta.js ui.tl_due "Day 28, 07:30 ST"; meta.voyage.deadlineDay 28
   const mandatoryDay = first => (first == null ? null : first + 2);
@@ -120,6 +143,7 @@
     return {
       schema: SCHEMA, version: VERSION,
       source: { from: 'none', phase: 'NOT_STARTED' },
+      transition: null,
       voyage: { day: defs.day == null ? null : defs.day, route: { committed: false, id: null },
         deadline: { day: defs.deadlineDay == null ? DEADLINE.day : defs.deadlineDay, time: DEADLINE.time, time_basis: DEADLINE.time_basis }, resources: {} },
       cores: Object.fromEntries(tasks.filter(t => CORE_DEFS[t.id]).map(t => { const d = CORE_DEFS[t.id]; return [t.id, {
@@ -256,6 +280,8 @@
     /* shared across days: read as they are */
     st.shared.reassignment.used = !!P.reassignment_used;
     st.shared.reassignment.used_on_day = P.reassignment_used ? 23 : null;
+    // which decision used it (the 14:10 revision): day and event stay attached to the flag across days
+    st.shared.reassignment.used_source = P.reassignment_used && rev && rev.reassignment_quota_used ? { day: 23, at: '14:10', event: 'revision_decision', kind: rev.kind || null, moved: rev.moved || null, from: rev.from || null, to: rev.to || null, displaced: rev.displaced || null } : null;
     st.shared.morale = { value: P.crew_morale == null ? null : P.crew_morale, events_applied: (P.morale_events || []).slice() };
     return st;
   }
@@ -268,8 +294,17 @@
     if (st.schema !== SCHEMA) bad('schema');
     if (st.version !== VERSION) bad('version');
     ['source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
+    if (!('transition' in st)) bad('missing transition');
     if (e.length) return { ok: false, errors: e };
     try { if (JSON.stringify(JSON.parse(JSON.stringify(st))) !== JSON.stringify(st)) bad('not JSON-stable'); } catch (x) { bad('not serializable'); }
+    const tr = st.transition;
+    if (tr) {
+      if (tr.to_day !== tr.from_day + 1 || st.voyage.day !== tr.to_day) bad('transition: the active day must be the day entered');
+      if (!st.voyage.route.committed || !st.voyage.route.id) bad('transition: no committed route');
+      Object.values(st.crew).forEach(c => { if (!c.days[String(tr.to_day)] || !c.days[String(tr.from_day)]) bad(c.id + ': a handed-off state keeps the old day and has the new one'); });
+      Object.values(st.daily).forEach(d => { if (d.day <= tr.from_day && (!d.final || !d.closed)) bad(d.id + ': a Daily Task of a finished day must be final and closed'); });
+      Object.values(st.cores).forEach(c => { if (!c.day_outcome_final) bad(c.id + ': handed off before the day’s outcome was final'); });
+    }
     const dl = st.voyage.deadline || {};
     if (dl.day !== DEADLINE.day || dl.time !== DEADLINE.time || dl.time_basis !== DEADLINE.time_basis) bad('deadline must be Day 28, 07:30 ST');
     if (!st.voyage.resources || Array.isArray(st.voyage.resources) || Object.keys(st.voyage.resources).length) bad('voyage.resources must stay empty');
@@ -344,6 +379,72 @@
     return fromDay23({ day: VD.S.d23, def: VD.DAYS.d23, persistent: V.persistent || {}, meta: (C && C.meta) || {} });
   }
 
-  window.VoyageCampaign = { SCHEMA, VERSION, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  /* ── 6 · Day 23 → Day 24 handoff (Phase 2) ────────────────────────────────────────────────────────── */
+  let ACTIVE = null, lastRefusal = null, attempts = 0;       // private: the one authoritative cross-day state
+  const liveSrc = () => { const VD = window.VoyageDays, V = window.Voyage, C = window.VOYAGE_CONTENT;
+    return VD && VD.S && VD.S.d23 && V ? { day: VD.S.d23, def: VD.DAYS.d23, persistent: V.persistent || {}, meta: (C && C.meta) || {}, scene: (V.state || {}).scene || null } : null; };
+  // Why Day 23 cannot be handed off yet (null when it can). Reads only.
+  function handoffBlockedBy(src) {
+    if (!src || !src.day || !src.def) return 'NO_DAY23_STATE';
+    const D = src.day, P = src.persistent || {};
+    if (!D.end) return 'DAY23_NOT_SETTLED';
+    if (!D.route || !D.route.id || P.route_id !== D.route.id) return 'ROUTE_NOT_COMMITTED';
+    if (!D.ended) return 'DAY23_ENDING_NOT_COMPLETE';
+    if (!/^d24_/.test(src.scene || '')) return 'NOT_IN_DAY24';   // the player has to be in the Day 24 opening: not on the end card, the recap or the Journal
+    return null;
+  }
+  // The Day 24 opening state: the finished Day 23 carried over, a new empty day opened. No rule is applied here.
+  function day24From(snap) {
+    const st = clone(snap);
+    st.source = { from: 'day23', phase: 'DAY24_START' };
+    st.transition = { from_day: 23, to_day: 24, kind: 'DAY_HANDOFF', source_phase: snap.source.phase };
+    st.voyage.day = 24;
+    Object.values(st.daily).forEach(d => { d.final = true; d.closed = true; d.carries_forward = false; });   // Day 23's Daily Tasks end with their day
+    // A new calendar day: Day 23 stays as history; nobody is assigned, dispatched or locked on Day 24. No Day 24 task
+    // exists yet, so nobody is listed as qualified for one.
+    Object.values(st.crew).forEach(c => { c.days['24'] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; });
+    return st;
+  }
+  function handoffToDay24(src) {
+    attempts++;
+    if (ACTIVE) return { ok: true, activated: false, reason: 'ALREADY_ACTIVE', state: clone(ACTIVE) };   // exactly once
+    let reason = null, st = null;
+    try {
+      src = src || liveSrc();
+      reason = handoffBlockedBy(src);
+      if (!reason) { st = day24From(fromDay23(src)); const v = validate(st); if (!v.ok) { reason = 'INVALID_STATE'; lastRefusal = { reason, errors: v.errors.slice(0, 8) }; st = null; } }
+    } catch (x) { reason = 'ERROR'; st = null; lastRefusal = { reason, errors: [String(x && x.message || x)] }; }
+    if (!st) { if (!lastRefusal || lastRefusal.reason !== reason) lastRefusal = { reason, errors: [] }; return { ok: false, activated: false, reason, state: null }; }
+    ACTIVE = st; lastRefusal = null;
+    return { ok: true, activated: true, reason: null, state: clone(ACTIVE) };
+  }
+  const isActive = () => !!ACTIVE;
+  const active = () => clone(ACTIVE);
+  const handoffStatus = () => ({ active: !!ACTIVE, attempts, last_refusal: clone(lastRefusal), day: ACTIVE ? ACTIVE.voyage.day : null });
+  // Internal scheduling view: Cores still open, with their remaining stages (approved work requirements).
+  const openCores = () => (ACTIVE ? Object.values(ACTIVE.cores).filter(c => c.lifecycle === 'OPEN').map(c => ({ id: c.id, core_id: c.core_id, mandatory_day: c.mandatory_day, remaining: c.remaining.slice() })) : []);
+  /* Player-facing projection. No hidden world. Open work is limited to what the crew has established: for a Hold 2
+     nobody inspected, the player is owed "inspect it", not a securing job for a defect no one has seen. */
+  function playerView() {
+    if (!ACTIVE) return null;
+    const st = clone(ACTIVE); delete st.world;
+    const seen = st.knowledge.hold2.inspected;
+    return { schema: st.schema, version: st.version, day: st.voyage.day, transition: st.transition, route: st.voyage.route, deadline: st.voyage.deadline,
+      cores: Object.values(st.cores).filter(c => c.lifecycle !== 'LEGACY_EXCLUDED').map(c => ({ id: c.id, core_id: c.core_id, resolved: c.resolved, mandatory_day: c.mandatory_day,
+        open_work: c.id === 'HOLD2' && !seen ? c.remaining.filter(s => s === 'INSPECT_SUPPORTS') : c.remaining.slice(),
+        done: c.stages.filter(s => s.state === 'DONE').map(s => ({ id: s.id, performers: s.performers.slice(), participants: s.participants.slice() })) })),
+      closed_daily: Object.values(st.daily).map(d => ({ id: d.id, day: d.day, outcome: d.outcome })),
+      commitments: st.commitments, knowledge: st.knowledge,
+      crew: Object.fromEntries(Object.values(st.crew).map(c => [c.id, { assignable: c.assignable, today: c.days[String(st.voyage.day)], history: Object.fromEntries(Object.keys(c.days).filter(d => d !== String(st.voyage.day)).map(d => [d, c.days[d]])) }])),
+      reassignment: st.shared.reassignment, morale: st.shared.morale, incidents: st.shared.incidents };
+  }
+  /* The one hook: entering a Day 24 scene (the existing route-specific opening) asks for the handoff. The guard above
+     decides; a refusal (for example a facilitator jumping straight to Day 24) changes nothing and the scene carries on.
+     Listener errors never reach the game (engine.js Log.log). Nothing is logged from here. */
+  if (window.Voyage && typeof window.Voyage.onEvent === 'function') {
+    window.Voyage.onEvent(e => { if (e && e.type === 'scene_enter' && /^d24_/.test(e.scene || '')) handoffToDay24(); });
+  }
+
+  window.VoyageCampaign = { SCHEMA, VERSION, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay };
 })();

@@ -20,6 +20,8 @@ SUITES = {
                               ['content/day23', 'src/gameplay/chart', 'src/gameplay/morale', 'src/core/engine'], True, True),
     'campaign_state':        ('Canonical Campaign State (schema 2): approved Core rules for Hold 2 and the sea-chest, Daily Tasks, lifecycle, legacy outcomes; ten played Day 23 plans; purity, validation, hidden/knowledge separation',
                               ['src/gameplay/campaign-state', 'src/gameplay/chart', 'content/day23', 'src/gameplay/morale', 'index.html'], True, True),
+    'campaign_handoff':      ('Day 23 → Day 24 handoff: timing guard, both routes, Core / Daily / commitment carryover, once only, isolation, legacy and invalid sources, unchanged preview',
+                              ['src/gameplay/campaign-state', 'src/gameplay/chart', 'content/day23', 'src/gameplay/morale', 'src/core/engine', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

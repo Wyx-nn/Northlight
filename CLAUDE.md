@@ -31,9 +31,12 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
-`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 2): a read-only, versioned
-snapshot of Day 23 (`VoyageCampaign.snapshotNow()`). Day 23 state in `chart.js` stays authoritative; nothing in the game
-reads the snapshot yet and it writes nothing. Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 3). While Day 23 is played,
+Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
+scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
+module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the
+hidden world) or `playerView()` (copy, no hidden world). Never put it in `Voyage.persistent`, storage or the log.
+Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
 (C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
 and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.
 
