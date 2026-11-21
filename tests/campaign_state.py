@@ -183,7 +183,7 @@ with sync_playwright() as p:
     ck('C18 the cleaned filter is kept exactly once, credited to Marek; only the cooling-flow check carries forward', stg(o['end'], 'SEA_CHEST', 'CLEAN_FILTER')['performers'] == ['MAREK'] and stg(o['mid'], 'SEA_CHEST', 'CLEAN_FILTER')['state'] == 'DONE' and len(o['end']['cores']['SEA_CHEST']['stages']) == 2 and 'INTERRUPTED_AFTER_STAGE_1' in o['end']['cores']['SEA_CHEST']['observed'])
     mk = o['end']['crew']['MAREK']['days']['23']
     ck(t + ' uses the cross-day allowance; Marek: confirmed SEA_CHEST, now HOLD2, interrupted from SEA_CHEST, not a late assignment', o['src']['reassignment_used'] and o['end']['shared']['reassignment']['used'] and o['end']['shared']['reassignment']['used_on_day'] == 23 and (mk['confirmed_task'], mk['current_task'], mk['interrupted_from'], mk['late_assignment']) == ('SEA_CHEST', 'HOLD2', 'SEA_CHEST', False), mk)
-    ck(t + ' morale events are reported as the game applied them, and no incident is derived (Phase 3)', o['end']['shared']['morale']['events_applied'] == ['D23_MAREK_INTERRUPTED'] and o['end']['shared']['incidents'] == [], o['end']['shared']['morale'])
+    ck(t + ' [3A] the reassignment costs no morale: value at the start value, no event applied, no incident', o['end']['shared']['morale']['events_applied'] == [] and o['end']['shared']['morale']['value'] == 6 and o['end']['shared']['incidents'] == [], o['end']['shared']['morale'])
 
     # ── A3 · Sam + Captain
     o = play(br, PLANS['B'], S, accept=False); t = 'A3 Sam + Captain ·'; common(t, o)
@@ -228,7 +228,7 @@ with sync_playwright() as p:
     ck(t + ' Marek: no confirmed task, now HOLD2, late assignment, nothing interrupted; allowance still unused', o['offered'] and (mk['confirmed_task'], mk['current_task'], mk['interrupted_from'], mk['late_assignment'], mk['primary_used']) == (None, 'HOLD2', None, True, True) and not o['src']['reassignment_used'] and not o['end']['shared']['reassignment']['used'] and o['end']['shared']['reassignment']['used_on_day'] is None, mk)
     hold2(t, o, 'RESECURED', True, 'TOOL_SECURED', {INS: 'DONE', TMP: 'DONE', TOOL: 'DONE'}, [], {'tool_secured': True, 'temporary_securing': 'HAND_TIGHTENED'}, 'RESOLVED')
     seachest(t, o, 'PENDING', 'NOT_DONE', 'NOT_DONE', False, 'NO_WORK_DONE', ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'])
-    ck(t + ' morale: the legacy extra-work event is reported as applied, nothing more', o['end']['shared']['morale']['events_applied'] == ['D23_MAREK_EXTRA_WORK'] and o['end']['shared']['incidents'] == [])
+    ck(t + ' [3A] the late assignment costs no morale: value at the start value, no event applied, no incident', o['end']['shared']['morale']['events_applied'] == [] and o['end']['shared']['morale']['value'] == 6 and o['end']['shared']['incidents'] == [], o['end']['shared']['morale'])
 
     # ── Marek had no task but takes the Captain's place: the Captain leaves confirmed work, so the allowance is used
     o = play(br, PLANS['D'], S, accept=True); t = 'late assignment that displaces the Captain ·'; common(t, o)

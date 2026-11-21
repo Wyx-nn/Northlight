@@ -11,6 +11,8 @@
  *   State   V.persistent.crew_morale (number) and V.persistent.morale_events (IDs applied, in order): carried across
  *           chapters with the rest of the persistent state, read by the route snapshot (chart.js).
  *   API     window.VoyageMorale: value, start, events (log), snapshot(), apply(id)
+ *   Retired An event marked `retired: true` in meta.morale.events is never applied (value and history stay as they are;
+ *           the log gets `morale_retired_ignored`). Its definition stays only so older records can be read.
  * Range, start value and step sizes are PROVISIONAL (meta.morale.provisional); the spec has not set them yet.
  *
  * [V2.2 · user decision 2026-11-16] With the UI shell the top bar shows a word with a coloured dot (Cohesive / Strained /
@@ -81,6 +83,7 @@
   function apply(id) {
     const def = M.events[id];
     if (!def) { console.warn('[morale] unknown event', id); V.log.log('morale_unknown', { id }); return false; }
+    if (def.retired) { V.log.log('morale_retired_ignored', { id }); return false; }
     if (V.persistent.morale_events.includes(id)) { V.log.log('morale_repeat_ignored', { id }); return false; }
     const before = V.persistent.crew_morale, after = clamp(before + def.delta);
     V.persistent.crew_morale = after;

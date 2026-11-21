@@ -84,8 +84,9 @@
  *     result line; no record is filed, and the 13:50 card (rightly) still says the fitting needs tools. The adapter takes
  *     the 17:30 result and marks the stage `record: 'NOT_FILED'`. A separately filed follow-up record is the approved
  *     direction; it is not implemented here.
- *   - Morale (Phase 3): morale.js still deducts automatically for D23_MAREK_INTERRUPTED and D23_MAREK_EXTRA_WORK. They are
- *     reported here as applied events, unchanged; no incident is derived from them. They go in the morale migration.
+ *   - Morale (Phase 3A, done): the two automatic Day 23 deductions (D23_MAREK_INTERRUPTED, D23_MAREK_EXTRA_WORK) are
+ *     retired; a reassignment or late assignment changes no morale and makes no incident. This module only mirrors the
+ *     game's morale value and applied events; it applies none itself. Incidents and recovery are Phase 3B/3C.
  */
 (function () {
   'use strict';

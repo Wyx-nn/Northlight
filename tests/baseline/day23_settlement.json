@@ -63,17 +63,13 @@
   },
   "journal": null,
   "morale": {
-   "events": [
-    "D23_MAREK_INTERRUPTED"
-   ],
-   "value": 5
+   "events": [],
+   "value": 6
   },
   "offered": true,
   "persistent": {
-   "crew_morale": 5,
-   "morale_events": [
-    "D23_MAREK_INTERRUPTED"
-   ],
+   "crew_morale": 6,
+   "morale_events": [],
    "reassignment_used": true,
    "sam_film_remaining": 6
   },
@@ -148,17 +144,13 @@
   },
   "journal": null,
   "morale": {
-   "events": [
-    "D23_MAREK_INTERRUPTED"
-   ],
-   "value": 5
+   "events": [],
+   "value": 6
   },
   "offered": true,
   "persistent": {
-   "crew_morale": 5,
-   "morale_events": [
-    "D23_MAREK_INTERRUPTED"
-   ],
+   "crew_morale": 6,
+   "morale_events": [],
    "reassignment_used": true,
    "sam_film_remaining": 6
   },
@@ -348,17 +340,13 @@
   },
   "journal": null,
   "morale": {
-   "events": [
-    "D23_MAREK_INTERRUPTED"
-   ],
-   "value": 5
+   "events": [],
+   "value": 6
   },
   "offered": true,
   "persistent": {
-   "crew_morale": 5,
-   "morale_events": [
-    "D23_MAREK_INTERRUPTED"
-   ],
+   "crew_morale": 6,
+   "morale_events": [],
    "reassignment_used": true,
    "sam_film_remaining": 6
   },
@@ -488,17 +476,13 @@
   },
   "journal": null,
   "morale": {
-   "events": [
-    "D23_MAREK_EXTRA_WORK"
-   ],
-   "value": 5
+   "events": [],
+   "value": 6
   },
   "offered": true,
   "persistent": {
-   "crew_morale": 5,
-   "morale_events": [
-    "D23_MAREK_EXTRA_WORK"
-   ],
+   "crew_morale": 6,
+   "morale_events": [],
    "sam_film_remaining": 6
   },
   "quota_notice": null,
@@ -643,17 +627,13 @@
   },
   "journal": null,
   "morale": {
-   "events": [
-    "D23_MAREK_EXTRA_WORK"
-   ],
-   "value": 5
+   "events": [],
+   "value": 6
   },
   "offered": true,
   "persistent": {
-   "crew_morale": 5,
-   "morale_events": [
-    "D23_MAREK_EXTRA_WORK"
-   ],
+   "crew_morale": 6,
+   "morale_events": [],
    "reassignment_used": true,
    "sam_film_remaining": 6
   },

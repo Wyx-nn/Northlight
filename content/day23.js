@@ -26,6 +26,8 @@
  *   - status words and a separate risk label (finishing a task is not removing a risk); route board with a schematic,
  *     route-relevant preparation and a neutral recap; plain 17:30 transition; old fax context via Claire; no task codes.
  *   - crew morale events (shared value, see content/meta.js and morale.js): D23_MAREK_INTERRUPTED, D23_MAREK_EXTRA_WORK.
+ *     [Phase 3A, 2026-11-21] Both are retired and no longer triggered: a legitimate reassignment or late assignment
+ *     does not lower Crew Morale. Day 23 now applies no morale event.
  */
 window.VOYAGE_CONTENT = {
   /* ── § META ──────────────────────────────────────────────────────────────────────────────────────── */
@@ -301,11 +303,9 @@ window.VOYAGE_CONTENT = {
         { chart: 'revise', if: 'revision_available' },
         { dialogue: 'rev_moved', if: ['revision_moved', '!revision_displaced', 'revision_interrupt'] },
         { dialogue: 'rev_moved_capt', if: ['revision_moved', 'revision_displaced', 'revision_interrupt'] },
-        { morale: 'D23_MAREK_INTERRUPTED', if: ['revision_moved', 'revision_interrupt'] },
         { dialogue: 'rev_kept', if: ['revision_kept', 'revision_interrupt'] },
         { dialogue: 'rev_extra_accept', if: ['revision_moved', '!revision_displaced', 'revision_extra'] },
         { dialogue: 'rev_extra_accept_capt', if: ['revision_moved', 'revision_displaced', 'revision_extra'] },
-        { morale: 'D23_MAREK_EXTRA_WORK', if: ['revision_moved', 'revision_extra'] },
         { dialogue: 'rev_extra_decline', if: ['revision_kept', 'revision_extra'] },
         { resolve: 'end' },
         { goto: 'd23_1730', transition: 'fade' }
