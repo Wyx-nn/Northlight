@@ -1,6 +1,6 @@
 /* campaign-state.js */
 /*
- * Northlight — Canonical Campaign State: the contract and a READ-ONLY view of Day 23.
+ * Northlight — Canonical Campaign State: the contract, a read-only view of Day 23, and the one-time handoff into Day 24.
  * Schema version 3 (Phase 2). Version 1 (Phase 1) put all four Day 23 tasks under `cores`, left Hold 2 resolution and
  * mandatory days open, and named the crate fields loosely; version 2 (Phase 1.1) applied the approved rules below;
  * version 3 adds `transition` (null in a Day 23 snapshot) and the one-time handoff into Day 24.
@@ -10,9 +10,12 @@
  *   reads it. When Day 23 is over and the player enters Day 24, the finished Day 23 is read ONCE into the Campaign State
  *   kept inside this file. From then on that state is the authority for cross-day gameplay; Day 23's own state stays as
  *   it was, as the historical source, and is never written back to (no two-way synchronisation).
- *     Activation guard   handoffToDay24() activates only if ALL hold: the 17:30 outcome exists (D.end); a route is
- *                        committed (D.route.id equal to persistent.route_id: a hovered or selected route is neither);
- *                        Day 23's ending has run (D.ended); the game is in a Day 24 scene; and the snapshot validates. It
+ *     Activation guard   handoffToDay24() activates only if ALL hold: Day 23's final settlement is complete and agrees
+ *                        with itself (see handoffBlockedBy: both settlement records present with a status for every
+ *                        task, final status / cargo / results / commitments equal to the live Day 23 values, a cargo
+ *                        state and commitments this adapter knows); a route is committed (D.route.id equal to
+ *                        persistent.route_id: a hovered or selected route is neither); Day 23's ending has run
+ *                        (D.ended); the game is in a Day 24 scene; and the resulting state validates. It
  *                        is called by this file when a Day 24 scene is entered (one log listener; no new navigation), and
  *                        refuses everywhere else: at 17:30, on the route board, on the end card, in the recap or Journal.
  *     Exactly once       After activation every further call returns the stored state unchanged: nothing is recomputed,
@@ -26,8 +29,9 @@
  *   morale are carried as they stand, no incident is created, no evidence is filed.
  *
  * What it is NOT:
- *   - It is not a second source of truth. Day 23 (chart.js `S.d23`, `Voyage.persistent`) stays authoritative. Nothing
- *     here writes to the game, to storage or to the log; nothing in the game reads from here.
+ *   - It is not a second, parallel source of truth. Authority is in one place at a time: Day 23's own state while Day 23
+ *     is played, the state held here once it has been handed off (see above). Day 23's state is never written to from
+ *     here. Nothing here writes to the game, to storage or to the log, and no game system reads this state yet.
  *   - It does not settle anything. `resolveMid` / `resolveEnd` are untouched; this only restates their results.
  *   - It has no UI, no Day 24/25 rules, no mandatory queue, no incident or recovery operations, no morale rules.
  *
@@ -186,6 +190,9 @@
 
     /* knowledge: what the crew established. From D.cargo (written by the settlement from the work actually done) and
        from the records filed, never from D.hidden. */
+    // A reported cargo state this table does not know is not guessed at: the snapshot says so under `gaps`, and the
+    // handoff refuses it (handoffBlockedBy). The observations then stay at "nothing established".
+    if (reported && !HOLD2_BY_CARGO[D.cargo]) st.gaps.push('UNKNOWN_CARGO_STATE');
     const cargo = reported && HOLD2_BY_CARGO[D.cargo] ? D.cargo : 'UNCHANGED', row = HOLD2_BY_CARGO[cargo];
     const midCargo = reported && D.mid.cargo && HOLD2_BY_CARGO[D.mid.cargo] ? D.mid.cargo : null, midRow = midCargo ? HOLD2_BY_CARGO[midCargo] : null;
     const afternoon = !!(midRow && midCargo !== cargo && row.tool === 'DONE');             // temporary work at 14:00, tool work reported at 17:30
@@ -383,16 +390,65 @@
   let ACTIVE = null, lastRefusal = null, attempts = 0;       // private: the one authoritative cross-day state
   const liveSrc = () => { const VD = window.VoyageDays, V = window.Voyage, C = window.VOYAGE_CONTENT;
     return VD && VD.S && VD.S.d23 && V ? { day: VD.S.d23, def: VD.DAYS.d23, persistent: V.persistent || {}, meta: (C && C.meta) || {}, scene: (V.state || {}).scene || null } : null; };
-  // Why Day 23 cannot be handed off yet (null when it can). Reads only.
-  function handoffBlockedBy(src) {
-    if (!src || !src.day || !src.def) return 'NO_DAY23_STATE';
-    const D = src.day, P = src.persistent || {};
-    if (!D.end) return 'DAY23_NOT_SETTLED';
-    if (!D.route || !D.route.id || P.route_id !== D.route.id) return 'ROUTE_NOT_COMMITTED';
-    if (!D.ended) return 'DAY23_ENDING_NOT_COMPLETE';
-    if (!/^d24_/.test(src.scene || '')) return 'NOT_IN_DAY24';   // the player has to be in the Day 24 opening: not on the end card, the recap or the Journal
+  /* Is Day 23's final settlement all there, and does it agree with itself? Checked against the shapes chart.js writes:
+       resolve 'mid'  →  D.midStatus { task: status }, D.mid { status, evidence_new, knowledge, cargo, revision }
+       resolve 'end'  →  D.status, D.results, D.cargo, and D.end { status, cargo, results, commitments }
+     Returns null when sound, else { reason, errors[] }. Reads only; nothing is repaired or defaulted. */
+  const TASKS23 = Object.keys(CORE_DEFS).concat(DAILY_TASKS);
+  const FINAL_STATUS = { HOLD2: ['PENDING', 'COMPLETED'], SEA_CHEST: ['PENDING', 'INTERRUPTED', 'COMPLETED'], MF_RADIO: ['PENDING', 'COMPLETED'], WX_LOG: ['PENDING', 'COMPLETED'] };
+  const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function settlementProblems(D) {
+    const miss = [];
+    if (!isObj(D.mid) || !isObj(D.mid.status)) miss.push('mid settlement record');
+    if (!isObj(D.midStatus)) miss.push('mid status');
+    if (!isObj(D.end)) miss.push('final settlement record');
+    else {
+      if (!isObj(D.end.status)) miss.push('final status');
+      if (typeof D.end.cargo !== 'string' || !D.end.cargo) miss.push('final cargo state');
+      if (!isObj(D.end.results)) miss.push('final results');
+      if (!Array.isArray(D.end.commitments)) miss.push('final commitments');
+    }
+    if (!isObj(D.status)) miss.push('live status');
+    if (!isObj(D.results)) miss.push('live results');
+    if (!Array.isArray(D.commitments)) miss.push('live commitments');
+    if (!isObj(D.assign) || TASKS23.some(t => !Array.isArray(D.assign[t]))) miss.push('assignments');
+    if (!Array.isArray(D.dispatched)) miss.push('dispatch list');
+    if (!Array.isArray(D.evidence)) miss.push('evidence list');
+    if (!miss.length) TASKS23.forEach(t => {
+      if (typeof D.midStatus[t] !== 'string' || typeof D.mid.status[t] !== 'string') miss.push('mid status of ' + t);
+      if (typeof D.end.status[t] !== 'string') miss.push('final status of ' + t);
+      if (D.end.results[t] == null) miss.push('final result of ' + t);
+    });
+    if (miss.length) return { reason: 'DAY23_SETTLEMENT_INCOMPLETE', errors: miss };
+    const diff = [];
+    TASKS23.forEach(t => {
+      if (D.end.status[t] !== D.status[t]) diff.push(t + ': final status ' + D.end.status[t] + ' but live status ' + D.status[t]);
+      else if (!FINAL_STATUS[t].includes(D.status[t])) diff.push(t + ': ' + D.status[t] + ' is not a final status');
+    });
+    if (D.end.cargo !== D.cargo) diff.push('cargo: outcome record says ' + D.end.cargo + ' but the reported state is ' + D.cargo);
+    if (!same(D.end.results, D.results)) diff.push('results: outcome record and live results differ');
+    if (!same(D.end.commitments, D.commitments)) diff.push('commitments: outcome record and live commitments differ');
+    if (D.commitments.some(c => typeof c !== 'string') || new Set(D.commitments).size !== D.commitments.length) diff.push('commitments: malformed or duplicated');
+    if (diff.length) return { reason: 'DAY23_SETTLEMENT_INCONSISTENT', errors: diff };
+    if (!HOLD2_BY_CARGO[D.cargo]) return { reason: 'UNKNOWN_CARGO_STATE', errors: ['cargo state ' + D.cargo + ' is not one this adapter knows'] };
+    const unknown = D.commitments.filter(c => !COMMITMENTS[c]);
+    if (unknown.length) return { reason: 'UNKNOWN_COMMITMENT', errors: unknown.map(c => 'commitment ' + c + ' is not one this adapter knows') };
     return null;
   }
+  // Why Day 23 cannot be handed off yet: { reason, errors } (null when it can). Reads only.
+  function handoffCheck(src) {
+    const no = (reason, errors) => ({ reason, errors: errors || [] });
+    if (!src || !isObj(src.day) || !isObj(src.def) || !Array.isArray(src.def.crew) || !Array.isArray(src.def.tasks)) return no('NO_DAY23_STATE');
+    const D = src.day, P = src.persistent || {};
+    if (!D.end) return no('DAY23_NOT_SETTLED');                        // the 17:30 resolution has not run
+    const sp = settlementProblems(D); if (sp) return sp;               // it has, but the record is incomplete, contradicts itself or is unknown
+    if (!isObj(D.route) || !D.route.id || P.route_id !== D.route.id) return no('ROUTE_NOT_COMMITTED');
+    if (D.ended !== true) return no('DAY23_ENDING_NOT_COMPLETE');
+    if (!/^d24_/.test(src.scene || '')) return no('NOT_IN_DAY24');     // the player has to be in the Day 24 opening: not on the end card, the recap or the Journal
+    return null;
+  }
+  const handoffBlockedBy = src => { const c = handoffCheck(src); return c ? c.reason : null; };
   // The Day 24 opening state: the finished Day 23 carried over, a new empty day opened. No rule is applied here.
   function day24From(snap) {
     const st = clone(snap);
@@ -411,10 +467,12 @@
     let reason = null, st = null;
     try {
       src = src || liveSrc();
-      reason = handoffBlockedBy(src);
-      if (!reason) { st = day24From(fromDay23(src)); const v = validate(st); if (!v.ok) { reason = 'INVALID_STATE'; lastRefusal = { reason, errors: v.errors.slice(0, 8) }; st = null; } }
+      const chk = handoffCheck(src);
+      if (chk) { reason = chk.reason; lastRefusal = { reason, errors: chk.errors.slice(0, 8) }; }
+      else { st = day24From(fromDay23(src)); const v = validate(st); if (!v.ok) { reason = 'INVALID_STATE'; lastRefusal = { reason, errors: v.errors.slice(0, 8) }; st = null; } }
     } catch (x) { reason = 'ERROR'; st = null; lastRefusal = { reason, errors: [String(x && x.message || x)] }; }
-    if (!st) { if (!lastRefusal || lastRefusal.reason !== reason) lastRefusal = { reason, errors: [] }; return { ok: false, activated: false, reason, state: null }; }
+    // A refusal stores nothing: ACTIVE stays null, Day 23 is not touched, and a later call with a sound source can activate.
+    if (!st) return { ok: false, activated: false, reason, state: null };
     ACTIVE = st; lastRefusal = null;
     return { ok: true, activated: true, reason: null, state: clone(ACTIVE) };
   }

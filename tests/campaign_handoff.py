@@ -54,6 +54,31 @@ def play(br, plan, world, accept, route, lang='en'):
     o['fp_before'] = pg.evaluate(FP); o['morale_d23'] = pg.evaluate("[Voyage.persistent.crew_morale, (Voyage.persistent.morale_events || []).slice()]")
     o['cards_before'] = pg.evaluate("VoyageCards.snapshot().filter(c => c.obtained_ms != null).map(c => c.id).sort()")
     # enter Day 24 by the existing button on the end card
+    # Phase 2.1 · source integrity. Built from the real, finished Day 23 state (a deep copy each time; the game's own state
+    # is never changed): every flag the guard looks at is valid (settled, route committed, ending run, Day 24 scene) and
+    # exactly one thing is wrong with the settlement. Then the untouched copy, with ended === false. Nothing may activate.
+    o['neg'] = pg.evaluate("""(() => { const K = VoyageCampaign, real = VoyageDays.S.d23, before = JSON.stringify([real, Voyage.persistent]);
+      const mk = fn => { const D = JSON.parse(JSON.stringify(real)); fn(D); return { day: D, def: VoyageDays.DAYS.d23, persistent: JSON.parse(JSON.stringify(Voyage.persistent)), meta: VOYAGE_CONTENT.meta, scene: 'd24_outer' }; };
+      const run = fn => { const src = mk(fn), frozen = JSON.stringify(src.day), r = K.handoffToDay24(src); return { reason: r.reason, ok: r.ok, activated: r.activated, state: r.state, active: K.isActive(), read: K.active(), view: K.playerView(), open: K.openCores().length, srcSame: frozen === JSON.stringify(src.day), why: K.handoffStatus().last_refusal, blocked: K.handoffBlockedBy(src) }; };
+      const cases = {
+        valid_shape_is_accepted_by_the_guard: (() => { const src = mk(() => {}); return { reason: K.handoffBlockedBy(src), ok: null, activated: false, state: null, active: K.isActive(), read: K.active(), view: K.playerView(), open: 0, srcSame: true, why: null, blocked: K.handoffBlockedBy(src) }; })(),
+        end_empty: run(D => { D.end = {}; }),
+        end_without_results: run(D => { delete D.end.results; }),
+        end_status_missing_a_task: run(D => { delete D.end.status.SEA_CHEST; }),
+        end_commitments_not_a_list: run(D => { D.end.commitments = null; }),
+        mid_record_missing: run(D => { D.mid = null; }),
+        mid_status_missing: run(D => { D.midStatus = null; }),
+        status_mismatch: run(D => { D.status.SEA_CHEST = D.end.status.SEA_CHEST === 'COMPLETED' ? 'PENDING' : 'COMPLETED'; }),
+        cargo_mismatch: run(D => { D.cargo = D.end.cargo === 'RESECURED' ? 'HAND_TIGHTENED' : 'RESECURED'; }),
+        results_mismatch: run(D => { D.results = Object.assign({}, D.results, { SEA_CHEST: ['not_the_recorded_result'] }); }),
+        commitments_mismatch: run(D => { D.commitments = D.commitments.concat(['commit_radio']); }),
+        not_a_final_status: run(D => { D.status.SEA_CHEST = 'IN_PROGRESS'; D.end.status.SEA_CHEST = 'IN_PROGRESS'; }),
+        unknown_cargo: run(D => { D.cargo = 'MYSTERY_STATE'; D.end.cargo = 'MYSTERY_STATE'; }),
+        unknown_commitment: run(D => { D.commitments = ['commit_other']; D.end.commitments = ['commit_other']; }),
+        ended_false: run(D => { D.ended = false; }),
+        route_not_matching: run(D => { D.route.id = 'SOMEWHERE_ELSE'; }) };
+      const unknownSnap = (() => { const D = JSON.parse(JSON.stringify(real)); D.cargo = 'MYSTERY_STATE'; D.end.cargo = 'MYSTERY_STATE'; return K.fromDay23({ day: D, def: VoyageDays.DAYS.d23, persistent: Voyage.persistent, meta: VOYAGE_CONTENT.meta }).gaps; })();
+      return { cases, realUntouched: before === JSON.stringify([real, Voyage.persistent]), status: K.handoffStatus(), unknownSnap }; })()""")
     pg.click('#title [data-d24]')
     pg.wait_for_function("/^d24_/.test(Voyage.state.scene || '')", timeout=60000); pg.wait_for_timeout(400)
     o['scene'] = pg.evaluate("Voyage.state.scene"); o['status'] = pg.evaluate(K + ".handoffStatus()")
@@ -93,6 +118,18 @@ def checks(tag, o, route):
     ck(f'{tag} A no handoff on the route board, with a route only selected or hovered, or with the confirmation still open', refused('t_board', 'ROUTE_NOT_COMMITTED') and refused('t_preview', 'ROUTE_NOT_COMMITTED') and refused('t_confirm_open', 'ROUTE_NOT_COMMITTED'), [o['t_board'], o['t_preview'], o['t_confirm_open']])
     ck(f'{tag} A no handoff on the Day 23 end card, in the recap or with the Journal open, although the route is committed', refused('t_endcard', 'NOT_IN_DAY24') and refused('t_journal_before', 'NOT_IN_DAY24') and ('t_recap' not in o or refused('t_recap', 'NOT_IN_DAY24')) and o['status_endcard']['active'] is False, [o['t_endcard'], o['t_journal_before']])
     s, e, r = o['state'], o['end_snap'], o['route_snap']
+    n = o['neg']; c = n['cases']; want = {'end_empty': 'DAY23_SETTLEMENT_INCOMPLETE', 'end_without_results': 'DAY23_SETTLEMENT_INCOMPLETE', 'end_status_missing_a_task': 'DAY23_SETTLEMENT_INCOMPLETE', 'end_commitments_not_a_list': 'DAY23_SETTLEMENT_INCOMPLETE',
+        'mid_record_missing': 'DAY23_SETTLEMENT_INCOMPLETE', 'mid_status_missing': 'DAY23_SETTLEMENT_INCOMPLETE', 'status_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT', 'cargo_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT', 'results_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT',
+        'commitments_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT', 'not_a_final_status': 'DAY23_SETTLEMENT_INCONSISTENT', 'unknown_cargo': 'UNKNOWN_CARGO_STATE', 'unknown_commitment': 'UNKNOWN_COMMITMENT', 'ended_false': 'DAY23_ENDING_NOT_COMPLETE', 'route_not_matching': 'ROUTE_NOT_COMMITTED'}
+    ck(f'{tag} 2.1 the unchanged copy of the finished Day 23 passes the guard (so each refusal below is caused by the one thing changed)', c['valid_shape_is_accepted_by_the_guard']['reason'] is None)
+    ck(f'{tag} 2.1 an empty or incomplete final settlement is refused although route, ending and scene are all valid (D.end = {{}} is not a settlement)', all(c[k]['reason'] == want[k] for k in ('end_empty', 'end_without_results', 'end_status_missing_a_task', 'end_commitments_not_a_list', 'mid_record_missing', 'mid_status_missing')) and c['end_empty']['why']['errors'], {k: c[k]['reason'] for k in want})
+    ck(f'{tag} 2.1 a final settlement that disagrees with the live reported state is refused (status, cargo, results, commitments, a non-final status)', all(c[k]['reason'] == want[k] for k in ('status_mismatch', 'cargo_mismatch', 'results_mismatch', 'commitments_mismatch', 'not_a_final_status')) and c['cargo_mismatch']['why']['errors'], {k: c[k]['reason'] for k in want})
+    ck(f'{tag} 2.1 an unknown final cargo state is refused, not treated as UNCHANGED; the read-only snapshot flags it as a gap', c['unknown_cargo']['reason'] == 'UNKNOWN_CARGO_STATE' and c['unknown_commitment']['reason'] == 'UNKNOWN_COMMITMENT' and 'UNKNOWN_CARGO_STATE' in n['unknownSnap'], [c['unknown_cargo']['reason'], n['unknownSnap']])
+    ck(f'{tag} 2.1 a complete settlement with ended === false returns DAY23_ENDING_NOT_COMPLETE; an uncommitted route still ROUTE_NOT_COMMITTED', c['ended_false']['reason'] == 'DAY23_ENDING_NOT_COMPLETE' and c['route_not_matching']['reason'] == 'ROUTE_NOT_COMMITTED')
+    rej = [c[k] for k in want]
+    ck(f'{tag} 2.1 none of the {len(rej)} refused attempts set the internal state: not active, nothing readable, nothing returned', all(x['ok'] is False and x['activated'] is False and x['state'] is None and x['active'] is False and x['read'] is None and x['view'] is None and x['open'] == 0 and x['blocked'] == x['reason'] for x in rej) and n['status']['active'] is False)
+    ck(f'{tag} 2.1 refused attempts leave the source they were given, the real Day 23 state and persistent values untouched', all(x['srcSame'] for x in rej) and n['realUntouched'] and o['fp_before'] == o['fp_after'])
+    ck(f'{tag} 2.1 after {len(rej)} refusals the legitimate source still activates, exactly once', o['status']['active'] and o['status']['last_refusal'] is None and o['idem']['flags'] == [[True, False, 'ALREADY_ACTIVE']] * 3)
     ck(f'{tag} A entering Day 24 by the existing button activates it, once, by itself', o['status']['active'] and o['status']['day'] == 24 and o['status']['last_refusal'] is None and o['scene'] == ('d24_outer' if route == 'OUTER_PELAGIC' else 'd24_inner'), o['status'])
     ck(f'{tag} B the committed route is kept ({route})', s['voyage']['route'] == {'committed': True, 'id': route} and o['view']['route']['id'] == route)
     ck(f'{tag} the active day is unambiguous: Day 24, entered from Day 23', s['voyage']['day'] == 24 and s['transition'] == {'from_day': 23, 'to_day': 24, 'kind': 'DAY_HANDOFF', 'source_phase': 'ROUTE_COMMITTED'} and s['source'] == {'from': 'day23', 'phase': 'DAY24_START'} and s['version'] == 3 and o['valid']['ok'], [s['transition'], o['valid']])
@@ -161,7 +198,7 @@ with sync_playwright() as p:
         K.handoffToDay24({ day: Object.assign(JSON.parse(JSON.stringify(VoyageDays.S.d23)), { end: {}, ended: true, route: { id: 'OUTER_PELAGIC' } }), def: VoyageDays.DAYS.d23, persistent: { route_id: 'SHERRARD_SOUND' }, meta: VOYAGE_CONTENT.meta, scene: 'd24_outer' })];
       return { tries: tries.map(r => [r.ok, r.activated, r.reason, r.state]), active: K.isActive(), view: K.playerView(), open: K.openCores(), state: K.active(), status: K.handoffStatus(), untouched: before === JSON.stringify([VoyageDays.S.d23, Voyage.persistent]), linger: !!document.getElementById('linger'), scene: Voyage.state.scene }; })()""")
     ck('6 H a jump straight to Day 24 (Day 23 not played): refused, nothing stored, nothing readable', b['status']['last_refusal'] is not None and not b['active'] and b['view'] is None and b['state'] is None and b['open'] == [], b['status'])
-    ck('6 H missing, empty, malformed and inconsistent sources are all refused without an exception', [t[:2] for t in b['tries']] == [[False, False]] * 6 and [t[2] for t in b['tries']] == ['DAY23_NOT_SETTLED', 'DAY23_NOT_SETTLED', 'NO_DAY23_STATE', 'NO_DAY23_STATE', 'ERROR', 'ROUTE_NOT_COMMITTED'] and all(t[3] is None for t in b['tries']), [t[:3] for t in b['tries']])
+    ck('6 H missing, empty, malformed and inconsistent sources are all refused without an exception', [t[:2] for t in b['tries']] == [[False, False]] * 6 and [t[2] for t in b['tries']] == ['DAY23_NOT_SETTLED', 'DAY23_NOT_SETTLED', 'NO_DAY23_STATE', 'NO_DAY23_STATE', 'NO_DAY23_STATE', 'DAY23_SETTLEMENT_INCOMPLETE'] and all(t[3] is None for t in b['tries']), [t[:3] for t in b['tries']])
     pg.wait_for_function("Voyage.log.events.some(e => e.type === 'linger_end')", timeout=20000); pg.wait_for_timeout(1200)
     ck('6 H Day 23 is untouched and the existing preview runs to its end card as before', b['untouched'] and b['linger'] and b['scene'] == 'd24_outer' and 'END OF PLAYTEST PREVIEW' in pg.evaluate("document.getElementById('title').innerText").upper() and not errs, errs)
     cx.close()
