@@ -24,6 +24,8 @@ SUITES = {
                               ['src/ui/map', 'styles/map', 'content/day23', 'src/ui/hud'], True, True),
     'telemetry':             ('Session log: checkpoints, participant code, exports, journal and decision records',
                               ['src/playtest/', 'src/gameplay/chart', 'src/core/engine', 'src/gameplay/cards'], True, True),
+    'board_parts':           ('Hold 2 schematic, 17:45 weather picture, facilitator Decision trace: each opens and shows its content',
+                              ['src/gameplay/chart', 'content/day23', 'styles/chart'], True, True),
     'hints':                 ('Top-bar hints (Look Around, Records & Log, Map), Day 23 overview',
                               ['src/ui/coach', 'styles/coach', 'src/ui/hud', 'content/day23', 'src/core/engine'], True, True),
     'prologue':              ('Day 22 → Day 11 replay → Day 22: full prologue regression',
