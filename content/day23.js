@@ -104,7 +104,7 @@ window.VOYAGE_CONTENT = {
       audio: { engine: 1, sea: 0.6 },
       actors: [{ id: 'claire', x: 46, bottom: 0, h: 56 }],
       onFirstEnter: [
-        { title: { text: '08:30 ST', sub: 'A little time before nine', size: 'small', ms: 1500 } }
+        { title: { text: '08:30 ST', sub: 'A little time before nine', size: 'small', ms: 1200, pass: true } }
       ],
       // [revision 11-17] Straight after the briefing the next step is pointed out: the Captain's Journal on the desk (the
       // same book as on Day 22). It stays until the player opens it, and comes back if they wander off and return.
@@ -231,9 +231,11 @@ window.VOYAGE_CONTENT = {
       audio: { engine: 0.2, sea: 0.4, wind: 0.4 },
       actors: [], hotspots: [],
       onFirstEnter: [
-        { title: { kicker: 'Day 24 · Morning', text: 'OUTER PELAGIC', size: 'small', ms: 2600 } },
-        { linger: { id: 'd24_outer', caption: 'Open water stretches to the horizon. No land is visible ahead.', button: 'End preview', i18n: ['scenes', 'd24_outer', 'linger'] } },
-        { title: { persist: true, prompt: false, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_outer', 'end'] } }
+        // [11-20] The morning title rides on the dawn; the line stays long enough to read and the end card follows by
+        // itself with a slow fade, the sea still behind it. No button on the view.
+        { title: { kicker: 'Day 24 · Morning', text: 'OUTER PELAGIC', ms: 2300, pass: true } },
+        { linger: { id: 'd24_outer', caption: 'Open water stretches to the horizon. No land is visible ahead.', auto: 3800, i18n: ['scenes', 'd24_outer', 'linger'] } },
+        { title: { persist: true, prompt: false, fade: true, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_outer', 'end'] } }
       ]
     },
     /* ── SCENE · Day 24 opening preview · Sherrard Sound (shown only if that route was committed) ──── */
@@ -243,9 +245,9 @@ window.VOYAGE_CONTENT = {
       audio: { engine: 0.25, sea: 0.15, wind: 0.1 },
       actors: [], hotspots: [],
       onFirstEnter: [
-        { title: { kicker: 'Day 24 · Morning', text: 'SHERRARD SOUND', size: 'small', ms: 2600 } },
-        { linger: { id: 'd24_inner', caption: 'The coastline comes into view on either side as the Cormorant follows the inner passage.', button: 'End preview', i18n: ['scenes', 'd24_inner', 'linger'] } },
-        { title: { persist: true, prompt: false, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_inner', 'end'] } }
+        { title: { kicker: 'Day 24 · Morning', text: 'SHERRARD SOUND', ms: 2300, pass: true } },
+        { linger: { id: 'd24_inner', caption: 'The coastline comes into view on either side as the Cormorant follows the inner passage.', auto: 3800, i18n: ['scenes', 'd24_inner', 'linger'] } },
+        { title: { persist: true, prompt: false, fade: true, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_inner', 'end'] } }
       ]
     },
 
@@ -261,7 +263,7 @@ window.VOYAGE_CONTENT = {
       onEnter: [
         { chart: 'plan', if: '!plan_committed' },
         { goto: 'd23_bridge', transition: 'fade', if: '!plan_committed' },
-        { title: { text: 'WORK BEGINS', sub: '09:00 → 14:00 ST', size: 'small', ms: 1600 }, if: 'plan_committed' },
+        // [11-20] The "Work begins" title was removed: the 14:00 title in the next scene carries the jump.
         { resolve: 'mid', if: 'plan_committed' },
         { goto: 'd23_1400', transition: 'fade', if: 'plan_committed' }
       ],
@@ -284,7 +286,8 @@ window.VOYAGE_CONTENT = {
       // v0.8: two kinds of revision. INTERRUPT (Marek on the sea-chest) is unchanged; EXTRA_WORK (Marek had no
       // primary task) has its own report, board text and answers. Both need Sam's confirmed finding (hold2_slack_found).
       onFirstEnter: [
-        { title: { text: '14:00 ST', sub: 'Work under way', size: 'small', ms: 1500 } },
+        // [11-20] Passing titles (engine.js Title): no cover, no input. `wait` holds the report back just long enough to read the title.
+        { title: { text: '14:00 ST', sub: 'Report', size: 'small', ms: 1000, pass: true, wait: 1100 } },
         // [opening redesign 2026-11-15] The 14:00 summary in the Journal (report_mid) carries the routine findings. The
         // routine Hold 2 readouts (mid_h2_unchecked, mid_hold2_ok, mid_hold2_ok_capt, mid_h2_team_*, mid_h2_marek_*) are
         // off the main path; they stay in this file, unused. Dialogue plays only around the reassignment choice, under the
@@ -322,7 +325,7 @@ window.VOYAGE_CONTENT = {
         { id: 'marek', x: 74, bottom: 0, h: 64, prop: 'thermos', hidden: true }
       ],
       onFirstEnter: [
-        { title: { text: '17:30 ST', sub: 'Task outcomes', size: 'small', ms: 1500 } },
+        { title: { text: '17:30 ST', sub: 'Results', size: 'small', ms: 1000, pass: true, wait: 1100 } },
         // [opening redesign 2026-11-15] The 17:30 outcomes are summarised in the Journal (report_end: status, confirmed
         // result and risk per task). The spoken readouts that repeated it (end_extra_done, end_extra_declined, end_sc_done,
         // end_sc_interrupted, end_sc_none) are off the main path; they stay in this file, unused. Their flags are unchanged.
@@ -330,7 +333,7 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'evening' },
         // 17:45: Claire sums up only the weather information the crew actually obtained today (no new readings).
         { clock: '17:45' },
-        { title: { text: '17:45 ST', sub: 'The weather picture', size: 'small', ms: 1300, i18n: ['scenes', 'd23_1730', 'title_wx'] } },
+        { title: { text: '17:45 ST', sub: 'The weather picture', size: 'small', ms: 1200, pass: true, i18n: ['scenes', 'd23_1730', 'title_wx'] } },
         { dialogue: 'wx_full', if: ['wx_log_done', 'radio_ns'] },
         { dialogue: 'wx_log_coast', if: ['wx_log_done', 'radio_coast'] },
         { dialogue: 'wx_log_only', if: ['wx_log_done', '!radio_ns', '!radio_coast'] },
@@ -342,7 +345,7 @@ window.VOYAGE_CONTENT = {
         // The player leaves it with "Continue to Point Meridian" (chart.js wxBoard). Nothing on it changes flags, cards,
         // morale or the route. (v0.9.1's separate question menu, wx_ask, is retired; its useful answers are now notes.)
         { wxBoard: true },
-        { goto: 'd23_1800', transition: 'fade' }
+        { goto: 'd23_1800', transition: 'evening' }
       ],
       hotspots: []
     },
@@ -359,7 +362,8 @@ window.VOYAGE_CONTENT = {
         { id: 'marek', x: 76, bottom: 0, h: 64, prop: 'thermos' }
       ],
       onFirstEnter: [
-        { title: { kicker: 'Point Meridian', text: '18:00 ST', sub: 'Choose the route', size: 'small', ms: 1800 } },
+        // [11-20] A new stage of the day: the place is the large word, the time the small line above it.
+        { title: { kicker: '18:00 ST', text: 'POINT MERIDIAN', sub: 'Choose the route', ms: 1900, pass: true, wait: 600 } },
         { dialogue: 'route_base' },
         // Sam on the cargo: what the crew actually established (exactly one)
         { dialogue: 'route_cargo_unsecured', if: 'cargo_unsecured' },

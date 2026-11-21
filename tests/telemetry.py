@@ -100,7 +100,7 @@ with sync_playwright() as p:
     for _ in range(200):
         if pg.query_selector('#linger'): break
         pg.wait_for_timeout(100)
-    pg.wait_for_timeout(600); pg.click('#linger .linger-go'); pg.wait_for_timeout(1200)
+    pg.wait_for_function("Voyage.log.events.some(e => e.type === 'linger_end')", timeout=20000); pg.wait_for_timeout(1500)   # the view moves on by itself (11-20)
     st2 = [r for r in pg.evaluate("VoyageTelemetry.stored()") if r['session_id'] == sid2][0]
     ck('G Day 24 preview events are in the stored session (not lost after the Day 23 save)', st2['status'] == 'preview_complete' and any(e['type'] == 'linger_end' for e in st2['events']) and any(e.get('phase') == 'day24_preview' for e in st2['events']) and any(e['type'] == 'day24_opening_start' for e in st2['events']), st2['status'])
     facil(pg)

@@ -47,7 +47,7 @@ window.VOYAGE_I18N.zh = {
     },
     d22_wheelhouse_return: {
       day: '第 22 天', place: '驾驶台', time: '早晨',
-      title: { kicker: '回到现在', text: '第 22 天', sub: '驾驶台' },
+      title: { text: '回到第 22 天', sub: '驾驶台' },
       hotspots: { camera: '黄色一次性相机', peach_label: '黄桃罐头标签', sam_checks: 'Sam 的检查记录板 · 4 号货箱', wheelhouse_door: '驾驶台的门 · 走到甲板上' }
     },
     d22_deck: {

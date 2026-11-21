@@ -1233,8 +1233,15 @@
     }
   };
 
+  /* Title: the large centred lettering. Three uses, each with its own behaviour:
+       chapter title   { title: { kicker, text, sub, ms } }            covers the scene, waits for its time or a click
+       passing title   { title: { ..., pass: true, wait } }            [11-20] time passing or a new stage of the day: the
+                       same lettering with only a soft shade behind the words; the scene stays in view, it takes no
+                       input, and the action list goes on at once (or after `wait` ms, for a title that a full-page
+                       board would otherwise hide). Its time on screen is reading time and is not shortened by reduced motion.
+       persistent card { title: { ..., persist: true, fade } }          the end cards; stays until hidden. */
   const Title = {
-    cur: null,
+    cur: null, gen: 0,
     draw() {
       const o = this.cur; if (!o) return;
       const z = Settings.lang !== 'en' && o.i18n ? at(o.i18n) : undefined;
@@ -1245,21 +1252,31 @@
       dom.dlgSr.textContent = [kicker, text, sub].filter(Boolean).join('. ');
     },
     async show(o) {
+      const gen = ++this.gen;
       this.cur = o;
-      dom.title.className = 'layer title' + (o.size === 'small' ? ' is-small' : '') + (o.prompt ? ' is-prompt' : '');
+      dom.title.className = 'layer title' + (o.size === 'small' ? ' is-small' : '') + (o.prompt ? ' is-prompt' : '') + (o.pass ? ' is-pass' : '') + (o.fade ? ' is-gentle' : '');
       this.draw();
       dom.title.hidden = false; void dom.title.offsetWidth; dom.title.classList.add('is-open');
-      Log.log('title_shown', { text: o.text });
+      Log.log('title_shown', Object.assign({ text: o.text }, o.pass ? { pass: true } : {}));
       if (o.persist) return;
+      if (o.pass) {
+        // Goes by itself; a later title (or the end card) simply takes its place.
+        setTimeout(() => { if (this.gen !== gen) return; dom.title.classList.remove('is-open');
+          setTimeout(() => { if (this.gen !== gen) return; dom.title.hidden = true; dom.title.innerHTML = ''; this.cur = null; }, 380); }, o.ms || 1200);
+        if (o.wait) await sleep(D(o.wait));
+        return;
+      }
       const w = waitAdvance();
       const r = await Promise.race([sleep(o.ms || 2400).then(() => 'timer'), w]);
       w.cancel();
       if (r !== 'timer') Log.log('title_skipped', { text: o.text });
+      if (this.gen !== gen) return;
       dom.title.classList.remove('is-open'); await sleep(D(350));
+      if (this.gen !== gen) return;
       dom.title.hidden = true; dom.title.innerHTML = ''; this.cur = null;
     },
     // Take down a persistent card (the end card) so another scene can follow it.
-    async hide() { if (!this.cur) return; dom.title.classList.remove('is-open'); await sleep(D(350)); dom.title.hidden = true; dom.title.innerHTML = ''; this.cur = null; }
+    async hide() { if (!this.cur) return; ++this.gen; dom.title.classList.remove('is-open'); await sleep(D(350)); dom.title.hidden = true; dom.title.innerHTML = ''; this.cur = null; }
   };
 
   /* ── Transitions ────────────────────────────────────────────────────── */
@@ -1318,6 +1335,11 @@
     up: { async out() { dom.motion.classList.add('is-ascending'); veil('v-dark', true); await sleep(D(460)); }, async in() { veil('v-light', false); veil('v-dark', false); await sleep(D(380)); } },
     // Unhurried fade through dark, for hours passing within a day (Day 22 morning → evening).
     later: { async out() { veil('v-dark slow', true); await sleep(D(900)); await sleep(D(500)); }, async in() { veil('v-dark slow', false); await sleep(D(800)); } },
+    // [11-20] Into the evening light (17:30 → 18:00 Point Meridian): a true cross-fade, the scene is never dark.
+    evening: { async out() { Ghost.make(true); }, async in() { await Ghost.fade(900); } },
+    // [11-20] A night at sea in one movement (Day 23 → Day 24): dusk sinks into night, then lifts through a warm first
+    // light into the morning. Shorter than `night` and without a black hold; the day's title rides on the lift.
+    overnight: { async out() { veil('v-night dusk', true); await sleep(D(1000)); await sleep(D(400)); }, async in() { veil('v-night daybreak', false); await sleep(D(900)); } },
     // Overnight jump (Day 22 → Day 23): a long, quiet fade through deep night blue, then a slow fade up into ordinary
     // morning light. [v0.9.1] was a fade to black and a quick fade back.
     night: { async out() { veil('v-night night', true); await sleep(D(2400)); await sleep(D(900)); }, async in() { veil('v-night dawn', false); await sleep(D(1600)); } }
@@ -1387,15 +1409,20 @@
   registerAction('goto', (id, a) => Scene.go(id, a.transition));
   // [V2.3 · Day 24 opening] { linger: { id, caption, button, i18n } }: one caption over the scene and one button. It stays
   // until the player presses the button (no timer, no countdown); the scene keeps moving behind it. Logs linger_shown / linger_end.
+  // [11-20] { linger: { ..., auto: ms } }: no button; the caption stays for `ms` (reading time, not shortened by reduced
+  // motion), fades, and the list goes on. It can end only once.
   registerAction('linger', o => new Promise(res => {
     o = o || {};
     const n = document.createElement('div'); n.className = 'linger'; n.id = 'linger'; n.setAttribute('role', 'status');
     const t0 = Log.now();
     const draw = () => { const z = Settings.lang !== 'en' && o.i18n ? at(o.i18n) : undefined;
-      n.innerHTML = `<p class="linger-cap">${esc(pick(o, z, 'caption') || '')}</p><button type="button" class="btn linger-go">${esc(pick(o, z, 'button') || ui('continue'))}</button>`; };
+      n.innerHTML = `<p class="linger-cap">${esc(pick(o, z, 'caption') || '')}</p>${o.auto ? '' : `<button type="button" class="btn linger-go">${esc(pick(o, z, 'button') || ui('continue'))}</button>`}`; };
     draw();
     const mo = new MutationObserver(draw); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-    n.addEventListener('click', e => { if (!e.target.closest('.linger-go')) return; e.stopPropagation(); mo.disconnect(); n.remove(); Log.log('linger_end', { id: o.id || null, ms: Log.now() - t0 }); res(); });
+    let over = false;
+    const end = how => { if (over) return; over = true; mo.disconnect(); n.remove(); Log.log('linger_end', Object.assign({ id: o.id || null, ms: Log.now() - t0 }, o.auto ? { how } : {})); res(); };
+    if (o.auto) { n.classList.add('is-auto'); setTimeout(() => { if (over) return; n.classList.add('is-leaving'); setTimeout(() => end('auto'), 500); }, o.auto); }
+    n.addEventListener('click', e => { if (!e.target.closest('.linger-go')) return; e.stopPropagation(); end('button'); });
     ['pointerdown', 'mousedown', 'keydown'].forEach(ty => n.addEventListener(ty, e => e.stopPropagation()));
     dom.frame.appendChild(n); Log.log('linger_shown', { id: o.id || null });
   }));

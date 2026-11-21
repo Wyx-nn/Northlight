@@ -76,16 +76,16 @@ window.VOYAGE_I18N.zh = {
     },
     d23_1400: {
       day: '第 23 天', place: '驾驶台', time: '船时 14:00',
-      title: { text: '船时 14:00', sub: '工作进行中' }
+      title: { text: '船时 14:00', sub: '报告' }
     },
     d23_1730: {
       day: '第 23 天', place: '驾驶台', time: '船时 17:30',
-      title: { text: '船时 17:30', sub: '任务结果' },
+      title: { text: '船时 17:30', sub: '结果' },
       title_wx: { text: '船时 17:45', sub: '天气情况' }
     },
     d23_1800: {
       day: '第 23 天', place: '驾驶台', time: '船时 18:00',
-      title: { kicker: 'Meridian 岬', text: '船时 18:00', sub: '选择航线' },
+      title: { kicker: '船时 18:00', text: 'MERIDIAN 岬', sub: '选择航线' },
       end_outer: { kicker: '船时 18:00 · Meridian 岬', text: 'OUTER PELAGIC 外海航线', sub: '已转向开阔海面 · 第 23 天结束' },
       end_inner: { kicker: '船时 18:00 · Meridian 岬', text: 'SHERRARD 海峡', sub: '已转向内侧水道 · 第 23 天结束' }
     }
