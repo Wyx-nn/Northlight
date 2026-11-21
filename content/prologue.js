@@ -144,7 +144,7 @@ window.VOYAGE_CONTENT = {
         { id: 'sam',    x: 60, bottom: 0,  h: 68, prop: 'strip' }
       ],
       onFirstEnter: [
-        { title: { kicker: 'Eleven days earlier', text: 'DAY 11', sub: 'Forward hold' } },
+        { title: { kicker: 'Earlier in the voyage', text: 'DAY 11', sub: 'Forward hold' } },
         { dialogue: 'hold_intro' },
         // Reveal the crew's finding and the two Day 11 records together, then show the records in full.
         // `snapshot` only changes how this recap is shown (one compact Decision Snapshot). The two records are still filed in
@@ -191,7 +191,8 @@ window.VOYAGE_CONTENT = {
         { id: 'marek',  x: 82, bottom: 0, h: 64, prop: 'thermos', hidden: true }
       ],
       onFirstEnter: [
-        { title: { text: 'DAY 22', sub: 'Wheelhouse', size: 'small', ms: 1400 } },
+        // [11-20] Three time labels run through the opening: Day 22 of the voyage (start card) → Earlier in the voyage · Day 11 → Back to the present · Day 22.
+        { title: { kicker: 'Back to the present', text: 'DAY 22', sub: 'Wheelhouse', ms: 2000 } },
         // [V2] Three short lines, shown together: the delay and the protected cargo (views, not a verdict). No reply choice.
         { dialogue: 'reflection' },
         { memory: 'MEM_P_TERSKEL' },

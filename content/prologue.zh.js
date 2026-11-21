@@ -39,7 +39,7 @@ window.VOYAGE_I18N.zh = {
     },
     d11_hold: {
       day: '第 11 天', place: '前部货舱', time: '上午',
-      title: { kicker: '十一天前', text: '第 11 天', sub: '前部货舱' }
+      title: { kicker: '航程早些时候', text: '第 11 天', sub: '前部货舱' }
     },
     d11_cove: {
       day: '第 11 天', place: 'Terskel 海湾，抛锚中',
@@ -47,7 +47,7 @@ window.VOYAGE_I18N.zh = {
     },
     d22_wheelhouse_return: {
       day: '第 22 天', place: '驾驶台', time: '早晨',
-      title: { text: '第 22 天', sub: '驾驶台' },
+      title: { kicker: '回到现在', text: '第 22 天', sub: '驾驶台' },
       hotspots: { camera: '黄色一次性相机', peach_label: '黄桃罐头标签', sam_checks: 'Sam 的检查记录板 · 4 号货箱', wheelhouse_door: '驾驶台的门 · 走到甲板上' }
     },
     d22_deck: {
