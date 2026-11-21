@@ -23,6 +23,20 @@ Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/). Serve the project over HT
 | Audio | `assets/audio/` for music, ambience, sound effects, and voice clips grouped by character. `src/audio/recordings.js` maps clip IDs to paths. `src/audio/audio.js` and `sfx.js` handle playback and synthesized sound. | Narrative when adding or replacing a voiced line. Keep the clip ID in sync with the dialogue. |
 | Playtest and analysis | `src/playtest/telemetry.js` for session records and local exports. | Gameplay before changing event names or fields used in playtest exports. |
 
+## Tests
+
+Browser tests live in `tests/`. They play the game in a headless browser and check what happened (Python 3 with Playwright: `pip install playwright`, then `playwright install chromium`).
+
+```sh
+python tests/run.py            # only the suites that cover the files you changed (compared with origin/main)
+python tests/run.py --all      # everything, before a pull request (about 8 minutes)
+python tests/run.py --list     # what each suite covers and which files trigger it
+```
+
+- `day23_settlement` plays nine crew plans and compares every report, status, flag, card and morale event with `tests/baseline/day23_settlement.json`. If a settlement change is intended, record a new baseline on purpose with `python tests/run.py day23_settlement --update-baseline` and say so in the pull request.
+- Most suites run with reduced motion and close the evidence card quickly, which only shortens waits. `--slow` uses the real timings.
+- Logs and screenshots are written to `tests/.out/` (not committed).
+
 ## Shared files
 
 - Keep stylesheet and script order in `index.html`. The content scripts populate a shared registry, the engine reads it, and feature scripts extend the engine.

@@ -1,0 +1,68 @@
+"""Shared helpers for the Northlight browser tests (loaded with exec by each suite, so HERE is the suite's folder).
+
+st(pg)      what is on screen right now (scene, busy, dialogue, choice, board mode, open sheets, hotspot count)
+until(pg,f) keep the game moving (advance dialogue, pick the first reply, close sheets) until f(state) is true
+scenario()  play one Day 23 plan from the briefing to the 17:30 report and return everything that was settled
+"""
+import json, os, pathlib
+OUT = pathlib.Path(os.environ.get('NORTHLIGHT_OUT') or '.')   # where suites write screenshots and exports
+URL = os.environ.get('NORTHLIGHT_URL') or 'http://127.0.0.1:8765/index.html'
+R = []
+def ck(n, c, x=''): R.append(bool(c)); print(('PASS ' if c else 'FAIL ') + n + ((' :: ' + str(x)[:500]) if (x != '' and not c) else ''))
+ST = """() => { const sh = n => !!(n && !n.hidden && n.getClientRects().length); const b = document.getElementById('cb'); return { scene: Voyage.state.scene, busy: Voyage.state.busy,
+  dlg: sh(document.getElementById('dialogue')), choice: sh(document.getElementById('dlg-choices')), board: sh(b) ? b.dataset.mode : null, sheet: [...document.querySelectorAll('.cb-sheet')].filter(sh).map(s => s.id),
+  hs: document.querySelectorAll('.hs[data-id]').length }; }"""
+def st(pg): return pg.evaluate(ST)
+def until(pg, f, n=600):
+    for _ in range(n):
+        s = st(pg)
+        if f(s): return s
+        if s['sheet'] and 'cb-confirm' not in s['sheet']:
+            b = pg.query_selector(f"#{s['sheet'][0]} .cb-btn.primary, #{s['sheet'][0]} [data-wxgo], #{s['sheet'][0]} [data-close]"); b and b.click(); pg.wait_for_timeout(200)
+        elif s['dlg'] and not s['choice']: pg.evaluate("document.activeElement && document.activeElement.blur()"); pg.keyboard.press('Space')
+        elif s['choice']: pg.click('.choice'); pg.wait_for_timeout(120)
+        pg.wait_for_timeout(60)
+    raise RuntimeError('timeout ' + json.dumps(st(pg)))
+TXT = "document.getElementById('cb').innerText.replace(/\\s+/g, ' ').trim()"
+PLANS = { 'A': [('SAM','HOLD2'),('MAREK','SEA_CHEST'),('CLAIRE','MF_RADIO'),('CAPTAIN','WX_LOG')],
+          'B': [('SAM','HOLD2'),('CAPTAIN','HOLD2'),('MAREK','SEA_CHEST'),('CLAIRE','MF_RADIO')],
+          'C': [('SAM','HOLD2'),('CLAIRE','MF_RADIO'),('CAPTAIN','WX_LOG')],
+          'D': [('SAM','HOLD2'),('CAPTAIN','HOLD2'),('CLAIRE','MF_RADIO')],
+          'TEAM': [('SAM','HOLD2'),('MAREK','HOLD2'),('CLAIRE','MF_RADIO'),('CAPTAIN','WX_LOG')] }
+def scenario(br, plan, accept, world='LATENT_SLACK', lang='en'):
+    cx = br.new_context(viewport={'width': 1440, 'height': 900}); pg = cx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.add_init_script("try { localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '12345', hold2: '%s' })); } catch (e) {}" % world)
+    pg.goto(URL + '?start=d23_brief#' + lang); pg.wait_for_timeout(400); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button')
+    until(pg, lambda s: s['scene'] == 'd23_bridge' and not s['busy'] and s['hs'] and not s['dlg'])
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+    for c, tk in PLANS[plan]:
+        pg.click(f'.cb-crew[data-crew="{c}"]'); pg.wait_for_timeout(60); pg.click(f'.cb-slot[data-task="{tk}"].can-drop:not(.is-filled) >> nth=0'); pg.wait_for_timeout(60)
+    out = { 'world': pg.evaluate("JSON.parse(localStorage.getItem('voyage.d23.world')).hold2") }
+    pg.click('[data-act="run"]'); pg.wait_for_timeout(200)
+    if st(pg)['sheet']: out['confirm_run'] = pg.evaluate("document.getElementById('cb-confirm').innerText.replace(/\\s+/g,' ').trim()"); pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'report_mid'); pg.wait_for_timeout(500); out['report_mid'] = pg.evaluate(TXT)
+    pg.click('[data-act="continue"]'); pg.wait_for_timeout(300)
+    s = until(pg, lambda s: s['board'] in ('revise', 'report_end') or (s['scene'] in ('d23_1730', 'd23_1800') and not s['busy'] and not s['dlg']))
+    out['offered'] = s['board'] == 'revise'
+    if out['offered']:
+        pg.wait_for_timeout(500); out['revise_open'] = pg.evaluate(TXT)
+        if accept:
+            pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(200)
+            out['revise_moved'] = pg.evaluate(TXT); out['quota_notice'] = pg.evaluate("(document.querySelector('#cb [data-quota]') || {dataset:{}}).dataset.quota || null")
+            pg.click('[data-act="confirm"]')
+        else: pg.click('[data-act="keep"]')
+        pg.wait_for_timeout(300)
+    s = until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(500); out['report_end'] = pg.evaluate(TXT)
+    out['crew'] = pg.evaluate("[...document.querySelectorAll('#cb .cb-crew')].map(c => c.innerText.replace(/\\s+/g, ' ').trim())")
+    out['flags'] = pg.evaluate("Object.fromEntries(Object.entries(Voyage.state.flags).filter(([k, v]) => v).sort())")
+    out['persistent'] = pg.evaluate("Voyage.persistent")
+    out['cards'] = pg.evaluate("VoyageCards.snapshot().map(c => c.id)")
+    out['morale'] = pg.evaluate("(() => { const m = VoyageMorale; return { value: m.value, events: (m.events || []).map(e => e.id || e.event || e) }; })()")
+    rd = pg.evaluate("Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); delete o.decide_ms; delete o.t; delete o.ms; delete o.at; delete o.n; delete o.seq; delete o.phase; delete o.ship_time; return o; })")
+    out['decision'] = rd; out['errs'] = errs
+    out['_ctx'] = pg.evaluate("Voyage.log.events.filter(e => e.type === 'decision_context_snapshot')")
+    out['journal'] = None
+    pg.click('#cb [data-act="continue"]') if False else None
+    cx.close(); return out
+
