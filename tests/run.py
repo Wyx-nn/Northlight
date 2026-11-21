@@ -30,6 +30,8 @@ SUITES = {
                               ['src/ui/coach', 'styles/coach', 'src/ui/hud', 'content/day23', 'src/core/engine'], True, True),
     'day11_recap':           ('Day 11 recap as a Decision Snapshot: content, expand and collapse, records untouched, story carries on',
                               ['content/prologue', 'src/gameplay/chart', 'styles/chart'], True, False),
+    'assignment_guidance':   ('Rules guide, first-use hint, refused assignment on the task, 14:10 line, Work Debrief, historical evidence card',
+                              ['content/prologue', 'content/day23', 'src/gameplay/chart', 'src/core/engine', 'styles/'], True, False),
     'prologue':              ('Day 22 → Day 11 replay → Day 22: full prologue regression',
                               ['content/prologue', 'src/core/engine', 'src/gameplay/chart', 'src/gameplay/cards', 'src/art/'], True, True),
     'tutorial_flow':         ('Guidance through the prologue and into Day 23, in English and Chinese',

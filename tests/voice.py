@@ -23,7 +23,7 @@ with sync_playwright() as p:
     pg.click('#scene-motion [data-id="logbook"]'); until(pg, lambda s: s['scene'] == 'd22_logbook' and not s['busy'] and s['hs'] and not s['dlg']); pg.click('#scene-motion [data-id="humidity_strip"]')
     until(pg, lambda s: s['board'] == 'plan', 900)
     keys = pg.evaluate(VK)[5:]; ck('Day 11 hold: Sam then Marek voiced', keys == ['NL-SAM-004', 'NL-MAREK-002'], keys)
-    pg.wait_for_timeout(700); pg.click('.cb-crew[data-crew="MAREK"]'); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(300); pg.click('#cb [data-act="run"]'); until(pg, lambda s: s['board'] == 'report_end', 900); pg.wait_for_timeout(600); pg.click('#cb [data-act="continue"]')
+    pg.wait_for_timeout(700); pg.click('.cb-crew[data-crew="MAREK"]'); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(300); pg.click('#cb [data-act="run"]'); until(pg, lambda s: 'cb-debrief' in s['sheet'], 900); pg.wait_for_timeout(600); pg.click('#cb-debrief [data-db-go]')
     until(pg, lambda s: s['scene'] == 'd22_wheelhouse_return' and not s['busy'] and s['hs'] and not s['dlg'], 900)
     keys = pg.evaluate(VK)[7:]; ck('Day 22 looking back: Marek, Sam, Claire voiced in order', keys == ['NL-MAREK-003', 'NL-SAM-005', 'NL-CLAIRE-003'], keys)
     ck('no errors', not errs, errs); pg.close()

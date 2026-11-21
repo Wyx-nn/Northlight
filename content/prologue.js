@@ -172,7 +172,8 @@ window.VOYAGE_CONTENT = {
         { chart: 'plan', day: 'prologue' },
         { artState: { secured: true }, fade: 900 },
         { resolve: 'finish', day: 'prologue' },
-        { chart: 'report_end', day: 'prologue' },
+        // [11-20] The result is shown as a Work Debrief over the scene (chart.js openDebrief), not as the full-page report.
+        { chart: 'report_end', day: 'prologue', view: 'debrief' },
         { set: { cove_done: true } },
         { goto: 'd22_wheelhouse_return', transition: 'memory-out' }
       ],
@@ -399,8 +400,15 @@ window.VOYAGE_CONTENT = {
         res_check: 'Sam re-read Crate 04: 48% humidity (70% this morning).',
         res_crates: 'Crates moved away from the cold wall and secured.',
         res_vent: 'Marek sealed the vent.',
-        plan_checks: 'Sam will check Crate 04 every four hours.'
+        plan_checks: 'Sam will check Crate 04 every four hours.',
+        // Work Debrief wording (chart.js debriefHtml). Shorter forms of the three result lines above, nothing added:
+        // who moved the crates is not recorded, so no one is credited with it.
+        db_kicker: 'Day 11 · Work report', db_where: 'Terskel Cove · At anchor', db_title: 'Forward Hold — Cargo Protected', db_go: 'Return to Day 22',
+        db_vent: 'Vent sealed.', db_check: 'Crate 04 humidity: 48% (70% this morning).',
+        db_sam: 'Re-read Crate 04', db_marek: 'Sealed the vent'
       },
+      debrief: { kicker: 'db_kicker', where: 'db_where', go: 'db_go',
+        tasks: { PROTECT_CARGO: { title: 'db_title', order: ['res_crates', 'res_vent', 'res_check'], lines: { res_vent: 'db_vent', res_check: 'db_check' }, crew: { SAM: 'db_sam', MAREK: 'db_marek' } } } },
       // Fixed result: what happened at Terskel Cove, whatever was tried on the board. Every line is part of the task above.
       resolve(step) {
         if (step !== 'finish') return {};

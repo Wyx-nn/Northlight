@@ -18,6 +18,7 @@ def pump(pg, want, limit=500):
         if want == 'board' and s['board']: pg.wait_for_timeout(480); return s
         if want == 'idle' and not s['busy'] and s['hs'] and not s['choice'] and not s['dlg']: return s
         if want == 'choice' and s['choice']: return s
+        if want == 'debrief' and 'cb-debrief' in s['sheet']: pg.wait_for_timeout(600); return s
         if s['board'] or s['choice'] or s['sheet']: raise RuntimeError(f'stuck for {want}: {s}')
         pg.evaluate("document.activeElement && document.activeElement.blur()"); pg.keyboard.press('Space'); pg.wait_for_timeout(40)
     raise RuntimeError(f'timeout {want}: {st(pg)}')
@@ -55,8 +56,8 @@ with sync_playwright() as p:
         ck('2 Start Work disabled before Marek is placed', pg.evaluate("document.querySelector('[data-act=run]').disabled"))
         pg.click('.cb-crew[data-crew="MAREK"]'); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(120)
         ck('2 Marek assigned, Start Work enabled', not pg.evaluate("document.querySelector('[data-act=run]').disabled") and pg.evaluate("document.querySelector('[data-act=run]').textContent") == 'Start Work')
-        pg.click('[data-act="run"]'); pg.wait_for_timeout(300); s = pump(pg, 'board'); ck('2 Start Work advances to the result', s['board'] == 'report_end', s)
-        pg.click('[data-act="continue"]'); pg.wait_for_timeout(300)
+        pg.click('[data-act="run"]'); pg.wait_for_timeout(300); s = pump(pg, 'debrief'); ck('2 Start Work advances to the result (Work Debrief over the scene, no full-page report)', s['sheet'] == ['cb-debrief'] and not s['board'], s)
+        pg.click('#cb-debrief [data-db-go]'); pg.wait_for_timeout(300)
         for _ in range(6):
             try: s = pump(pg, 'idle'); break
             except RuntimeError:

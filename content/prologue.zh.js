@@ -171,7 +171,10 @@ window.VOYAGE_I18N.zh = {
         res_check: 'Sam 重新读了 4 号货箱：湿度 48%（上午是 70%）。',
         res_crates: '货箱已从冰冷的舱壁边移开并固定好。',
         res_vent: 'Marek 封好了通风口。',
-        plan_checks: 'Sam 之后每四小时检查一次 4 号货箱。'
+        plan_checks: 'Sam 之后每四小时检查一次 4 号货箱。',
+        db_kicker: '第 11 天 · 工作报告', db_where: 'Terskel 海湾 · 抛锚', db_title: '前货舱 — 货物已保护好', db_go: '回到第 22 天',
+        db_vent: '通风口已封好。', db_check: '4 号货箱湿度：48%（上午是 70%）。',
+        db_sam: '重新读了 4 号货箱', db_marek: '封好了通风口'
       },
       evidence: {
         EV_P_CRATE04: { title: '4 号货箱湿度 · 第 11 天', header: '前部货舱 · Sam 的试纸，Marek 的检查 · 第 11 天上午' },

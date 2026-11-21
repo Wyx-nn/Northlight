@@ -672,7 +672,14 @@ window.VOYAGE_CONTENT = {
     EV_NIGHT_LOG: { style: 'log', heading: 'Night log · Day 22–23 · Jonas',
       text: '23:00  Wind NW 4. Sea slight. Barometer 1018. All lights burning.\n01:30  One vessel far to port, heading south. No contact.\n03:10  Long swell from NW, about 2 m. Knocking somewhere forward, below deck, only on the bigger rolls. Metal, I think. A dozen times, maybe more.\n03:25  Went forward with the torch. Nothing loose on deck, hatches shut. Couldn’t tell where it came from.\n03:40  Stopped. Swell easing.\n05:00  Barometer 1016. Kettle on.  — J.' },
     EV_HOLD2_TAG: { style: 'tag', heading: 'Hold 2 hatch · inspection record',
-      text: 'HOLD 2 — SCIENTIFIC INSTRUMENTS\nINSPECTION RECORD\nDay 16 · Supports, straps and tensioners checked. All tight. — Sam\n\nIn pencil underneath: rack 3 heavy — check tensioners weekly' },
+      text: 'HOLD 2 — SCIENTIFIC INSTRUMENTS\nINSPECTION RECORD\nDay 16 · Supports, straps and tensioners checked. All tight. — Sam\n\nIn pencil underneath: rack 3 heavy — check tensioners weekly',
+      // [11-20] Shown as a historical evidence card (engine.js Note.draw): date and source → found at the time → pencil note.
+      // The card restates `text` and nothing more: it is the Day 16 record, not the state of Hold 2 today. The drawing is
+      // the neutral one already on the evidence card (frames, bracing, crates; no condition shown).
+      card: { kicker: 'Hold 2 · Inspection Record', source: 'Day 16 · Sam', foundLabel: 'Found at the time', finding: 'All fittings tight',
+        detail: 'Sam checked the supports, straps and tensioners. No looseness was found.',
+        pencilLabel: 'Note in pencil', pencil: 'Rack 3: heavy load. Check tensioners weekly.',
+        art: { key: 'hold2_record', crop: [122, 180, 446, 316] }, artAlt: 'Pencil drawing of the cargo-support frames in Hold 2: posts, cross-bracing and crates.' } },
     EV_OLD_FAX: { style: 'fax', heading: 'Weather fax · taped beside the radio',
       text: 'GALE WARNING\nSEA AREA HALDOR SOUTH\nISSUED  DAY 20  0600Z\nVALID UNTIL  DAY 21  1800Z\nSOUTHWESTERLY GALE FORCE 8 EXPECTED LATER.\nSEA STATE ROUGH, OCCASIONALLY VERY ROUGH.\n\n(No receipt time on this copy.)',
       // [v0.9] Opens in the document inspector (engine.js DocInspect): the player can examine it line by line.
@@ -1241,6 +1248,8 @@ window.VOYAGE_CONTENT = {
     revision: {
       header: 'Move Marek to Hold 2?',
       prompt: 'One reassignment is possible. You can also keep the current plan.',
+      // [11-20] Shown once on the 14:10 page, in the crew column, in place of `prompt` (chart.js revNow). Only while the allowance is unused.
+      now: 'You can make one reassignment or keep the current plan. Work already completed will be kept.',
       consequence: {
         SEA_CHEST: 'Moving Marek interrupts the sea-chest work. What he has finished is kept: the seawater filter is cleaned and refitted. The cooling-flow check will not be done today.',
         displaceCaptain: 'Marek takes your place in Hold 2. You return to routine bridge duties.'

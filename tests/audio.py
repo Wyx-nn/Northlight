@@ -33,6 +33,7 @@ with sync_playwright() as p:
     extra = set(pg.evaluate(f"Voyage.log.events.slice({n0}).map(e => e.type)")) - {'tutorial_assign', 'tutorial_attempt', 'tutorial_run_turn', 'tutorial_chart_close', 'music', 'sfx', 'flag', 'set', 'art_state', 'scene_state', 'tutorial_assignment_attempt', 'tutorial_assignment_attempted', 'tutorial_chart_close', 'tutorial_crew_selected'}
     extra = {x for x in extra if not x.startswith('tutorial_')}   # the practice board's own events
     ck('card placement and Start Work add no event types of their own besides music and sfx', not extra, sorted(extra))
+    pg.wait_for_selector('#cb-debrief:not([hidden])', timeout=30000); pg.wait_for_timeout(600); pg.click('#cb-debrief [data-db-go]'); pg.wait_for_timeout(300)   # the Work Debrief covers the top bar while it is up
     pg.click('#btn-sound'); pg.wait_for_timeout(600)
     ck('Sound off silences the master output (music, ambience and effects all route through it)', pg.evaluate("Voyage.settings.sound === false && Voyage.audio().out.gain.value < 0.05"), pg.evaluate("Voyage.audio().out.gain.value"))
     pg.click('#btn-sound'); pg.wait_for_timeout(600); ck('Sound on restores it', pg.evaluate("Voyage.audio().out.gain.value > 0.9"))

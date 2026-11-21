@@ -66,7 +66,7 @@ with sync_playwright() as p:
         ck(f'[{L}] the story carries on to the Day 11 board exactly as before', s['board'] == 'plan' and pg.evaluate("document.querySelector('#cb').classList.contains('is-replay')"))
         # Records & Log still has the full original text
         pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(150); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(500); pg.click('#cb [data-act=run]')
-        until(pg, lambda s: s['board'] == 'report_end', 900); pg.wait_for_timeout(700); pg.click('#cb [data-act="continue"]')
+        until(pg, lambda s: 'cb-debrief' in s['sheet'], 900); pg.wait_for_timeout(700); pg.click('#cb-debrief [data-db-go]')
         until(pg, lambda s: s['scene'] == 'd22_wheelhouse_return' and not s['busy'] and s['hs'] and not s['dlg'] and not s['board'], 900); pg.wait_for_timeout(3500)
         pg.click('#btn-journal'); pg.wait_for_selector('#cb-journal:not([hidden])'); pg.wait_for_timeout(400)
         if not pg.query_selector('#cb-journal [data-jview]'): pg.click('#cb-journal [data-jtab="records"]'); pg.wait_for_timeout(300)

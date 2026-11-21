@@ -254,6 +254,7 @@
     <div class="cb-sheet cb-tut-sheet" id="cb-tut" hidden role="dialog" aria-modal="true" aria-labelledby="cb-tut-title"></div>
     <div class="cb-sheet cb-wx-sheet" id="cb-wx" hidden role="dialog" aria-modal="true" aria-labelledby="cb-wx-title"></div>
     <div class="cb-sheet" id="cb-history" hidden role="dialog" aria-modal="true" aria-labelledby="cb-history-title"></div>
+    <div class="cb-sheet" id="cb-debrief" hidden role="dialog" aria-modal="true" aria-labelledby="cb-debrief-title"></div>
     <div class="cb-toast" id="cb-toast" role="status" aria-live="polite" hidden></div>`;
   document.body.appendChild(root);
   const el = id => document.getElementById(id);
@@ -325,6 +326,8 @@
   }
   const SHEETS = ['cb-h2', 'cb-doc', 'cb-rules', 'cb-confirm', 'cb-journal', 'cb-trace', 'cb-recap', 'cb-tut', 'cb-wx', 'cb-history'];
   document.addEventListener('keydown', e => {
+    // The Work Debrief closes only by its own button: Escape and stray dialogue keys do nothing while it is up.
+    if (!el('cb-debrief').hidden) { if (['Escape', ' ', 'ArrowRight'].includes(e.key) || (e.key === 'Enter' && !(e.target.closest && e.target.closest('[data-db-go]')))) { e.stopPropagation(); if (e.key !== 'Enter') e.preventDefault(); } return; }
     const open = SHEETS.filter(id => !el(id).hidden);
     if (e.key === 'Escape') { if (open.length) { if (open[0] === 'cb-wx') wxEscape(); else closeSheet(open[0], 'escape'); e.stopPropagation(); } return; }
     if ((open.length || !board.hidden) && [' ', 'Enter', 'ArrowRight'].includes(e.key)) e.stopPropagation();
@@ -335,6 +338,7 @@
     syncHud();
     if (!board.hidden && B.mode) render();
     SHEETS.forEach(id => { if (!el(id).hidden && redraws[id]) redraws[id](); });
+    if (!el('cb-debrief').hidden && redraws['cb-debrief']) redraws['cb-debrief']();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 
   /* ── Documents and cards (same look as the scene notes) ─────────────── */
@@ -469,6 +473,27 @@
   const msgBark = m => (m && m.bark && X.refuseBarks && X.refuseBarks[m.bark]
     ? `<span class="cb-msg-bark" style="--c:${crewById[m.bark].color}"><b>${esc(crewName(m.bark))}</b> “${esc(L(['refuseBarks', m.bark], X.refuseBarks[m.bark]))}”</span>` : '');
 
+  /* A refused assignment is explained on the task it was tried on (drag or tap, same path: assign() → refuse()). The
+     sentence is built from the rules as they are: who was tried, and the task's own eligibility line (content
+     `refusals`). It never says who would be best, only who can. */
+  const onCard = m => !!(m && m.refusal && m.task && taskById[m.task]);
+  function whyHtml(taskId) {
+    const m = B.msg; if (B.mode !== 'plan' || replay() || !onCard(m) || m.task !== taskId) return '';
+    const lead = m.refusal === taskId && m.crew ? (m.crew === 'CAPTAIN' ? t('cant_task_you') : t('cant_task', { name: crewName(m.crew) })) : '';
+    return `<p class="cb-why" role="status" data-why="${esc(m.refusal)}">${lead ? `<b>${esc(lead)}</b> ` : ''}${esc(msgText(m))}${msgBark(m)}</p>`;
+  }
+  /* First-use hint above the crew cards (Day 23 board). Shown only to a player who has not done the Day 11 replay in
+     this playthrough (they learned the gesture there), until the first successful assignment; never again after that.
+     It blocks nothing and asks for no click. */
+  const replayDone = () => Object.values(V.content.days || {}).some(d => d.replay && V.state.flags[d.committedFlag]);
+  const hintDue = () => B.mode === 'plan' && !replay() && curDay === 'd23' && !replayDone() && !onboarding()['assign_hint'];
+  function hintHtml() {
+    if (!hintDue()) return '';
+    if (!onboarding()['assign_hint:shown']) { onboarding()['assign_hint:shown'] = true; log('assign_hint_shown', { day: curDay }); }
+    return `<p class="jb-hint" role="note">${esc(t('assign_hint'))}</p>`;
+  }
+  // 14:10: what can be done now, in one line. Says a reassignment is possible only while the allowance is unused.
+  const revNow = () => (extraKind() ? t('only_marek') : quotaUsed() ? t('quota_used') : revText('now'));
   const extraKind = () => !!(D.revision && D.revision.kind === 'EXTRA_WORK');
   /* ── [opening redesign] Guided Replay (a day with `replay: true`, the Prologue) ──────────────────
      Same board, same drag and tap-then-tap. The day lists fixed steps (crew → task); only the current step's crew card
@@ -487,7 +512,7 @@
     render();
   }
   function head() {
-    if (B.mode === 'revise') return extraKind() ? [t('when_mid'), revText('extra', 'header'), revText('extra', 'prompt')] : [t('when_mid'), revText('header'), revText('prompt')];
+    if (B.mode === 'revise') return extraKind() ? [t('when_mid'), revText('extra', 'header'), revText('extra', 'prompt')] : [t('when_mid'), revText('header'), ''];
     if (B.mode === 'route') return [t('when_route'), routeT('header'), routeT('prompt')];
     const k = { plan: 'plan', report_mid: 'mid', report_end: 'end' }[B.mode];
     return [t('when_' + k), t('h_' + k), t('sub_' + k)];
@@ -571,6 +596,7 @@
       <div class="cb-slots">${slots}</div>
       ${voice}
       ${count}
+      ${whyHtml(task.id)}
       ${report}
     </article>`;
   }
@@ -615,7 +641,7 @@
         const ready = !rpStep();
         return `<p class="cb-msg cb-rp-msg" aria-live="polite">${B.msg ? esc(msgText(B.msg)) + ' ' : ''}${esc(rpMsg())}</p><button type="button" class="cb-btn primary${ready ? ' cb-guide' : ''}" data-act="run"${ready ? '' : ' disabled'}>${esc(t('run'))}</button>`;
       }
-      if (B.msg) msg = esc(msgText(B.msg)) + msgBark(B.msg);
+      if (B.msg && !onCard(B.msg)) msg = esc(msgText(B.msg)) + msgBark(B.msg);
       else if (X.ui && X.ui.plan_empty) msg = esc(none ? t('plan_empty') : t('plan_ready'));
       else msg = esc(t('assigned_n', { a: placed, n: avail.length }) + (none ? (none > 1 ? t('none_many', { n: none }) : t('none_one')) : ''));
       return `<p class="cb-msg" aria-live="polite">${msg}</p><button type="button" class="cb-btn primary" data-act="run"${planReady() ? '' : ' disabled'}>${esc(t('run'))}</button>`;
@@ -654,7 +680,7 @@
     if (paper) {
       const m = B.mode, rp = replay(), plan = m === 'plan';
       const n = assignableNow().length, off = rp ? [] : X.crew.filter(c => !c.assignable);
-      const csub = plan ? t('crew_sub', { n }) : m === 'revise' ? t('only_marek') : m === 'report_end' ? t('crew_end') : '';
+      const csub = plan ? t('crew_sub', { n }) : m === 'revise' ? (rp ? '' : revNow()) : m === 'report_end' ? t('crew_end') : '';
       const unseen = Cards ? Cards.unseen() : 0;
       board.innerHTML = `<div class="jb">
         <nav class="jb-tabs" aria-label="${esc(t('btn_journal'))}"><button type="button" class="jb-tab is-on" aria-current="page">${esc(curDay === 'd23' ? t('tab_work') : t('h_plan'))}</button>${rp ? '' : `<button type="button" class="jb-tab" data-act="journal">${esc(t('tab_records'))}${unseen ? ` <span class="cb-count">${unseen}</span>` : ''}</button>`}${plan && !rp ? `<button type="button" class="jb-close" data-act="back">${esc(t('close'))} ✕</button>` : ''}</nav>
@@ -666,12 +692,13 @@
             ${plan ? `<footer class="cb-foot is-left">${footHtml()}</footer>` : ''}
           </section>
           <section class="jb-right">
-            <h2 class="jb-h">${esc(t('crew_h'))}</h2>${csub ? `<p class="jb-sub">${esc(csub)}</p>` : ''}
+            <h2 class="jb-h">${esc(t('crew_h'))}</h2>${csub || !rp ? `<p class="jb-sub">${rp ? '' : `<button type="button" class="jb-link" data-act="rules">${esc(t('rules'))}</button>${csub ? ' · ' : ''}`}${esc(csub)}</p>` : ''}
+            ${hintHtml()}
             <section class="cb-crewbar" aria-label="${esc(t('crew_cards'))}">${X.crew.map(crewHtml).join('')}</section>
             ${off.map(c => `<p class="jb-off"><b>${esc(crewName(c.id))}</b> · ${esc(t('off_duty'))} · ${esc(t('off_line'))}</p>`).join('')}
             ${rp ? '' : `<div class="jb-box"><h3>${esc(t('routine'))}</h3><p>${esc(t(plan ? 'routine_pre' : 'routine_post'))}</p></div>`}
             ${plan ? '' : `<footer class="cb-foot">${footHtml()}</footer>`}
-            <div class="jb-tools">${rp ? '' : `<button type="button" class="jb-link" data-act="rules">${esc(t('rules'))}</button>`}${V.settings.testMode ? `<button type="button" class="cb-btn ghost test" data-act="trace">${esc(t('trace'))}</button>` : ''}</div>
+            <div class="jb-tools">${V.settings.testMode ? `<button type="button" class="cb-btn ghost test" data-act="trace">${esc(t('trace'))}</button>` : ''}</div>
           </section>
         </div></div></div>`;
     } else board.innerHTML = `<div class="cb-inner">
@@ -731,7 +758,7 @@
   }
   function refuse(code, crewId, taskId) {
     D.plan.invalid += B.mode === 'plan' ? 1 : 0;
-    B.msg = { refusal: code, bark: code === 'DAILY_LIMIT' && X.refuseBarks && X.refuseBarks[crewId] ? crewId : null };
+    B.msg = { refusal: code, crew: crewId, task: taskId, bark: code === 'DAILY_LIMIT' && X.refuseBarks && X.refuseBarks[crewId] ? crewId : null };
     log('invalid_drop', { crew: crewId, task: taskId, reason: code, mode: B.mode });
     if (B.mode === 'plan') attempt(crewId, taskId, ATTEMPT[code] || (/_CAPTAIN_ALONE$/.test(code) ? 'REJECTED_NEEDS_LEAD' : 'REJECTED_NOT_ELIGIBLE'));
     render();
@@ -768,6 +795,7 @@
     D.plan.lastAssign[taskId] = now();
     if (task.barks && task.barks[crewId]) D.barks[taskId] = crewId;
     B.msg = null; B.sel = null;
+    if (hintDue()) { onboarding()['assign_hint'] = 'done'; log('assign_hint_done', { day: curDay, via }); }
     log('assign', { crew: crewId, task: taskId, slot, via, from: prev && prev !== taskId ? prev : null, replaced: occupant });
     attempt(crewId, taskId, 'ACCEPTED', { replaced: occupant, via });
     if (occupant) log('unassign', { crew: occupant, task: taskId, reason: 'replaced' });
@@ -977,17 +1005,31 @@
     if (a === 'route_commit') return B.route ? confirmRoute() : null;
   }
 
+  /* Rules: three steps (how to assign, what to choose, how to start) and, behind a control, four more lines. No
+     eligibility table: each task card says who can do it. Presentation only; the rules themselves are in content. */
+  const RG_ICON = [
+    '<rect class="d" x="25" y="13" width="15" height="19" rx="2"/><rect class="f" x="4" y="10" width="15" height="19" rx="2"/><rect x="4" y="10" width="15" height="19" rx="2"/><circle cx="11.5" cy="16.5" r="2.6"/><path d="M7.5 24.5c.6-3 7.4-3 8 0"/><path class="r" d="M21 35h9M27 32l3 3-3 3"/>',
+    '<rect class="f" x="7" y="8" width="30" height="8" rx="1.5"/><rect x="7" y="8" width="30" height="8" rx="1.5"/><rect x="7" y="19" width="30" height="8" rx="1.5"/><rect class="d" x="7" y="30" width="30" height="8" rx="1.5"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="23" r="1.6"/>',
+    '<path class="f" d="M12 28c0-9 3-15 10-15s10 6 10 15z"/><path d="M12 28c0-9 3-15 10-15s10 6 10 15zM9 28h26M22 13V8M19 8h6"/><circle cx="22" cy="33" r="2.2"/><path class="r" d="M6 16l-2-2M38 16l2-2M5 22H2M39 22h3"/>'
+  ];
+  let rulesMore = false;
   function openRules(silent) {
     if (!silent) {
       if (!D.committed && D.rulesT == null) D.rulesT = now();
+      rulesMore = false;
       log('rules_open', { mode: B.mode, day: curDay });
     }
-    const rules = zget(['rules']) || X.rules, crew = X.crew.filter(c => c.assignable);
-    sheet('cb-rules', `<h2 id="cb-rules-title">${esc(t('rules_title'))}</h2><ul class="cb-rule-list">${rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
-      <h3>${esc(t('who_can'))}</h3><div class="cb-scroll"><table class="cb-elig"><thead><tr><th>${esc(t('task'))}</th>${crew.map(c => `<th>${esc(crewName(c.id))}</th>`).join('')}</tr></thead>
-      <tbody>${openTasks().map(task => `<tr><td>${esc(taskF(task.id, 'title'))}</td>${crew.map(c => `<td>${task.roles[c.id] ? esc(roleLabel(task.id, c.id)) : usedToday(c.id) ? esc(t('done_today', { task: '' }).replace(/\s*·\s*$/, '')) : '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    const step = i => `<li><svg class="rg-ic" viewBox="0 0 44 44" aria-hidden="true">${RG_ICON[i - 1]}</svg><div><b>${esc(t('rg_s' + i + '_h'))}</b><span>${esc(t('rg_s' + i))}</span></div></li>`;
+    sheet('cb-rules', `<h2 id="cb-rules-title" class="rg-title">${esc(t('rules_title'))}</h2><ol class="rg-steps">${step(1)}${step(2)}${step(3)}</ol>
+      <button type="button" class="rg-more" data-rg-more aria-expanded="${rulesMore}" aria-controls="rg-list">${esc(t('rg_more'))}</button>
+      <ul class="rg-list" id="rg-list"${rulesMore ? '' : ' hidden'}>${[1, 2, 3, 4].map(i => `<li>${esc(t('rg_m' + i))}</li>`).join('')}</ul>
       <div class="cb-sheet-foot"><button type="button" class="cb-btn ghost" data-close>${esc(t('close'))}</button></div>`,
-    e => { if (e.target.closest('[data-close]')) closeSheet('cb-rules'); }, () => openRules(true), silent);
+    e => {
+      const tg = e.target.closest('[data-rg-more]');
+      if (tg) { rulesMore = !rulesMore; el('rg-list').hidden = !rulesMore; tg.setAttribute('aria-expanded', String(rulesMore)); log('rules_more', { open: rulesMore, day: curDay }); return; }
+      if (e.target.closest('[data-close]')) closeSheet('cb-rules');
+    }, () => openRules(true), silent);
+    if (!silent) { const c = el('cb-rules').querySelector('[data-close]'); if (c) c.focus({ preventScroll: true }); }
   }
 
   // Leave the board to keep exploring. Draft assignments stay on the board for the next visit.
@@ -1290,9 +1332,48 @@
     : c.kind === 'kept' ? t('change_kept')
     : t(c.displaced ? 'change_moved_capt' : 'change_moved', { from: taskTitleOf(c.from), to: taskTitleOf(c.to) }));
 
+  /* ── Work Debrief ──────────────────────────────────────────────────────
+     The end-of-work results as one compact sheet over the scene, in place of the full-page report:
+       content   { chart: 'report_end', day, view: 'debrief' }  and the day's  debrief: { kicker, where, go, tasks: { <task>: { title, lines, crew } } }
+     Everything shown is read from what the resolution reported (D.status, D.results, D.assign, D.commitments); the day
+     only supplies shorter wording for lines it already reports (`lines`: result key → text key) and one line per person
+     (`crew`). One entry per task that has results, so a day with several tasks stacks them in the same sheet.
+     Logged exactly like the report it replaces (chart_open / chart_continue with mode 'report_end'), plus view: 'debrief'. */
+  function debriefHtml() {
+    const cfg = X.debrief, items = openTasks().filter(k => (D.results[k.id] || []).length || D.status[k.id]).map(task => {
+      const c = (cfg.tasks || {})[task.id] || {}, st = D.status[task.id] || 'PENDING';
+      const lines = [].concat(D.results[task.id] || []), order = c.order ? c.order.filter(k => lines.includes(k)).concat(lines.filter(k => !c.order.includes(k))) : lines;
+      const crew = (D.assign[task.id] || []).filter(id => c.crew && c.crew[id]);
+      return `<article class="db-item"><div class="db-top"><p class="db-kick">${esc(say(cfg.kicker))}</p><span class="db-stamp s-${st.toLowerCase()}">${esc(taskStatus(task.id, st))}</span></div>
+        <h2 id="cb-debrief-title" tabindex="-1">${esc(c.title ? say(c.title) : taskF(task.id, 'title'))}</h2>${cfg.where ? `<p class="db-where">${esc(say(cfg.where))}</p>` : ''}
+        ${order.length ? `<div class="db-sec"><p class="db-lab">${esc(t('db_done'))}</p><ul class="db-done">${order.map(k => `<li>${esc(say((c.lines && c.lines[k]) || k))}</li>`).join('')}</ul></div>` : ''}
+        ${crew.length ? `<div class="db-sec"><p class="db-lab">${esc(t('db_crew'))}</p><ul class="db-crew">${crew.map(id => `<li style="--c:${crewById[id].color}"><b>${esc(crewName(id))}</b> ${esc(say(c.crew[id]))}</li>`).join('')}</ul></div>` : ''}
+      </article>`; }).join('');
+    const follow = D.commitments.length ? `<div class="db-sec db-follow"><p class="db-lab">${esc(t('db_follow'))}</p>${D.commitments.map(k => `<p>${esc(say(k))}</p>`).join('')}</div>` : '';
+    return `<div class="db-paper">${items}${follow}</div><div class="cb-sheet-foot"><button type="button" class="cb-btn primary" data-db-go>${esc(cfg.go ? say(cfg.go) : t('continue'))}</button></div>`;
+  }
+  function openDebrief() {
+    return new Promise(res => {
+      guided = replay();
+      const s = el('cb-debrief'), draw = () => { s.innerHTML = `<div class="cb-sheet-card db">${debriefHtml()}</div>`; };
+      draw(); s.hidden = false; redraws['cb-debrief'] = () => withDay(dayOf(V.state.scene) || curDay, draw);
+      const at = performance.now();
+      if (Cards) Cards.seenAll();
+      log('chart_open', { mode: 'report_end', day: curDay, view: 'debrief' });
+      // Focus the heading, not the button, and ignore the first half second: a player still tapping through dialogue must not skip it.
+      const h = s.querySelector('h2'); if (h) h.focus({ preventScroll: true });
+      s.onclick = e => {
+        if (!e.target.closest('[data-db-go]') || performance.now() - at < 450) return;
+        log('chart_continue', { mode: 'report_end', view: 'debrief' });
+        s.hidden = true; s.innerHTML = ''; s.onclick = null; redraws['cb-debrief'] = null; guided = false; res();
+      };
+    });
+  }
+
   /* ── Resolution ────────────────────────────────────────────────────── */
   V.registerAction('chart', async (mode, a) => {
     useDay((a && a.day) || sceneDay());
+    if (mode === 'report_end' && a && a.view === 'debrief' && X.debrief) return openDebrief();
     if (mode === 'revise') { D.revision.shownAt = now(); }
     await openBoard(mode);
   });
