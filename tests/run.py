@@ -18,7 +18,7 @@ ALL = '*'
 SUITES = {
     'day23_settlement':      ('Day 23: nine crew plans settled and compared with the recorded baseline; 14:10 reassignment rules',
                               ['content/day23', 'src/gameplay/chart', 'src/gameplay/morale', 'src/core/engine'], True, True),
-    'campaign_state':        ('Canonical Campaign State (Phase 1): Day 23 read-only snapshot across ten played plans; purity, validation, hidden/knowledge separation',
+    'campaign_state':        ('Canonical Campaign State (schema 2): approved Core rules for Hold 2 and the sea-chest, Daily Tasks, lifecycle, legacy outcomes; ten played Day 23 plans; purity, validation, hidden/knowledge separation',
                               ['src/gameplay/campaign-state', 'src/gameplay/chart', 'content/day23', 'src/gameplay/morale', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),

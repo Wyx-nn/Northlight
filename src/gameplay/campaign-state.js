@@ -1,97 +1,137 @@
 /* campaign-state.js */
 /*
- * Northlight — Canonical Campaign State, Phase 1: the contract and a READ-ONLY view of Day 23.
+ * Northlight — Canonical Campaign State: the contract and a READ-ONLY view of Day 23.
+ * Schema version 2 (Phase 1.1). Version 1 (Phase 1) put all four Day 23 tasks under `cores`, left Hold 2 resolution
+ * and mandatory days open, and named the crate fields loosely; version 2 applies the approved rules below.
  *
- * Why: the voyage is to run continuously over Days 23–25 and beyond. This file defines one versioned, serializable
- * shape for "where the voyage stands", and an adapter that reads the existing Day 23 state into that shape.
- *
- * What it is NOT (Phase 1):
+ * What it is NOT:
  *   - It is not a second source of truth. Day 23 (chart.js `S.d23`, `Voyage.persistent`) stays authoritative. Nothing
  *     here writes to the game, to storage or to the log; nothing in the game reads from here.
  *   - It does not settle anything. `resolveMid` / `resolveEnd` are untouched; this only restates their results.
- *   - It has no UI, no Day 24/25 rules, no incident or recovery operations, no morale rules.
+ *   - It has no UI, no Day 24/25 rules, no mandatory queue, no incident or recovery operations, no morale rules.
  *
  * API (window.VoyageCampaign), all pure functions except `snapshotNow`:
- *   create(defs)              empty Campaign State from the game's definitions (crew, tasks, deadline)
+ *   create(defs)              empty Campaign State from the game's definitions (crew, tasks, deadline day)
  *   fromDay23(src)            normalized snapshot from the Day 23 state objects passed in; never mutates them
  *   validate(state)           { ok, errors[] }: structural and consistency checks
- *   remainingStages(state)    { coreId: [stage ids not done] }: reads only
+ *   remainingStages(state)    { taskId: [stage ids still to do] } for Core Tasks; reads only
  *   serialize(state)          JSON-safe deep copy with stable key order (for future persistence; nothing is stored here)
  *   snapshotNow()             convenience: collects the live inputs (window.VoyageDays, Voyage) and calls fromDay23
+ *   coreDefinition(def)       a Core definition with its lifecycle dates (mandatory day = first available day + 2)
+ *
+ * APPROVED RULES (Phase 1.1)
+ *   Classification   HOLD2 → Core C23-H2, SEA_CHEST → Core C23-SC (three-day Cores). MF_RADIO and WX_LOG are Daily Tasks:
+ *                    final on their day, never carried forward. A Daily Task may create a commitment; the commitment is
+ *                    a separate record and does not keep the task open.
+ *   Lifecycle        mandatory_day = first_available_day + 2 (the first day counts as day 1). C23-H2 and C23-SC: Day 25.
+ *                    A resolved Core does not enter mandatory processing. An unresolved one carries only its remaining stages.
+ *   C23-H2           Hold 2 has a loose support in the approved design (content slackChance 1.0). The Core is resolved once
+ *                    Marek has secured the support with tools; nothing else is required (no crate or instrument check, no
+ *                    claim about future cargo safety). By reported cargo state: UNCHANGED, HAND_TIGHTENED,
+ *                    HAND_TIGHTENED_LASHED → not resolved; FITTINGS_RESECURED, RESECURED → resolved. The board's status
+ *                    word and Marek merely being assigned decide nothing: only the reported physical result does.
+ *   C23-SC           Filter cleaned and refitted, then cooling flow checked. Resolved only when both are done. At 14:00 the
+ *                    work is under way (not final); an interruption keeps stage 1 and leaves stage 2 to do.
+ *   Deadline         Day 28, 07:30 ST (ship's time; never converted).
+ *   Resources        none modelled: `voyage.resources` stays {}.
  *
  * Rules the adapter keeps:
  *   1. World and knowledge are separate. `world.hidden` is copied from the day's hidden state and from nowhere else.
- *      Everything under `knowledge` and `cores` is derived from what the crew reported (the cargo state the settlement
- *      wrote, evidence ids, assignments, the 14:10 decision), never from `hidden`.
- *   2. "Assignment completed" is not "Core resolved". `assignment_status` repeats the board's status word;
- *      `resolved` is true / false only where an existing approved rule says so, otherwise null with `resolution_basis`
- *      naming the gap. See GAPS below.
- *   3. Jonas's knocking report is not evidence about Hold 2. Its source is carried as UNKNOWN in every variant.
- *   4. Nothing says the cargo is safe. Securing a support is recorded as work done, not as an outcome.
+ *      Everything under `knowledge`, `cores` and `daily` is derived from what the crew reported (the cargo state the
+ *      settlement wrote, evidence ids, assignments, the 14:10 decision), never from `hidden`.
+ *   2. Jonas's knocking report is not evidence about Hold 2. Its source is carried as UNKNOWN in every variant.
+ *   3. Nothing says the cargo is safe, and an open structural risk is not turned into damage.
+ *   4. Attribution: `participants` are the people on the task; `performers` only those the record or an approved rule
+ *      names for that operation (tool work: Marek). What no record attributes goes under `unattributed`.
  *
- * GAPS (genuine open rules; represented as null / UNDETERMINED, not guessed):
- *   G1 Hold 2 resolution when nothing loose was observed, when only Marek checked (crates not examined), or after
- *      structural re-securing. Known: never inspected → not resolved; hand-tightened only → not resolved.
- *   G2 Whether MF_RADIO and WX_LOG are Cores that carry over, and what resolves them.
- *   G3 `mandatory_day` for every Core: no approved value exists.
- *   G4 The delivery deadline's clock time exists only in display text ("Day 28, 07:30 ST"); only the day is data.
- *   G5 Voyage resources (fuel, time buffer): none are modelled in the current game.
- * Phase 3 note: morale.js still applies automatic deductions when Marek is moved or given extra work
- *   (D23_MAREK_INTERRUPTED, D23_MAREK_EXTRA_WORK). They are reported here as applied events, unchanged.
+ * LEGACY COMPATIBILITY (to clean up in a later migration)
+ *   The prototype still has a facilitator-only world in which an inspection finds nothing loose; it reports the cargo
+ *   states CHECKED and CHECKED_FITTINGS. Those are not outcomes of the approved game. They are passed through as they
+ *   were reported (no looseness, no repair is made up), marked `compatibility: 'LEGACY_NO_LOOSENESS_REPORTED'`, given
+ *   `resolved: null` and `lifecycle: 'LEGACY_EXCLUDED'`, and listed under `gaps`. They must not enter the Day 24 Core
+ *   lifecycle. The marker is derived from the reported cargo state, not from the hidden world.
+ *
+ * NOTES FOR LATER PHASES
+ *   - Afternoon work record: when Marek is moved at 14:10 and secures the support, the game reports it at 17:30 only as a
+ *     result line; no record is filed, and the 13:50 card (rightly) still says the fitting needs tools. The adapter takes
+ *     the 17:30 result and marks the stage `record: 'NOT_FILED'`. A separately filed follow-up record is the approved
+ *     direction; it is not implemented here.
+ *   - Morale (Phase 3): morale.js still deducts automatically for D23_MAREK_INTERRUPTED and D23_MAREK_EXTRA_WORK. They are
+ *     reported here as applied events, unchanged; no incident is derived from them. They go in the morale migration.
  */
 (function () {
   'use strict';
-  const SCHEMA = 'northlight.campaign', VERSION = 1;
+  const SCHEMA = 'northlight.campaign', VERSION = 2;
   const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
-  const uniq = a => a.filter((x, i) => a.indexOf(x) === i);
+  const DEADLINE = { day: 28, time: '07:30', time_basis: 'ST' };   // content/meta.js ui.tl_due "Day 28, 07:30 ST"; meta.voyage.deadlineDay 28
+  const mandatoryDay = first => (first == null ? null : first + 2);
 
-  /* ── Core stage definitions (identity only; no rules about outcomes) ────────────────────────────────
-     Stage ids are stable. `applies` says when a stage is part of the work at all: Hold 2's structural securing only
-     exists as outstanding work once looseness has been observed. */
-  const CORE_STAGES = {
-    HOLD2: ['INSPECT_SUPPORTS', 'SECURE_SUPPORTS', 'EXAMINE_CRATES'],
-    SEA_CHEST: ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'],
-    MF_RADIO: ['CALL_SHIPS'],
-    WX_LOG: ['LOG_READINGS']
+  /* ── Core definitions: identity, stages and lifecycle dates. A later day adds its Cores with coreDefinition(). ── */
+  function coreDefinition(d) {
+    return { core_id: d.core_id, task_id: d.task_id || null, first_available_day: d.first_available_day, mandatory_day: mandatoryDay(d.first_available_day), stages: (d.stages || []).slice() };
+  }
+  const CORE_DEFS = {
+    HOLD2: coreDefinition({ core_id: 'C23-H2', task_id: 'HOLD2', first_available_day: 23, stages: ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE', 'TOOL_SECURE'] }),
+    SEA_CHEST: coreDefinition({ core_id: 'C23-SC', task_id: 'SEA_CHEST', first_available_day: 23, stages: ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'] })
   };
+  const DAILY_TASKS = ['MF_RADIO', 'WX_LOG'];
+  const TOOL_SPECIALIST = 'MAREK';
+
   /* What each reported Hold 2 cargo state says was observed and done. Read from the records the crew file
-     (content/day23.js notes EV_HOLD2_*), one row per value `resolveMid` / `resolveEnd` can write to D.cargo. */
+     (content/day23.js notes EV_HOLD2_*), one row per value `resolveMid` / `resolveEnd` can write to D.cargo.
+     temp / tool: 'DONE' | 'NOT_DONE' | 'NOT_REQUIRED'. legacy rows: see LEGACY COMPATIBILITY above. */
   const HOLD2_BY_CARGO = {
-    UNCHANGED:             { inspected: false, looseness_observed: null,  temporary_securing: 'NONE', structural_securing: null,  crates_examined: null },
-    CHECKED:               { inspected: true,  looseness_observed: false, temporary_securing: 'NONE', structural_securing: null,  crates_examined: true },
-    CHECKED_FITTINGS:      { inspected: true,  looseness_observed: false, temporary_securing: 'NONE', structural_securing: null,  crates_examined: false },
-    HAND_TIGHTENED:        { inspected: true,  looseness_observed: true,  temporary_securing: 'HAND_TIGHTENED', structural_securing: false, crates_examined: true },
-    HAND_TIGHTENED_LASHED: { inspected: true,  looseness_observed: true,  temporary_securing: 'HAND_TIGHTENED_AND_LASHED', structural_securing: false, crates_examined: true },
-    FITTINGS_RESECURED:    { inspected: true,  looseness_observed: true,  temporary_securing: 'NONE', structural_securing: true,  crates_examined: false },
-    RESECURED:             { inspected: true,  looseness_observed: true,  temporary_securing: 'NONE', structural_securing: true,  crates_examined: true }
+    UNCHANGED:             { inspected: false, looseness_observed: null,  temp: 'NOT_REQUIRED', tool: 'NOT_DONE', temporary_securing: 'NONE', resolved: false, basis: 'NOT_INSPECTED' },
+    HAND_TIGHTENED:        { inspected: true,  looseness_observed: true,  temp: 'DONE', tool: 'NOT_DONE', temporary_securing: 'HAND_TIGHTENED', resolved: false, basis: 'TEMPORARY_SECURING_ONLY' },
+    HAND_TIGHTENED_LASHED: { inspected: true,  looseness_observed: true,  temp: 'DONE', tool: 'NOT_DONE', temporary_securing: 'HAND_TIGHTENED_AND_LASHED', resolved: false, basis: 'TEMPORARY_SECURING_ONLY' },
+    FITTINGS_RESECURED:    { inspected: true,  looseness_observed: true,  temp: 'NOT_REQUIRED', tool: 'DONE', temporary_securing: 'NONE', resolved: true, basis: 'TOOL_SECURED' },
+    RESECURED:             { inspected: true,  looseness_observed: true,  temp: 'NOT_REQUIRED', tool: 'DONE', temporary_securing: 'NONE', resolved: true, basis: 'TOOL_SECURED' },
+    CHECKED:               { inspected: true,  looseness_observed: false, temp: 'NOT_REQUIRED', tool: 'NOT_REQUIRED', temporary_securing: 'NONE', resolved: null, basis: 'LEGACY_NO_LOOSENESS_REPORTED', legacy: true },
+    CHECKED_FITTINGS:      { inspected: true,  looseness_observed: false, temp: 'NOT_REQUIRED', tool: 'NOT_REQUIRED', temporary_securing: 'NONE', resolved: null, basis: 'LEGACY_NO_LOOSENESS_REPORTED', legacy: true }
+  };
+  // What the filed records say about the crates. Looking at them from outside is not opening them.
+  //   exterior: the record mentions the crates' outside condition ("Instrument crates dry")
+  //   damage:   false where the record says "no visible damage"; null where it does not say
+  //   interior: false where the record says the crates were not opened; null where it does not say
+  const CRATES_BY_EVIDENCE = {
+    EV_HOLD2_FOUND: { exterior: true, damage: false, interior: null }, EV_HOLD2_FOUND_CAPT: { exterior: true, damage: false, interior: null },
+    EV_HOLD2_TEAM: { exterior: true, damage: false, interior: null }, EV_HOLD2_MAREK: { exterior: false, damage: null, interior: false },
+    EV_HOLD2_OK: { exterior: true, damage: null, interior: null }, EV_HOLD2_OK_CAPT: { exterior: true, damage: null, interior: null },
+    EV_HOLD2_OK_TEAM: { exterior: true, damage: null, interior: null }, EV_HOLD2_OK_MAREK: { exterior: false, damage: null, interior: false }
   };
   // Commitments the content states in words (content/day23.js text.commit_radio: "Day 24, 06:30 ST: scheduled radio
   // check-in with F/V Northern Star."). Restated as data; a test checks the two stay in step.
-  const COMMITMENTS = { commit_radio: { day: 24, time: '06:30', kind: 'RADIO_CHECK_IN', with: 'F/V Northern Star', text_key: 'commit_radio' } };
+  const COMMITMENTS = { commit_radio: { day: 24, time: '06:30', time_basis: 'ST', kind: 'RADIO_CHECK_IN', with: 'F/V Northern Star', text_key: 'commit_radio', source_task: 'MF_RADIO' } };
   const REASSIGNMENT = { allowance: 1, first_day: 23, last_day: 24 };   // "your one reassignment across Days 23–24" (chart.text.js quota_*)
+  const newStage = id => ({ id, state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] });
 
   /* ── 1 · create ───────────────────────────────────────────────────────────────────────────────────── */
   // defs: { crew: [{ id, assignable }], tasks: [{ id, roles, cap, needsOneOf }], deadlineDay, day }
   function create(defs) {
     defs = defs || {};
-    const tasks = (defs.tasks || []).filter(t => CORE_STAGES[t.id]);
+    const tasks = defs.tasks || [], req = t => ({ capacity: t.cap || 1, qualified: clone(t.roles || {}), needs_one_of: clone(t.needsOneOf || null) });
     return {
       schema: SCHEMA, version: VERSION,
       source: { from: 'none', phase: 'NOT_STARTED' },
-      voyage: { day: defs.day == null ? null : defs.day, route: { committed: false, id: null }, deadline: { day: defs.deadlineDay == null ? null : defs.deadlineDay, time: null }, resources: {} },
-      cores: Object.fromEntries(tasks.map(t => [t.id, {
-        id: t.id, first_available_day: defs.day == null ? null : defs.day, mandatory_day: null,
-        requirements: { capacity: t.cap || 1, qualified: clone(t.roles || {}), needs_one_of: clone(t.needsOneOf || null) },
-        assignment_status: 'PENDING',
-        stages: CORE_STAGES[t.id].map(id => ({ id, state: 'NOT_DONE', by: [], evidence: [] })),
-        remaining: CORE_STAGES[t.id].slice(), resolved: null, resolution_basis: 'NOT_STARTED', observed: [], outstanding: []
+      voyage: { day: defs.day == null ? null : defs.day, route: { committed: false, id: null },
+        deadline: { day: defs.deadlineDay == null ? DEADLINE.day : defs.deadlineDay, time: DEADLINE.time, time_basis: DEADLINE.time_basis }, resources: {} },
+      cores: Object.fromEntries(tasks.filter(t => CORE_DEFS[t.id]).map(t => { const d = CORE_DEFS[t.id]; return [t.id, {
+        id: t.id, core_id: d.core_id, kind: 'CORE', first_available_day: d.first_available_day, mandatory_day: d.mandatory_day,
+        requirements: req(t), assignment_status: 'PENDING', day_outcome_final: false,
+        stages: d.stages.map(newStage), remaining: d.stages.slice(),
+        resolved: false, resolution_basis: 'NOT_STARTED', lifecycle: 'OPEN', compatibility: null, observed: []
+      }]; })),
+      daily: Object.fromEntries(tasks.filter(t => DAILY_TASKS.includes(t.id)).map(t => [t.id, {
+        id: t.id, kind: 'DAILY', day: defs.day == null ? null : defs.day, requirements: req(t),
+        assignment_status: 'PENDING', outcome: 'NOT_DONE', final: false, carries_forward: false, participants: [], evidence: [], observed: []
       }])),
       crew: Object.fromEntries((defs.crew || []).map(c => [c.id, { id: c.id, assignable: !!c.assignable, days: {} }])),
       world: { hidden: {} },
-      knowledge: { hold2: clone(HOLD2_BY_CARGO.UNCHANGED), knocking: { reported: false, source: 'UNKNOWN' }, evidence: [], unobserved: [] },
+      knowledge: { hold2: { inspected: false, looseness_observed: null, temporary_securing: 'NONE', tool_secured: null, crate_exterior_checked: null, visible_damage_observed: null, instrument_interior_checked: null, cargo_state: 'UNCHANGED' },
+        knocking: { reported: false, source: 'UNKNOWN' }, evidence: [], unobserved: [] },
       commitments: [],
-      shared: { reassignment: Object.assign({ used: false }, REASSIGNMENT), morale: { value: null, events_applied: [] }, incidents: [] },
-      gaps: ['G1', 'G2', 'G3', 'G4', 'G5']
+      shared: { reassignment: Object.assign({ used: false, used_on_day: null }, REASSIGNMENT), morale: { value: null, events_applied: [] }, incidents: [] },
+      gaps: []
     };
   }
 
@@ -108,92 +148,105 @@
     const ev = D.evidence || [], hasEv = id => ev.some(e => e.id === id);
     const planned = (D.plan && D.plan.snapshot && D.plan.snapshot.assignments) || null;   // confirmed at 09:00
     const assign = D.assign || {}, rev = D.revisionDecision || null, fx = (rev && rev.crew_changes) || [];
-    const reported = !!D.mid;                    // results exist only once the 14:00 resolution has run
+    const reported = !!D.mid, final = !!D.end;   // results exist once the 14:00 resolution has run; the day's outcome is final at 17:30
     const evOf = task => ev.filter(e => e.origin === task).map(e => e.id);
     const who = task => (assign[task] || []).slice();
+    const morning = task => ((planned && planned[task]) || who(task)).slice();           // the crew that did the morning's work
 
-    /* knowledge: what the crew established. From D.cargo (written by the settlement from the work actually done),
-       never from D.hidden. */
-    const h2 = clone(HOLD2_BY_CARGO[reported ? D.cargo : 'UNCHANGED'] || HOLD2_BY_CARGO.UNCHANGED);
-    const midH2 = reported && D.mid.cargo && HOLD2_BY_CARGO[D.mid.cargo] ? D.mid.cargo : null;
-    if (midH2 && midH2 !== D.cargo) h2.earlier = { at: '14:00', cargo_state: midH2, temporary_securing: HOLD2_BY_CARGO[midH2].temporary_securing };
-    h2.cargo_state = reported ? D.cargo : 'UNCHANGED';
+    /* knowledge: what the crew established. From D.cargo (written by the settlement from the work actually done) and
+       from the records filed, never from D.hidden. */
+    const cargo = reported && HOLD2_BY_CARGO[D.cargo] ? D.cargo : 'UNCHANGED', row = HOLD2_BY_CARGO[cargo];
+    const midCargo = reported && D.mid.cargo && HOLD2_BY_CARGO[D.mid.cargo] ? D.mid.cargo : null, midRow = midCargo ? HOLD2_BY_CARGO[midCargo] : null;
+    const afternoon = !!(midRow && midCargo !== cargo && row.tool === 'DONE');             // temporary work at 14:00, tool work reported at 17:30
+    const crates = evOf('HOLD2').map(id => CRATES_BY_EVIDENCE[id]).filter(Boolean);
+    const any = (k, v) => crates.some(c => c[k] === v);
+    const h2 = {
+      inspected: row.inspected, looseness_observed: row.looseness_observed,
+      temporary_securing: afternoon ? midRow.temporary_securing : row.temporary_securing,
+      tool_secured: !row.inspected ? null : row.legacy ? null : row.tool === 'DONE',
+      crate_exterior_checked: !row.inspected ? null : any('exterior', true),
+      visible_damage_observed: any('damage', false) ? false : null,
+      instrument_interior_checked: any('interior', false) && !any('exterior', true) ? false : null,
+      cargo_state: cargo
+    };
+    if (afternoon) h2.history = [{ at: '14:00', cargo_state: midCargo }, { at: '17:30', cargo_state: cargo }];
     st.knowledge.hold2 = h2;
     st.knowledge.knocking = { reported: hasEv('EV_NIGHT_LOG') || (D.briefingTopics || []).includes('knock'), source: 'UNKNOWN' };
     st.knowledge.evidence = ev.map(e => ({ id: e.id, type: e.type, origin: e.origin || null, phase: e.phase || null, place: e.place || null, t: e.t == null ? null : e.t }));
-    const un = [];
-    if (!h2.inspected) un.push('HOLD2_SUPPORTS', 'HOLD2_CRATES');
-    else if (h2.crates_examined === false) un.push('HOLD2_CRATES');
-    un.push('HOLD2_INSTRUMENT_CONDITION', 'KNOCKING_SOURCE');
-    st.knowledge.unobserved = un;
+    st.knowledge.unobserved = (h2.inspected ? [] : ['HOLD2_SUPPORTS']).concat(['HOLD2_INSTRUMENT_INTERIOR', 'KNOCKING_SOURCE']);
 
     /* cores */
-    const core = id => st.cores[id], stage = (c, sid) => c.stages.find(s => s.id === sid);
-    const set = (c, sid, state, by) => { const s = stage(c, sid); s.state = state; s.by = (by || []).slice(); s.evidence = evOf(c.id); };
+    const stage = (c, sid) => c.stages.find(s => s.id === sid);
+    const set = (c, sid, state, o) => Object.assign(stage(c, sid), { state, evidence: state === 'DONE' ? evOf(c.id) : [] }, o || {});
 
-    // HOLD2
-    const H = core('HOLD2'); H.assignment_status = D.status.HOLD2 || 'PENDING';
-    const h2crew = uniq(who('HOLD2').concat((planned && planned.HOLD2) || []));
-    if (h2.inspected) {
-      set(H, 'INSPECT_SUPPORTS', 'DONE', (planned && planned.HOLD2) || who('HOLD2'));
-      if (h2.looseness_observed) set(H, 'SECURE_SUPPORTS', h2.structural_securing ? 'DONE' : 'NOT_DONE', h2.structural_securing ? who('HOLD2') : []);
-      else set(H, 'SECURE_SUPPORTS', 'NOT_APPLICABLE', []);
-      set(H, 'EXAMINE_CRATES', h2.crates_examined ? 'DONE' : 'NOT_DONE', h2.crates_examined ? h2crew.filter(c => c === 'SAM') : []);
-      H.observed.push(h2.looseness_observed ? 'LOOSENESS_OBSERVED' : 'NO_LOOSENESS_OBSERVED');
-      if (h2.temporary_securing !== 'NONE') H.observed.push('TEMPORARY_' + h2.temporary_securing);
-      if (h2.earlier && h2.earlier.temporary_securing !== 'NONE') H.observed.push('EARLIER_TEMPORARY_' + h2.earlier.temporary_securing);
-      if (h2.structural_securing) H.observed.push('STRUCTURAL_SECURING_DONE');
-      H.observed.push(h2.crates_examined ? 'CRATES_EXAMINED' : 'CRATES_NOT_EXAMINED');
-    }
-    if (!h2.inspected) { H.outstanding.push('INSPECTION'); H.resolved = false; H.resolution_basis = 'NOT_INSPECTED'; }
-    else if (h2.looseness_observed && !h2.structural_securing) { H.outstanding.push('STRUCTURAL_SECURING'); H.resolved = false; H.resolution_basis = 'RECORD_SAYS_NOT_FULLY_SECURED'; }
-    else { H.resolved = null; H.resolution_basis = 'UNDETERMINED_G1'; if (h2.crates_examined === false) H.outstanding.push('CRATES_NOT_EXAMINED'); }
+    // C23-H2
+    const H = st.cores.HOLD2; H.assignment_status = D.status.HOLD2 || 'PENDING'; H.day_outcome_final = final;
+    const m = morning('HOLD2');
+    // Inspection: Sam where he is on the task (he leads); otherwise Marek. With both, the record is theirs jointly. The Captain assists.
+    const inspectors = m.includes('SAM') && m.includes(TOOL_SPECIALIST) ? ['SAM', TOOL_SPECIALIST] : m.includes('SAM') ? ['SAM'] : m.includes(TOOL_SPECIALIST) ? [TOOL_SPECIALIST] : [];
+    if (row.inspected) {
+      set(H, 'INSPECT_SUPPORTS', 'DONE', { participants: m, performers: inspectors });
+      const temp = afternoon ? midRow : row;
+      if (temp.temp === 'DONE') set(H, 'TEMPORARY_SECURE', 'DONE', { participants: m, performers: m.includes('SAM') ? ['SAM'] : [], detail: temp.temporary_securing,
+        unattributed: temp.temporary_securing === 'HAND_TIGHTENED_AND_LASHED' ? ['LASHING'] : [] });
+      else set(H, 'TEMPORARY_SECURE', 'NOT_REQUIRED');
+      if (row.tool === 'DONE') { set(H, 'TOOL_SECURE', 'DONE', { participants: who('HOLD2'), performers: who('HOLD2').includes(TOOL_SPECIALIST) ? [TOOL_SPECIALIST] : [] });
+        if (afternoon) Object.assign(stage(H, 'TOOL_SECURE'), { evidence: [], reported_at: '17:30', record: 'NOT_FILED' }); }
+      else set(H, 'TOOL_SECURE', row.tool);
+      H.observed.push(row.looseness_observed ? 'LOOSENESS_OBSERVED' : 'NO_LOOSENESS_OBSERVED');
+    } else set(H, 'TEMPORARY_SECURE', 'NOT_REQUIRED');
+    H.resolved = row.resolved; H.resolution_basis = row.basis;
+    if (row.legacy) { H.compatibility = 'LEGACY_NO_LOOSENESS_REPORTED'; H.lifecycle = 'LEGACY_EXCLUDED'; st.gaps.push('LEGACY_NO_LOOSENESS_OUTCOME'); }
+    else H.lifecycle = row.resolved ? 'RESOLVED' : 'OPEN';
+    if (afternoon) st.gaps.push('AFTERNOON_WORK_RECORD_NOT_FILED');
 
-    // SEA_CHEST: two stages, each reported as what physically happened
-    const C = core('SEA_CHEST'), sc = D.status.SEA_CHEST || 'PENDING'; C.assignment_status = sc;
-    const scCrew = (planned && planned.SEA_CHEST) || who('SEA_CHEST');
-    const s1 = reported && sc !== 'PENDING', s2 = sc === 'COMPLETED';
-    set(C, 'CLEAN_FILTER', s1 ? 'DONE' : 'NOT_DONE', s1 ? scCrew : []);
-    set(C, 'CHECK_COOLING_FLOW', s2 ? 'DONE' : 'NOT_DONE', s2 ? scCrew : []);
+    // C23-SC: two stages, each reported as what physically happened
+    const C = st.cores.SEA_CHEST, sc = D.status.SEA_CHEST || 'PENDING'; C.assignment_status = sc; C.day_outcome_final = final;
+    const s1 = reported && sc !== 'PENDING', s2 = sc === 'COMPLETED', scCrew = morning('SEA_CHEST');
+    const scBy = { participants: scCrew, performers: scCrew.filter(c => c === TOOL_SPECIALIST) };
+    set(C, 'CLEAN_FILTER', s1 ? 'DONE' : 'NOT_DONE', s1 ? scBy : {});
+    set(C, 'CHECK_COOLING_FLOW', s2 ? 'DONE' : 'NOT_DONE', s2 ? scBy : {});
     if (sc === 'INTERRUPTED') C.observed.push('INTERRUPTED_AFTER_STAGE_1');
-    if (!s1) C.outstanding.push('FILTER_NOT_CLEANED');
-    if (!s2) C.outstanding.push('COOLING_FLOW_NOT_CHECKED');
-    // The Journal's "Still open" already treats the sea-chest as settled only when both stages are done (chart.js stillOpen).
-    C.resolved = s1 && s2 ? true : (D.end ? false : null);
-    C.resolution_basis = s1 && s2 ? 'BOTH_STAGES_DONE' : (D.end ? 'STAGES_OUTSTANDING' : 'DAY_NOT_FINISHED');
-
-    // MF_RADIO, WX_LOG: one stage each; whether they carry over is G2
-    [['MF_RADIO', 'CALL_SHIPS'], ['WX_LOG', 'LOG_READINGS']].forEach(([id, sid]) => {
-      const c = core(id), done = reported && D.status[id] === 'COMPLETED'; c.assignment_status = D.status[id] || 'PENDING';
-      set(c, sid, done ? 'DONE' : 'NOT_DONE', done ? ((planned && planned[id]) || who(id)) : []);
-      c.resolved = null; c.resolution_basis = 'UNDETERMINED_G2';
-      if (!done) c.outstanding.push(sid + '_NOT_DONE');
-    });
-    if (hasEv('EV_RADIO_CLAIRE') || hasEv('EV_RADIO_CAPTAIN')) core('MF_RADIO').observed.push('REACHED_NORTHERN_STAR');
-    if (hasEv('EV_RADIO_SAM')) core('MF_RADIO').observed.push('REACHED_COAST_STATION');
+    C.resolved = s1 && s2;
+    C.resolution_basis = s1 && s2 ? 'BOTH_STAGES_DONE' : !reported ? 'NOT_STARTED' : !final && s1 ? 'WORK_UNDER_WAY' : s1 ? 'COOLING_FLOW_NOT_CHECKED' : 'NO_WORK_DONE';
+    C.lifecycle = C.resolved ? 'RESOLVED' : 'OPEN';
     Object.values(st.cores).forEach(c => { c.remaining = c.stages.filter(s => s.state === 'NOT_DONE').map(s => s.id); });
 
+    /* daily tasks: their outcome is the day's; nothing is carried forward */
+    DAILY_TASKS.forEach(id => {
+      const d = st.daily[id]; if (!d) return;
+      const done = reported && D.status[id] === 'COMPLETED';
+      Object.assign(d, { assignment_status: D.status[id] || 'PENDING', outcome: done ? 'DONE' : 'NOT_DONE', final, participants: done ? morning(id) : [], evidence: done ? evOf(id) : [] });
+    });
+    if (st.daily.MF_RADIO) {
+      if (hasEv('EV_RADIO_CLAIRE') || hasEv('EV_RADIO_CAPTAIN')) st.daily.MF_RADIO.observed.push('REACHED_NORTHERN_STAR');
+      if (hasEv('EV_RADIO_SAM')) st.daily.MF_RADIO.observed.push('REACHED_COAST_STATION');
+    }
+
     /* crew: one primary assignment a day; what was confirmed at 09:00, what stands now, what was interrupted */
+    const tasksAll = Object.keys(st.cores).concat(Object.keys(st.daily)), reqOf = t => (st.cores[t] || st.daily[t]).requirements;
     Object.values(st.crew).forEach(c => {
       const planTask = planned ? Object.keys(planned).find(t => (planned[t] || []).includes(c.id)) || null : null;
-      const nowTask = Object.keys(assign).find(t => (assign[t] || []).includes(c.id) && CORE_STAGES[t]) || null;
+      const nowTask = tasksAll.find(t => (assign[t] || []).includes(c.id)) || null;
       const change = fx.find(e => e.crew === c.id) || null;
       c.days['23'] = {
         primary_used: (D.dispatched || []).includes(c.id),
         confirmed_task: planTask, current_task: D.committed ? nowTask : null, draft_task: D.committed ? null : nowTask,
         interrupted_from: change && change.from ? change.from : null,
         late_assignment: !!(change && !change.from && change.to),
-        qualified_for: Object.keys(st.cores).filter(t => st.cores[t].requirements.qualified[c.id])
+        qualified_for: tasksAll.filter(t => reqOf(t).qualified[c.id])
       };
     });
 
     /* world: the hidden physical state, copied as it is and used for nothing above */
     st.world.hidden = clone(D.hidden || {});
 
-    /* commitments */
-    st.commitments = (D.commitments || []).map(id => Object.assign({ id, made_on_day: 23, status: 'SCHEDULED' }, clone(COMMITMENTS[id] || { day: null, time: null, kind: 'UNKNOWN' })));
+    /* commitments: separate records; a future appointment is PENDING until its day */
+    st.commitments = (D.commitments || []).map(id => { const k = COMMITMENTS[id] || {};
+      return { id, kind: k.kind || 'UNKNOWN', day: k.day == null ? null : k.day, time: k.time || null, time_basis: k.time_basis || null, with: k.with || null, text_key: k.text_key || null,
+        source: { task: k.source_task || null, day: 23, by: k.source_task ? (morning(k.source_task)[0] || null) : null }, status: 'PENDING' }; });
 
-    /* shared across days */
+    /* shared across days: read as they are */
     st.shared.reassignment.used = !!P.reassignment_used;
     st.shared.reassignment.used_on_day = P.reassignment_used ? 23 : null;
     st.shared.morale = { value: P.crew_morale == null ? null : P.crew_morale, events_applied: (P.morale_events || []).slice() };
@@ -201,40 +254,63 @@
   }
 
   /* ── 3 · validate ─────────────────────────────────────────────────────────────────────────────────── */
-  const STAGE_STATES = ['DONE', 'NOT_DONE', 'NOT_APPLICABLE'];
+  const STAGE_STATES = ['DONE', 'NOT_DONE', 'NOT_REQUIRED'];
   function validate(st) {
     const e = [], bad = m => e.push(m);
     if (!st || typeof st !== 'object') return { ok: false, errors: ['not an object'] };
     if (st.schema !== SCHEMA) bad('schema');
     if (st.version !== VERSION) bad('version');
-    ['source', 'voyage', 'cores', 'crew', 'world', 'knowledge', 'commitments', 'shared'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
+    ['source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
     if (e.length) return { ok: false, errors: e };
     try { if (JSON.stringify(JSON.parse(JSON.stringify(st))) !== JSON.stringify(st)) bad('not JSON-stable'); } catch (x) { bad('not serializable'); }
+    const dl = st.voyage.deadline || {};
+    if (dl.day !== DEADLINE.day || dl.time !== DEADLINE.time || dl.time_basis !== DEADLINE.time_basis) bad('deadline must be Day 28, 07:30 ST');
+    if (!st.voyage.resources || Array.isArray(st.voyage.resources) || Object.keys(st.voyage.resources).length) bad('voyage.resources must stay empty');
     Object.keys(st.cores).forEach(id => {
-      const c = st.cores[id], want = CORE_STAGES[id];
-      if (!want) return bad('unknown core ' + id);
-      if (c.id !== id) bad(id + ': id');
-      if (c.stages.map(s => s.id).join() !== want.join()) bad(id + ': stages');
-      c.stages.forEach(s => { if (!STAGE_STATES.includes(s.state)) bad(id + '.' + s.id + ': state'); if (s.state !== 'DONE' && s.by.length) bad(id + '.' + s.id + ': credited but not done'); });
+      const c = st.cores[id], def = CORE_DEFS[id];
+      if (!def) return bad(DAILY_TASKS.includes(id) ? id + ' is a Daily Task, not a Core' : 'unknown core ' + id);
+      if (c.id !== id || c.core_id !== def.core_id || c.kind !== 'CORE') bad(id + ': identity');
+      if (c.mandatory_day !== mandatoryDay(c.first_available_day)) bad(id + ': mandatory day must be first available day + 2');
+      if (c.stages.map(s => s.id).join() !== def.stages.join()) bad(id + ': stages');
+      c.stages.forEach(s => {
+        if (!STAGE_STATES.includes(s.state)) bad(id + '.' + s.id + ': state');
+        if (s.state !== 'DONE' && (s.performers.length || s.participants.length)) bad(id + '.' + s.id + ': credited but not done');
+        if (s.performers.some(p => !s.participants.includes(p))) bad(id + '.' + s.id + ': performer who was not on the task');
+      });
       if (c.remaining.join() !== c.stages.filter(s => s.state === 'NOT_DONE').map(s => s.id).join()) bad(id + ': remaining out of step with stages');
-      if (![true, false, null].includes(c.resolved)) bad(id + ': resolved');
-      if (c.resolved === true && c.remaining.length) bad(id + ': resolved with stages remaining');
+      const legacy = c.compatibility != null;
+      if (legacy ? c.resolved !== null || c.lifecycle !== 'LEGACY_EXCLUDED' : typeof c.resolved !== 'boolean') bad(id + ': resolved must be true or false (null only for a legacy outcome)');
+      if (c.resolved === true && (c.remaining.length || c.lifecycle !== 'RESOLVED')) bad(id + ': resolved with work remaining');
+      if (c.resolved === false && (!c.remaining.length || c.lifecycle !== 'OPEN')) bad(id + ': unresolved without remaining work');
       if (!c.resolution_basis) bad(id + ': resolution_basis');
     });
+    const H = st.cores.HOLD2;
+    if (H) {
+      const tool = H.stages.find(s => s.id === 'TOOL_SECURE') || {};
+      if (H.resolved === true && (tool.state !== 'DONE' || !tool.performers.includes(TOOL_SPECIALIST))) bad('HOLD2: resolved without Marek’s tool securing');
+      if (tool.state === 'DONE' && tool.performers.some(p => p !== TOOL_SPECIALIST)) bad('HOLD2: tool securing credited to someone other than Marek');
+      if (tool.state === 'DONE' && H.resolved !== true) bad('HOLD2: tool securing done but not resolved');
+    }
+    Object.keys(st.daily).forEach(id => { const d = st.daily[id];
+      if (!DAILY_TASKS.includes(id) || d.kind !== 'DAILY') bad(id + ': not a Daily Task');
+      if (d.carries_forward !== false) bad(id + ': a Daily Task never carries forward');
+      if (!['DONE', 'NOT_DONE'].includes(d.outcome)) bad(id + ': outcome');
+      if ('resolved' in d || 'mandatory_day' in d) bad(id + ': Daily Tasks have no Core lifecycle'); });
     const h = st.knowledge.hold2 || {};
-    if (h.inspected === false && (h.looseness_observed !== null || h.crates_examined !== null)) bad('hold2: observations without an inspection');
-    if (h.looseness_observed === false && h.structural_securing) bad('hold2: securing without observed looseness');
+    if (h.inspected === false && (h.looseness_observed !== null || h.crate_exterior_checked !== null || h.tool_secured !== null)) bad('hold2: observations without an inspection');
+    if (h.looseness_observed === false && h.tool_secured) bad('hold2: securing without observed looseness');
     if ((st.knowledge.knocking || {}).source !== 'UNKNOWN') bad('knocking: source must stay UNKNOWN');
-    // one primary assignment a day, and never for someone who cannot be assigned
+    const all = Object.assign({}, st.cores, st.daily);
     Object.values(st.crew).forEach(c => Object.keys(c.days).forEach(d => {
       const x = c.days[d];
       if (!c.assignable && (x.primary_used || x.current_task || x.confirmed_task)) bad(c.id + ': assigned but not assignable');
       if (x.current_task && !x.qualified_for.includes(x.current_task)) bad(c.id + ': on a task without the qualification');
     }));
-    Object.keys(st.cores).forEach(id => {
+    Object.keys(all).forEach(id => {
       const on = Object.values(st.crew).filter(c => Object.values(c.days).some(x => x.current_task === id)).length;
-      if (on > st.cores[id].requirements.capacity) bad(id + ': over capacity');
+      if (on > all[id].requirements.capacity) bad(id + ': over capacity');
     });
+    st.commitments.forEach(c => { if (!c.id || !c.source || c.status !== 'PENDING' && c.status !== 'KEPT' && c.status !== 'MISSED') bad('commitment ' + (c.id || '?')); });
     const r = st.shared.reassignment;
     if (typeof r.used !== 'boolean' || r.allowance !== REASSIGNMENT.allowance) bad('reassignment');
     if (!Array.isArray(st.shared.incidents)) bad('incidents');
@@ -245,7 +321,7 @@
     return { ok: !e.length, errors: e };
   }
 
-  /* ── 4 · remaining stages (reads only) ────────────────────────────────────────────────────────────── */
+  /* ── 4 · remaining stages of Core Tasks (reads only) ──────────────────────────────────────────────── */
   const remainingStages = st => Object.fromEntries(Object.keys(st.cores).map(id => [id, st.cores[id].stages.filter(s => s.state === 'NOT_DONE').map(s => s.id)]));
 
   /* ── 5 · serializable copy (stable key order; nothing is written anywhere) ────────────────────────── */
@@ -261,6 +337,6 @@
     return fromDay23({ day: VD.S.d23, def: VD.DAYS.d23, persistent: V.persistent || {}, meta: (C && C.meta) || {} });
   }
 
-  window.VoyageCampaign = { SCHEMA, VERSION, CORE_STAGES: clone(CORE_STAGES), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
-    create, fromDay23, validate, remainingStages, serialize, snapshotNow };
+  window.VoyageCampaign = { SCHEMA, VERSION, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay };
 })();
