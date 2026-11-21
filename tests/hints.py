@@ -38,7 +38,7 @@ with sync_playwright() as p:
         for i in range(4): pg.mouse.click(box['x'] + box['width'] * 0.5, box['y'] + box['height'] * 0.12 + i * 6); pg.wait_for_timeout(250)
         pg.wait_for_timeout(400); ck(f'[{L}] more empty clicks do not bring it back', pg.evaluate(HH) is None)
         ln = pg.evaluate("(() => { const all = JSON.stringify(window.VOYAGE_CONTENT); const i = all.indexOf('the engine work stays half-done'); return { pull: /Pull me away/.test(all), take: all.indexOf('If you take me off this now, the engine work stays half-done.') >= 0, voice: all.slice(Math.max(0, i - 400), i).indexOf('NL-MAREK-013') >= 0 }; })()")
-        ck(f'[{L}] Marek’s phone line no longer says "pull"; the old recording is not attached to it', not ln['pull'] and ln['take'] and not ln['voice'], ln)
+        ck(f'[{L}] Marek’s phone line no longer says "pull"; the old recording plays with it until the new take is in (11-20 decision)', not ln['pull'] and ln['take'] and ln['voice'], ln)
         ck(f'[{L}] no JavaScript errors', not errs, errs); pg.close()
     br.close()
 print(f'\n{sum(R)}/{len(R)} passed')

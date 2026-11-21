@@ -396,9 +396,9 @@ window.VOYAGE_CONTENT = {
       { who: 'claire', do: [{ log: { type: 'briefing_topic', data: { topic: 'voyage' } } }],
         voice: 'NL-CLAIRE-005', text: 'Morning, Captain. We reach Point Meridian at six, and that’s where we choose our route.' },
       { who: 'claire', do: [{ log: { type: 'briefing_topic', data: { topic: 'priority' } } }],
-        voice: 'NL-CLAIRE-006', text: 'Open sea is faster, but exposed to heavy seas. Sherrard Sound is sheltered, but fog could slow us. And there’s more work than hands today.' },
+        /* wording changed 11-20; the old take still plays until the new one is in (Xi Hu's decision) */ voice: 'NL-CLAIRE-006', text: 'The open-sea route is faster, but it leaves us more exposed to heavy seas. Sherrard Sound is sheltered, but fog could slow us. And there’s more work than hands today.' },
       { who: 'sam', do: [{ actor: { id: 'jonas', hide: true, exit: 'down' } }, { log: { type: 'briefing_topic', data: { topic: 'knock' } } }, { log: { type: 'briefing_topic', data: { topic: 'cargo' } } }],
-        voice: 'NL-SAM-007', text: 'Jonas heard knocking forward last night. I’d like Hold 2 checked.' },
+        /* wording changed 11-20; the old take still plays until the new one is in (Xi Hu's decision) */ voice: 'NL-SAM-007', text: 'Jonas heard knocking from somewhere forward, below deck, last night. I’d like Hold 2 checked.' },
       { who: 'marek', do: [{ log: { type: 'briefing_topic', data: { topic: 'engine' } } }],
         voice: 'NL-MAREK-004', text: 'The seawater intake’s overdue, too. It’s on the work board.' }
     ],
@@ -543,7 +543,7 @@ window.VOYAGE_CONTENT = {
     /* ── DIALOGUE · 14:10 Marek on the phone, and the replies after the decision ───────────────────── */
     /* 14:00 · The single conditional revision: what moving Marek would cost, then the spoken confirmation. */
     mid_marek_cost: [
-      { who: 'marek', note: 'on the engine-room phone', /* voice: 'NL-MAREK-013' — wording changed 11-17; re-enable when the new take is in */ text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. If you take me off this now, the engine work stays half-done.' }
+      { who: 'marek', note: 'on the engine-room phone', /* wording changed 11-17; the old take plays again until the new one is in (Xi Hu's decision 11-20) */ voice: 'NL-MAREK-013', text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. If you take me off this now, the engine work stays half-done.' }
     ],
     rev_moved: [
       { who: 'captain', text: 'Leave the engine work there, Marek. Sam needs your help securing the cargo.' },
@@ -826,7 +826,7 @@ window.VOYAGE_CONTENT = {
       { id: 'weather', label: 'Weather system coming; forecast a day old; Buoy 44-North silent', tasks: ['MF_RADIO', 'WX_LOG'],
         items: [{ talk: 'ask_claire:weather', label: 'Claire on the weather' }, { doc: 'EV_OLD_FAX', label: 'Old weather fax', note: 'expired, other sea area' },
           { talk: 'ask_claire:fax', label: 'Claire on the old fax' }] },
-      { id: 'knock', label: 'Jonas: knocking forward, below deck, in the night; source unknown', tasks: [],
+      { id: 'knock', label: 'Jonas: knocking from somewhere forward, below deck, in the night; source unknown', tasks: [],
         items: [{ doc: 'EV_NIGHT_LOG', label: 'Night log' }, { talk: 'ask_claire:night', label: 'Claire (points to the log)' },
           { talk: 'ask_sam:knock', label: 'Sam: racks or anchor chain' }, { talk: 'ask_marek:knock', label: 'Marek: anchor chain, since Day 3' }] },
       { id: 'cargo', label: 'Sam: Hold 2 securing; no check since Day 16', tasks: ['HOLD2'],

@@ -82,7 +82,7 @@ window.VOYAGE_CHART_TEXT = {
   read_q4: 'In your own words', read_q4s: 'optional, a line or two', read_q4need: 'a line, so the note says what you mean', read_nocards: 'Nothing collected yet.',
   read_preview: 'It will read', read_save: 'Save in pencil', read_cancel: 'Cancel', read_hint: 'Pick what worries you and how much attention it needs.', read_saved: 'Saved in pencil.',
   read_foot: 'When you make a decision, the read standing at that moment is copied beside it in ink.',
-  rw_hold2: 'Hold 2 supports', rw_weather: 'Tomorrow’s weather', rw_knock: 'Knocking forward at night', rw_engine: 'Engine cooling', rw_delivery: 'Delivery time', rw_instr: 'Instruments in the crates', rw_else: 'Something else…',
+  rw_hold2: 'Hold 2 supports', rw_weather: 'Tomorrow’s weather', rw_knock: 'Knocking from forward at night', rw_engine: 'Engine cooling', rw_delivery: 'Delivery time', rw_instr: 'Instruments in the crates', rw_else: 'Something else…',
   ra_watch: 'Worth watching', ra_soon: 'Needs attention soon', ra_wait: 'Can wait for now', ra_unsure: 'Not sure yet',
   // Decision trace (facilitators)
   trace_title: 'Decision trace', trace_help: 'Facilitator view. Read it as what this player had in front of them, not as a score. A good outcome is not evidence of a good decision.',

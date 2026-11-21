@@ -53,7 +53,8 @@ Finding things: `content/day23.js` and `src/core/engine.js` list their sections 
   thing must be done.
 - English and Simplified Chinese stay in step. A change to one is a change to both.
 - A voiced line whose wording changes no longer matches its recording: comment out its `voice:` id until a new take
-  exists (the line is then silent), and list the clip for re-recording.
+  exists (the line is then silent), and list the clip for re-recording. Exception decided 11-20: NL-CLAIRE-006, NL-SAM-007
+  and NL-MAREK-013 keep playing their old take over the new wording until the new recordings arrive.
 - Desktop is the main target. The opening and the Journal were also made usable on phones; the tests do not cover
   phone layouts, so check by eye before changing them.
 

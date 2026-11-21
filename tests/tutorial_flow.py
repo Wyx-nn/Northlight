@@ -30,7 +30,7 @@ def run(br, L):
         pg.click('.cb-crew[data-crew="SAM"]', force=True); pg.wait_for_timeout(150); pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(150); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]')
     pg.wait_for_timeout(500)
     a2 = pg.evaluate("""(() => ({ line: document.querySelector('#cb .cb-rp-msg').textContent.trim(), guides: [...document.querySelectorAll('#cb .cb-guide')].map(n => n.dataset.act || n.dataset.crew || 'slot'), run: document.querySelector('#cb [data-act=run]').disabled }))()""")
-    ck(f'[{L}] 3 Marek assigned by {"drag" if L == "en" else "tap"}: highlights gone from card and slot, Start Work is the next action, short confirmation', not a2['run'] and a2['guides'] == ['run'] and (a2['line'] == ('Different hands, different work. Who you assign affects what gets done and what can be reported.' if L == 'en' else '人不同，活也不同。你派谁去，决定了能做成什么、能报告什么。')), a2)
+    ck(f'[{L}] 3 Marek assigned by {"drag" if L == "en" else "tap"}: highlights gone from card and slot, Start Work is the next action, short confirmation', not a2['run'] and a2['guides'] == ['run'] and (a2['line'] == ('Different crew members have different skills. Who you assign affects what gets done and what can be reported.' if L == 'en' else '人不同，活也不同。你派谁去，决定了能做成什么、能报告什么。')), a2)
     if L == 'en': pg.screenshot(path='shots/final-3-day11-after.png')
     pg.click('#cb [data-act="run"]'); until(pg, lambda s: 'cb-debrief' in s['sheet'], 900); pg.wait_for_timeout(600)
     rep = pg.evaluate("document.getElementById('cb-debrief').innerText")

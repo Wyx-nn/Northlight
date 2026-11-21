@@ -376,7 +376,7 @@ window.VOYAGE_CONTENT = {
         rp_fixed_tag: 'Already on this task', crew_n: '{n} crew',
         rp_MAREK: 'Assign Marek beside Sam. Drag him into the empty slot, or select Marek and then the slot.',
         rp_slot: 'Now tap the empty place on “{task}”.',
-        rp_run: 'Different hands, different work. Who you assign affects what gets done and what can be reported.',
+        rp_run: 'Different crew members have different skills. Who you assign affects what gets done and what can be reported.',
         rp_wrong: 'In this replay, {name} goes into the empty place on “{task}”.',
         rp_fixed: '{name} is already on this task.',
         when_end: 'Day 11 · Terskel Cove, at anchor', h_end: 'Work report', sub_end: 'Reports describe what the crew actually checked and observed.',
