@@ -389,7 +389,45 @@
   // One block per paragraph with a little air between them; a short lead-in before a colon ("Stay on course:") is set bold.
   const histParas = text => String(text || '').split('\n').map(p => { const m = /^([^\d\s][^:：]{1,30}[:：])\s*(.*)$/.exec(p);
     return `<span class="hist-p">${m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(p)}</span>`; }).join('');
+  /* Day 11 recap as one Decision Snapshot (content: { history: { ..., snapshot: true } }). Presentation only: the two
+     records are discovered, filed and marked opened exactly as in the long form, and stay in Records & Log in full.
+     Nothing here can be chosen: the route sketch and the two options are a picture of a decision already made. */
+  const SNAP_ICON = {
+    delay: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+    fuel: '<path d="M7 20V6.5A1.5 1.5 0 0 1 8.5 5h5A1.5 1.5 0 0 1 15 6.5V20M5.5 20h11M8.5 9.5h5M15 11h1.5a1.5 1.5 0 0 1 1.5 1.5V16a1.2 1.2 0 0 0 2.4 0V9.5L18 7"/>',
+    cargo: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>'
+  };
+  function snapshotHtml() {
+    const ic = k => `<svg class="snap-ic" viewBox="0 0 24 24" aria-hidden="true">${SNAP_ICON[k]}</svg>`;
+    const map = `<svg class="snap-map" viewBox="0 0 340 170" role="img" aria-label="${esc(t('snap_map_alt'))}">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path class="snap-way is-not" d="M34 122 H306"/>
+        <path class="snap-way is-on" d="M34 122 C 86 122, 112 62, 170 56"/>
+        <path class="snap-way is-after" d="M170 56 C 232 60, 262 118, 306 122"/>
+      </g>
+      <circle class="snap-pt" cx="34" cy="122" r="5"/>
+      <g class="snap-cove"><circle cx="170" cy="56" r="9"/><path d="M170 50v11M165.5 58.5a4.5 4.5 0 0 0 9 0M167 52.5h6" fill="none"/></g>
+      <text class="snap-lb is-on" x="170" y="32" text-anchor="middle">${esc(t('snap_map_cove'))}</text>
+      <text class="snap-lb is-cost" x="170" y="96" text-anchor="middle">${esc(t('snap_map_cost'))}</text>
+      <text class="snap-lb is-not" x="170" y="142" text-anchor="middle">${esc(t('snap_map_stay'))}</text>
+      <text class="snap-lb is-fine" x="336" y="164" text-anchor="end">${esc(t('snap_map_note'))}</text>
+    </svg>`;
+    const opt = (k, on) => `<li class="snap-opt${on ? ' is-chosen' : ''}"><h4>${esc(t('snap_' + k + '_h'))}<span class="snap-tag">${on ? '✓ ' : ''}${esc(t(on ? 'snap_chosen' : 'snap_not'))}</span></h4><p>${esc(t('snap_' + k))}</p></li>`;
+    return `<h2 id="cb-history-title">${esc(t('snap_h'))}</h2><p class="cb-help">${esc(t('snap_sub'))}</p>
+      <article class="snap" data-hist-snapshot>
+        <div class="snap-top">
+          <div class="snap-say"><h3 class="snap-decision">${esc(t('snap_decision'))}</h3><p class="snap-sum">${esc(t('snap_sum'))}</p><p class="snap-note">${esc(t('snap_note'))}</p></div>
+          ${map}
+        </div>
+        <ul class="snap-out"><li>${ic('delay')}${esc(t('snap_delay'))}</li><li>${ic('fuel')}${esc(t('snap_fuel'))}</li><li>${ic('cargo')}${esc(t('snap_cargo'))}</li></ul>
+        <button type="button" class="snap-more" data-snap-toggle aria-expanded="false" aria-controls="snap-details">${esc(t('snap_more'))}</button>
+        <ul class="snap-details" id="snap-details" hidden>${opt('o1', false)}${opt('o2', true)}</ul>
+      </article>
+      <div class="cb-sheet-foot"><button type="button" class="cb-btn primary" data-close>${esc(t('history_go'))}</button></div>`;
+  }
+  let historySnap = false;
   function historyHtml() {
+    if (historySnap) return snapshotHtml();
     const items = historyCards.map(id => { const n = note(id), def = X.evidence[id] || {};
       return `<article class="note-card note--${esc(n.style || 'pencil')} cb-note cb-hist-card" data-hist="${esc(id)}"><div class="note-kind">${esc(t('kind_' + (def.histKind || (def.type === 'MEMORY' ? 'MEMORY' : 'EVIDENCE'))))}</div><h3 class="note-title">${esc(evTitle(id))}</h3><div class="note-head">${esc(n.heading)}</div><p class="note-text">${histParas(n.text)}</p></article>`; }).join('');
     return `<h2 id="cb-history-title">${esc(t('history_h'))}</h2><p class="cb-help">${esc(t('history_sub'))}</p>${items}
@@ -404,11 +442,20 @@
     const ids = ((o && o.cards) || []).filter(id => X.evidence[id]);
     const findings = [...((o && o.discoveries) || []), ...ids.map(id => ({ id, via: 'record' }))];
     await Promise.all(findings.map(({ id, via }) => discover(id, via)));
-    historyCards = ids; historyAt = now();
-    log('history_open', { day: curDay, cards: ids });
+    historyCards = ids; historyAt = now(); historySnap = !!(o && o.snapshot);
+    log('history_open', { day: curDay, cards: ids, view: historySnap ? 'snapshot' : 'records' });
     await new Promise(res => {
       historyDone = res;
-      const onClick = e => { if (e.target.closest('[data-close]')) closeSheet('cb-history', 'button'); };
+      const onClick = e => {
+        const tg = e.target.closest('[data-snap-toggle]');
+        if (tg) {   // show / hide the original options in place; nothing else changes
+          const box = document.getElementById('snap-details'), open = box.hidden;
+          box.hidden = !open; tg.setAttribute('aria-expanded', String(open)); tg.textContent = t(open ? 'snap_less' : 'snap_more');
+          log('history_details', { day: curDay, open });
+          return;
+        }
+        if (e.target.closest('[data-close]')) closeSheet('cb-history', 'button');
+      };
       sheet('cb-history', historyHtml(), onClick, () => withDay(dayOf(V.state.scene) || curDay, () => sheet('cb-history', historyHtml(), onClick, null, true)));
       ids.forEach(id => markOpened(id, 'journal'));
     });
