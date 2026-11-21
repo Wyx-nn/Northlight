@@ -402,18 +402,16 @@
     const map = `<svg class="snap-map" viewBox="0 0 340 170" role="img" aria-label="${esc(t('snap_map_alt'))}">
       <g fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path class="snap-way is-not" d="M34 122 H306"/>
-        <path class="snap-way is-on" d="M34 122 C 86 122, 112 62, 170 56"/>
-        <path class="snap-way is-after" d="M170 56 C 232 60, 262 118, 306 122"/>
+        <path class="snap-way is-on" d="M34 122 C 86 122, 112 62, 170 56 C 232 60, 262 118, 306 122"/>
       </g>
       <circle class="snap-pt" cx="34" cy="122" r="5"/>
       <g class="snap-cove"><circle cx="170" cy="56" r="9"/><path d="M170 50v11M165.5 58.5a4.5 4.5 0 0 0 9 0M167 52.5h6" fill="none"/></g>
       <text class="snap-lb is-on" x="170" y="32" text-anchor="middle">${esc(t('snap_map_cove'))}</text>
-      <text class="snap-lb is-cost" x="170" y="96" text-anchor="middle">${esc(t('snap_map_cost'))}</text>
       <text class="snap-lb is-not" x="170" y="142" text-anchor="middle">${esc(t('snap_map_stay'))}</text>
       <text class="snap-lb is-fine" x="336" y="164" text-anchor="end">${esc(t('snap_map_note'))}</text>
     </svg>`;
     const opt = (k, on) => `<li class="snap-opt${on ? ' is-chosen' : ''}"><h4>${esc(t('snap_' + k + '_h'))}<span class="snap-tag">${on ? '✓ ' : ''}${esc(t(on ? 'snap_chosen' : 'snap_not'))}</span></h4><p>${esc(t('snap_' + k))}</p></li>`;
-    return `<h2 id="cb-history-title">${esc(t('snap_h'))}</h2><p class="cb-help">${esc(t('snap_sub'))}</p>
+    return `<p class="snap-when">${esc(t('snap_when'))}</p><h2 id="cb-history-title">${esc(t('snap_h'))}</h2><p class="cb-help">${esc(t('snap_sub'))}</p>
       <article class="snap" data-hist-snapshot>
         <div class="snap-top">
           <div class="snap-say"><h3 class="snap-decision">${esc(t('snap_decision'))}</h3><p class="snap-sum">${esc(t('snap_sum'))}</p><p class="snap-note">${esc(t('snap_note'))}</p></div>

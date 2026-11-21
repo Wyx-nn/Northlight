@@ -155,17 +155,17 @@ window.VOYAGE_I18N.zh = {
         when_end: '第 11 天 · Terskel 海湾，抛锚', h_end: '工作报告', sub_end: '工作报告只记录船员实际检查和观察到的情况。',
         commitment: '接下来的安排：{text}', continue: '回到第 22 天',
         history_h: '船长手记 · 第 11 天', history_sub: '来自你的船长日志。这个决定当时已经定了。', kind_LOG: '日志记录', history_go: '继续',
-        snap_h: '第 11 天 · 已经作出的决定', snap_sub: '来自你的船长日志。',
+        snap_when: '航程早些时候', snap_h: '第 11 天 · 已经作出的决定', snap_sub: '来自你的船长日志。',
         snap_decision: '改道 Terskel 海湾',
         snap_sum: '你决定停船，把诊所物资箱从冷壁旁挪开，封好通风口，再驶入开阔海面。',
-        snap_delay: '延误约 5 小时', snap_fuel: '多耗了燃油', snap_cargo: '诊所物资已固定好',
+        snap_delay: '延误约 5 小时', snap_fuel: '多耗了燃油', snap_cargo: '货箱已在 Terskel 固定好',
         snap_note: '当时没有备用的诊所物资。',
         snap_more: '查看当时的两个方案', snap_less: '收起当时的方案',
         snap_o1_h: '保持原航向', snap_o1: '保住时间余量。在通风口下临时遮盖，每班检查一次货箱。临时遮盖未必撑得住。',
         snap_o2_h: '停靠 Terskel 海湾', snap_o2: '在平静水域把货箱从冷壁旁挪开，封好通风口。代价是约五小时、额外燃油，以及一段好天气。',
         snap_chosen: '已选', snap_not: '未选',
-        snap_map_stay: '保持原航向', snap_map_cove: 'Terskel 海湾', snap_map_cost: '+5 小时 · 额外燃油', snap_map_note: '示意图，不按比例',
-        snap_map_alt: '第 11 天两个方案的示意图。虚线是保持原航向，当时没有选。实线折向 Terskel 海湾，是你选的路线，代价是约五小时和额外燃油。'
+        snap_map_stay: '保持原航向', snap_map_cove: 'Terskel 海湾', snap_map_note: '示意图，不按比例',
+        snap_map_alt: '第 11 天两个方案的示意图。虚线是保持原航向，当时没有选。实线是你选的路线，折向 Terskel 海湾，之后回到原航线。'
       },
       text: {
         res_check: 'Sam 重新读了 4 号货箱：湿度 48%（上午是 70%）。',

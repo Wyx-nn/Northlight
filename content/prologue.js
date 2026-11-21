@@ -383,17 +383,17 @@ window.VOYAGE_CONTENT = {
         history_h: 'Captain’s Journal · Day 11', history_sub: 'From your log. This decision is already made.', kind_LOG: 'Log entry', history_go: 'Continue',
         // Day 11 recap shown as a Decision Snapshot (chart.js snapshotHtml). Presentation only: the evidence and log
         // records above are unchanged and stay in Records & Log.
-        snap_h: 'Day 11 · A Decision Made', snap_sub: 'From your captain’s log.',
+        snap_when: 'Earlier in the voyage', snap_h: 'Day 11 · A Decision Made', snap_sub: 'From your captain’s log.',
         snap_decision: 'Diverted to Terskel Cove',
         snap_sum: 'You stopped to move the clinic crates away from the cold wall and seal the vent before crossing open water.',
-        snap_delay: '~5 hours delay', snap_fuel: 'Extra fuel used', snap_cargo: 'Clinic cargo secured',
+        snap_delay: 'Delayed ~5 hours', snap_fuel: 'Extra fuel used', snap_cargo: 'Crates secured at Terskel',
         snap_note: 'No spare clinic supplies were available.',
         snap_more: 'View the original options', snap_less: 'Hide original options',
         snap_o1_h: 'Stay on Course', snap_o1: 'Keep the schedule buffer. Use a temporary cover under the vent and check the crates each shift. The patch might not last.',
         snap_o2_h: 'Stop at Terskel Cove', snap_o2: 'Move the crates away from the cold wall and seal the vent in sheltered water. Costs about five hours, extra fuel and good sailing weather.',
         snap_chosen: 'Chosen', snap_not: 'Not taken',
-        snap_map_stay: 'Stay on course', snap_map_cove: 'Terskel Cove', snap_map_cost: '+5 h · extra fuel', snap_map_note: 'Sketch, not to scale',
-        snap_map_alt: 'Sketch of the two options on Day 11. Staying on course, a dashed line, was not taken. The solid line bends to Terskel Cove, the route you chose, at a cost of about five hours and extra fuel.'
+        snap_map_stay: 'Stay on course', snap_map_cove: 'Terskel Cove', snap_map_note: 'Sketch, not to scale',
+        snap_map_alt: 'Sketch of the two options on Day 11. Staying on course, a dashed line, was not taken. The solid line, the route you chose, bends to Terskel Cove and then rejoins the course.'
       },
       text: {
         res_check: 'Sam re-read Crate 04: 48% humidity (70% this morning).',
