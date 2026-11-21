@@ -1,0 +1,78 @@
+# Northlight: The Final Passage — notes for Claude
+
+A static web game (no build step): `index.html` loads plain scripts in a fixed order. Team course project; several
+people edit this repository. README.md has the ownership table: read it before touching a file outside the task.
+
+## Run and test
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1      # then open http://127.0.0.1:8000/  (HTTP is required for the MP3s)
+python tests/run.py            # suites covering the files changed since origin/main (1–4 min)
+python tests/run.py --all      # everything, before a pull request (about 8 min)
+python tests/run.py --list     # what each suite covers
+```
+
+- Run the tests after every change and report the real counts. Say plainly what was not verified (real screens, sound).
+- `?start=<scene id>` starts at a scene (for example `?start=d23_brief`); `#en` / `#zh` sets the language.
+- Opening `index.html` as a local file is not supported: audio does not load, and stored session logs were seen to go
+  missing between page loads in headless tests (cause not established).
+
+## How the pieces load
+
+Order in `index.html` matters. Do not reorder it.
+
+1. `content/pack.js`, then `content/*.js` and `*.zh.js`: fill the registries `VOYAGE_CONTENT` (English) and
+   `VOYAGE_I18N.zh`. Every `.zh.js` mirrors its English file by id.
+2. `src/art/art.js`, then `src/core/engine.js`: scenes, dialogue, hotspots, guidance, settings, the event log (`Voyage`).
+3. Feature scripts extend the engine through `Voyage.registerAction` and `Voyage.onEvent`: `sfx`, `cards`, the board
+   (`chart.text.js`, `chart.hold2.js`, `chart.weather.js`, `chart.trace.js`, then `chart.js`), `morale`, `galley`,
+   `hud`, `map`, `coach`, audio, `telemetry`.
+
+The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
+what it needs. A part must load before `chart.js`.
+
+Finding things: `content/day23.js` and `src/core/engine.js` list their sections at the top; search for the banner text
+(`SCENE · 14:00`, `DIALOGUE · 17:45`, `SETTLEMENT · 14:00`, `── Hotspots`).
+
+## Do not change without an explicit request
+
+- **Settlement**: `resolveMid` / `resolveEnd` in `content/day23.js`, assignment eligibility, the one-reassignment rule,
+  morale events, hidden world generation. `tests/day23_settlement` compares nine plans with a recorded baseline; update
+  the baseline only when the change is intended, and say so.
+- **Evidence and log texts**: what a record says is what the crew actually observed. Do not add facts, sharpen a
+  finding, or let a card, label or picture state more than the record does.
+- **Ids**: scene, task, evidence and dialogue ids; voice clip ids.
+- **Event log**: event names and fields are used in playtest analysis. Add new events or fields; never rename or remove.
+- **Hidden state**: nothing shown to the player may reveal the hidden world or a result not yet reported.
+
+## Standing design decisions
+
+- No extra mandatory clicks, as little interruption as possible. Spoken opening lines are subtitles that play by
+  themselves and can be skipped line by line; the evidence reveal files itself.
+- Guidance appears when it is first useful, never during spoken lines or a card reveal. Dimming only where a single
+  thing must be done.
+- English and Simplified Chinese stay in step. A change to one is a change to both.
+- A voiced line whose wording changes no longer matches its recording: comment out its `voice:` id until a new take
+  exists (the line is then silent), and list the clip for re-recording. Exception decided 11-20: NL-CLAIRE-006, NL-SAM-007
+  and NL-MAREK-013 keep playing their old take over the new wording until the new recordings arrive.
+- Desktop is the main target. The opening and the Journal were also made usable on phones; the tests do not cover
+  phone layouts, so check by eye before changing them.
+
+## Things that are easy to get wrong
+
+- Crew hotspots are buttons inside `#actors` (they follow the animated figures); object hotspots are in `#hotspots`.
+  Both sit in `#scene-motion`, which also carries `has-spot`, `is-gazing` and the other motion classes.
+- The evidence reveal is a native `<dialog id="evidence-reveal">` shown with `showModal()`; while it is open the page
+  behind it is inert and global key handlers must not act.
+- Board and Journal text: English in `src/gameplay/chart.text.js`, a day's own `ui` block in `content/` wins over it,
+  Chinese under the same keys in `content/*.zh.js`.
+- `prefers-reduced-motion` shortens the engine's own waits (`D()` in engine.js); the tests use it to run faster.
+- The board ignores clicks for about half a second after it opens.
+
+## Working in this repository
+
+- Work on a branch; never commit to `main`. One purpose per branch.
+- Where a request conflicts with something a teammate built or an earlier decision, name the conflict and let the
+  person decide; do not pick a side silently.
+- Uncommitted work from an interrupted session may be in the tree: check `git status` first and sort finished from
+  half-finished before starting.

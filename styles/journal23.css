@@ -251,3 +251,28 @@
   .jr .jr-evrow { flex-direction: column; gap: 6px; }
   .jr .jr-evtext { width: 100%; }
 }
+
+/* ── [11-20] Board guidance: first-use hint, refused assignment on the task, 14:10 line, Rules guide ── */
+.jb .jb-hint { position: relative; display: block; width: fit-content; max-width: 100%; align-self: flex-start; margin: 10px 0 2px; padding: 7px 12px 6px; background: #1f2f4a; color: #f6efdf; border-radius: 4px; font: 700 14.5px/1.25 var(--f-body); }
+.jb .jb-hint::after { content: ""; position: absolute; left: 26px; bottom: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: #1f2f4a; }
+.jb .jb-hint + .cb-crewbar { margin-top: 12px; }
+.jb .cb-task .cb-why { margin: 10px 0 0; padding: 8px 10px; border-left: 4px solid #b0441d; background: #f3dfcf; color: #5a2410; font: 400 14.5px/1.35 var(--f-body); border-radius: 2px; }
+.jb .cb-task .cb-why b { font-weight: 700; }
+.jb[data-mode] .jb-sub .jb-link, .jb .jb-sub .jb-link { font-size: inherit; }
+#cb[data-mode="revise"] .jb-right .jb-sub { margin-top: 10px; padding: 9px 12px; border: 1px solid #b9a878; border-left: 4px solid #2f5d62; background: #f6efdf; border-radius: 3px; color: #24424b; }
+#cb-rules .cb-sheet-card { width: min(520px, 100%); }
+#cb-rules .rg-title { margin: 0 0 12px; font: 700 28px/1.1 var(--f-serif, 'Alegreya', Georgia, serif); letter-spacing: 0; text-transform: none; }
+.rg-steps { list-style: none; margin: 0; padding: 4px 18px; background: #efe6d2; color: #2a2a26; border: 1px solid #cdbf9c; border-radius: 4px; box-shadow: 0 2px 0 #b9a878; counter-reset: rg; }
+.rg-steps li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: center; padding: 13px 0; counter-increment: rg; }
+.rg-steps li + li { border-top: 1px solid #cdbf9c; }
+.rg-ic { width: 44px; height: 44px; fill: none; stroke: #24424b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rg-ic .f { fill: #e7c98f; stroke: none; } .rg-ic .d { stroke-dasharray: 2.5 3; } .rg-ic .r { stroke: #b0441d; }
+.rg-steps b { display: block; font: 700 19px/1.2 var(--f-serif, 'Alegreya', Georgia, serif); color: #1f2a2e; }
+.rg-steps b::before { content: counter(rg) ". "; color: #8a6a2c; }
+.rg-steps span { display: block; margin-top: 2px; font: 400 15.5px/1.4 var(--f-body); }
+.rg-more { margin: 12px 0 0; padding: 6px 0; border: 0; background: none; color: #e7c98f; font: 700 14.5px/1.2 var(--f-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rg-more::before { content: "▸"; display: inline-block; margin-right: 6px; text-decoration: none; }
+.rg-more[aria-expanded="true"]::before { content: "▾"; }
+.rg-more:focus-visible { outline: 2px solid #e7c98f; outline-offset: 3px; border-radius: 3px; }
+.rg-list { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 6px; font: 400 15px/1.4 var(--f-body); color: #dfe5e1; }
+:root:lang(zh) #cb-rules .rg-title, :root:lang(zh) .rg-steps b { font-family: 'Songti SC', 'Noto Serif SC', SimSun, serif; }

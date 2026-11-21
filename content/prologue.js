@@ -100,8 +100,11 @@ window.VOYAGE_CONTENT = {
       ],
       onFirstEnter: [
         { title: { kicker: 'July 1998. Northern Waters.', text: 'DAY 22', sub: 'M/S Cormorant', ms: 2800 } },
-        { dialogue: 'opening' },
-        { guide: { id: 'p_logbook', target: 'logbook' } }
+        // The opening lines play by themselves as subtitles. `hold` keeps the room closed while they run, so the opening
+        // is followed first: each line can be moved on early (Space, Enter, →, the Next button or a click on the line),
+        // × closes them all. The Journal is offered and lit once they are over (engine.js Hotspots.render, Guide.quiet).
+        { guide: { id: 'p_logbook', target: 'logbook' } },
+        { dialogue: 'opening', mode: 'ambient', hold: true }
       ],
       hotspots: [
         { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],
@@ -144,7 +147,9 @@ window.VOYAGE_CONTENT = {
         { title: { kicker: 'Eleven days earlier', text: 'DAY 11', sub: 'Forward hold' } },
         { dialogue: 'hold_intro' },
         // Reveal the crew's finding and the two Day 11 records together, then show the records in full.
-        { history: { day: 'prologue', discoveries: [{ id: 'EV_P_CRATE04', via: 'dialogue' }], cards: ['EV_P_OPTIONS', 'EV_P_LOG_1130'] } },
+        // `snapshot` only changes how this recap is shown (one compact Decision Snapshot). The two records are still filed in
+        // full in the Journal exactly as before.
+        { history: { day: 'prologue', discoveries: [{ id: 'EV_P_CRATE04', via: 'dialogue' }], cards: ['EV_P_OPTIONS', 'EV_P_LOG_1130'], snapshot: true } },
         { goto: 'd11_cove', transition: 'fade' }
       ],
       hotspots: []
@@ -167,7 +172,8 @@ window.VOYAGE_CONTENT = {
         { chart: 'plan', day: 'prologue' },
         { artState: { secured: true }, fade: 900 },
         { resolve: 'finish', day: 'prologue' },
-        { chart: 'report_end', day: 'prologue' },
+        // [11-20] The result is shown as a Work Debrief over the scene (chart.js openDebrief), not as the full-page report.
+        { chart: 'report_end', day: 'prologue', view: 'debrief' },
         { set: { cove_done: true } },
         { goto: 'd22_wheelhouse_return', transition: 'memory-out' }
       ],
@@ -248,7 +254,8 @@ window.VOYAGE_CONTENT = {
   dialogues: {
     /* Scene 01: the coffee joke, Marek on the speaking tube, and Claire's logbook handoff. */
     opening: [
-      // The stage actions run with their lines. The logbook guide follows the conversation.
+      // AMBIENT: subtitles while the player can already look around. The stage actions run with their lines; if the player
+      // leaves early, the state ones (Sam on stage, the mugs) still apply (engine.js relocateActions).
       { who: 'sam', do: [{ actor: { id: 'sam', show: true, enter: 'up' } }],
         voice: 'NL-SAM-001', text: 'Don’t touch the wheel. I filled the mug way too high.' },
       { who: 'sam', do: [{ effect: 'roll' }, { sfx: 'creak', wait: false }, { actor: { id: 'sam', prop: 'none' } }, { actor: { id: 'claire', prop: 'mug' } }, { artState: { mug: true } }],
@@ -369,19 +376,39 @@ window.VOYAGE_CONTENT = {
         rp_fixed_tag: 'Already on this task', crew_n: '{n} crew',
         rp_MAREK: 'Assign Marek beside Sam. Drag him into the empty slot, or select Marek and then the slot.',
         rp_slot: 'Now tap the empty place on “{task}”.',
-        rp_run: 'Different hands, different work. Who you assign affects what gets done and what can be reported.',
+        rp_run: 'Different crew members have different skills. Who you assign affects what gets done and what can be reported.',
         rp_wrong: 'In this replay, {name} goes into the empty place on “{task}”.',
         rp_fixed: '{name} is already on this task.',
         when_end: 'Day 11 · Terskel Cove, at anchor', h_end: 'Work report', sub_end: 'Reports describe what the crew actually checked and observed.',
         commitment: 'Continuing plan: {text}', continue: 'Back to Day 22',
-        history_h: 'Captain’s Journal · Day 11', history_sub: 'From your log. This decision is already made.', kind_LOG: 'Log entry', history_go: 'Continue'
+        history_h: 'Captain’s Journal · Day 11', history_sub: 'From your log. This decision is already made.', kind_LOG: 'Log entry', history_go: 'Continue',
+        // Day 11 recap shown as a Decision Snapshot (chart.js snapshotHtml). Presentation only: the evidence and log
+        // records above are unchanged and stay in Records & Log.
+        snap_when: 'Earlier in the voyage', snap_h: 'Day 11 · A Decision Made', snap_sub: 'From your captain’s log.',
+        snap_decision: 'Diverted to Terskel Cove',
+        snap_sum: 'You stopped to move the clinic crates away from the cold wall and seal the vent before crossing open water.',
+        snap_delay: 'Delayed ~5 hours', snap_fuel: 'Extra fuel used', snap_cargo: 'Crates secured at Terskel',
+        snap_note: 'No spare clinic supplies were available.',
+        snap_more: 'View the original options', snap_less: 'Hide original options',
+        snap_o1_h: 'Stay on Course', snap_o1: 'Keep the schedule buffer. Use a temporary cover under the vent and check the crates each shift. The patch might not last.',
+        snap_o2_h: 'Stop at Terskel Cove', snap_o2: 'Move the crates away from the cold wall and seal the vent in sheltered water. Costs about five hours, extra fuel and good sailing weather.',
+        snap_chosen: 'Chosen', snap_not: 'Not taken',
+        snap_map_stay: 'Stay on course', snap_map_cove: 'Terskel Cove', snap_map_note: 'Sketch, not to scale',
+        snap_map_alt: 'Sketch of the two options on Day 11. Staying on course, a dashed line, was not taken. The solid line, the route you chose, bends to Terskel Cove and then rejoins the course.'
       },
       text: {
         res_check: 'Sam re-read Crate 04: 48% humidity (70% this morning).',
         res_crates: 'Crates moved away from the cold wall and secured.',
         res_vent: 'Marek sealed the vent.',
-        plan_checks: 'Sam will check Crate 04 every four hours.'
+        plan_checks: 'Sam will check Crate 04 every four hours.',
+        // Work Debrief wording (chart.js debriefHtml). Shorter forms of the three result lines above, nothing added:
+        // who moved the crates is not recorded, so no one is credited with it.
+        db_kicker: 'Day 11 · Work report', db_where: 'Terskel Cove · At anchor', db_title: 'Forward Hold — Cargo Protected', db_go: 'Return to Day 22',
+        db_vent: 'Vent sealed.', db_check: 'Crate 04 humidity: 48% (70% this morning).',
+        db_sam: 'Re-read Crate 04', db_marek: 'Sealed the vent'
       },
+      debrief: { kicker: 'db_kicker', where: 'db_where', go: 'db_go',
+        tasks: { PROTECT_CARGO: { title: 'db_title', order: ['res_crates', 'res_vent', 'res_check'], lines: { res_vent: 'db_vent', res_check: 'db_check' }, crew: { SAM: 'db_sam', MAREK: 'db_marek' } } } },
       // Fixed result: what happened at Terskel Cove, whatever was tried on the board. Every line is part of the task above.
       resolve(step) {
         if (step !== 'finish') return {};

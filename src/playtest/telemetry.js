@@ -32,6 +32,8 @@
     const id = V.state.scene || '', sc = V.content.scenes[id] || {}, b = document.getElementById('cb'), mode = b && !b.hidden ? b.dataset.mode : null;
     if (!V.state.started) return 'start_screen';
     if (/^d24_/.test(id)) return 'day24_preview';
+    const db = document.getElementById('cb-debrief');   // Work Debrief: the report_end result shown as a sheet
+    if (db && !db.hidden) return sc.dayKey === 'prologue' ? 'tutorial_report' : 'day_report';
     if (mode === 'route') return 'route_decision';
     if (mode === 'revise') return 'revision';
     if (mode === 'report_mid') return 'work_report';

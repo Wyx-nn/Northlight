@@ -599,3 +599,61 @@ button.cb-slot.is-open:hover { border-color: var(--signal); color: var(--ink); }
 .cb-hist-card .hist-p { display: block; margin-bottom: 6px; }
 .cb-hist-card .hist-p:last-child { margin-bottom: 0; }
 .cb-hist-card .hist-p b { font-weight: 700; }
+
+/* ── Day 11 recap: one Decision Snapshot (chart.js snapshotHtml) ── */
+#cb-history .cb-sheet-card:has(.snap) { width: min(760px, 100%); }
+.snap-when { margin: 0 0 4px; font: 600 12px/1.2 var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--signal, #e7c98f); }
+.snap-when + h2 { margin-bottom: 4px; }
+.snap { margin-top: 12px; padding: 18px 20px 14px; border-radius: 4px; background: #efe6d2; color: #2a2a26; border: 1px solid #cdbf9c; box-shadow: 0 2px 0 #b9a878; }
+.snap-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 8px 20px; align-items: center; }
+#cb-history .snap .snap-decision { margin: 0 0 8px; font: 700 28px/1.15 var(--f-serif, 'Alegreya', Georgia, serif); letter-spacing: 0; text-transform: none; color: #1f2a2e; }
+.snap-sum { margin: 0; font: 400 16px/1.45 var(--f-body); }
+.snap-note { margin: 10px 0 0; padding-left: 10px; border-left: 3px solid #b0441d; font: italic 400 14.5px/1.4 var(--f-serif, 'Alegreya', Georgia, serif); color: #5b4a36; }
+.snap-map { display: block; width: 100%; height: auto; }
+.snap-way { stroke: #2f5d62; stroke-width: 3; }
+.snap-way.is-not { stroke: #8c8672; stroke-width: 2; stroke-dasharray: 3 7; }
+.snap-pt { fill: #1f2a2e; }
+.snap-cove circle { fill: #efe6d2; stroke: #2f5d62; stroke-width: 2.5; }
+.snap-cove path { stroke: #2f5d62; stroke-width: 1.6; stroke-linecap: round; }
+.snap-lb { font: 700 14px var(--f-body); fill: #1f2a2e; }
+.snap-lb.is-not { font-weight: 400; fill: #6f6a5a; }
+.snap-lb.is-fine { font: 400 10.5px var(--f-mono); fill: #8c8672; }
+.snap-out { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid #cdbf9c; display: flex; flex-wrap: wrap; gap: 8px 26px; font: 700 15px/1.2 var(--f-body); color: #24424b; }
+.snap-out li { display: flex; align-items: center; gap: 8px; }
+.snap-ic { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.snap-more { margin-top: 12px; padding: 6px 0; border: 0; background: none; color: #6b4a22; font: 700 14px/1.2 var(--f-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.snap-more::before { content: "▸"; text-decoration: none; display: inline-block; margin-right: 6px; }
+.snap-more[aria-expanded="true"]::before { content: "▾"; }
+.snap-more:focus-visible { outline: 2px solid #b0441d; outline-offset: 3px; border-radius: 3px; }
+.snap-details { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.snap-opt { padding: 10px 12px; border: 1px dashed #b9a878; border-radius: 4px; }
+.snap-opt.is-chosen { border-style: solid; border-color: #2f5d62; background: #e4d9bf; }
+#cb-history .snap .snap-opt h4 { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; font: 700 17px/1.2 var(--f-serif, 'Alegreya', Georgia, serif); letter-spacing: 0; text-transform: none; color: #1f2a2e; }
+.snap-tag { font: 600 11px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: #6f6a5a; }
+.snap-opt.is-chosen .snap-tag { color: #2f5d62; }
+.snap-opt p { margin: 0; font: 400 14px/1.45 var(--f-body); }
+@media (max-width: 640px) { .snap-top, .snap-details { grid-template-columns: 1fr; } .snap-decision { font-size: 22px; } }
+
+/* ── Work Debrief (chart.js openDebrief): results of the work as one compact sheet over the scene ── */
+#cb-debrief .cb-sheet-card { width: min(560px, 100%); }
+.db-paper { background: #efe6d2; color: #2a2a26; border: 1px solid #cdbf9c; border-radius: 4px; box-shadow: 0 2px 0 #b9a878; padding: 20px 24px 18px; }
+.db-item + .db-item { margin-top: 18px; padding-top: 16px; border-top: 2px solid #cdbf9c; }
+.db-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.db-kick { margin: 0; font: 600 12px/1.2 var(--f-mono); letter-spacing: .14em; text-transform: uppercase; color: #7a6a48; }
+.db-stamp { font: 700 11px/1 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #6b5a2c; border: 1.5px solid currentColor; border-radius: 3px; padding: 5px 8px; transform: rotate(-2deg); white-space: nowrap; }
+.db-stamp.s-completed { color: #2f5d62; }
+#cb-debrief .db-item h2 { margin: 10px 0 2px; font: 700 30px/1.1 var(--f-serif, 'Alegreya', Georgia, serif); letter-spacing: 0; text-transform: none; color: #1f2a2e; outline: 0; }
+.db-where { margin: 0; font: 400 15px/1.3 var(--f-body); color: #5b5546; }
+.db-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid #cdbf9c; }
+.db-lab { margin: 0 0 6px; font: 600 11px/1.2 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #7a6a48; }
+.db-done { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font: 400 16px/1.4 var(--f-body); }
+.db-done li { padding-left: 22px; position: relative; }
+.db-done li::before { content: "✓"; position: absolute; left: 0; color: #2f5d62; font-weight: 700; }
+.db-crew { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0; padding: 0; list-style: none; }
+.db-crew li { flex: 1 1 200px; padding: 7px 10px; background: #f6efdf; border: 1px solid #d8cba9; border-left: 4px solid var(--c); border-radius: 3px; font: 400 15px/1.3 var(--f-body); }
+.db-crew b { font-weight: 700; color: #1f2a2e; margin-right: 4px; }
+.db-follow p:not(.db-lab) { margin: 0; font: italic 400 16px/1.4 var(--f-serif, 'Alegreya', Georgia, serif); color: #3b3527; }
+:root:lang(zh) #cb-debrief .db-item h2 { font-family: 'Songti SC', 'Noto Serif SC', SimSun, serif; }
+:root:lang(zh) .db-kick, :root:lang(zh) .db-lab, :root:lang(zh) .db-stamp { letter-spacing: .06em; }
+:root:lang(zh) .db-follow p:not(.db-lab) { font-style: normal; }
+@media (max-width: 520px) { .db-paper { padding: 16px 16px 14px; } #cb-debrief .db-item h2 { font-size: 25px; } }

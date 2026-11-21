@@ -387,6 +387,10 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
 .amb-name { font: 700 max(12px, calc(var(--u) * 14))/1 var(--f-body); letter-spacing: .08em; color: var(--sh-mist); margin-right: .7em; }
 .amb-x { width: 44px; height: 44px; margin: -8px -10px -8px 0; padding: 0; font-size: 20px; color: var(--sh-mist); border-radius: 6px; }
 .amb-x:hover, .amb-x:focus-visible { color: var(--sh-text); background: rgba(255, 255, 255, .08); }
+/* Next line: moves the current subtitle on early. The subtitle text itself does the same on a click. */
+.amb-line { pointer-events: auto; cursor: pointer; }
+.amb-next { pointer-events: auto; flex: none; width: 44px; height: 44px; margin: -8px 0 -8px 6px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--sh-mist); font-size: 24px; line-height: 1; cursor: pointer; }
+.amb-next:hover, .amb-next:focus-visible { color: var(--sh-text); background: rgba(255, 255, 255, .08); }
 
 /* ── Journal board: same layout, shell type for headings ─────────────── */
 .cb { background:

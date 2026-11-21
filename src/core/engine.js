@@ -6,6 +6,34 @@
  * window.VOYAGE_I18N (other languages, same structure) and window.VOYAGE_ART (pictures).
  * No story text lives here. Public API on window.Voyage (see the bottom of this file).
  */
+/*
+ * SECTIONS, in file order (search for "── <name>"):
+ *   Settings (remembered per browser when storage is available)
+ *   Language
+ *   State
+ *   Event log (stable IDs only; English labels kept for readability)
+ *   Generic "advance" input: click/tap on the stage, Space, Enter, →
+ *   Conditions and actions
+ *   Ambient sound (synthesised; no audio files)
+ *   HUD
+ *   Actors (placeholder crew figures)
+ *   Hotspots
+ *   Dialogue
+ *   [V2] Dialogue delivery
+ *   Close-ups, notes, title cards
+ *   Document inspector [v0.9]
+ *   Transitions
+ *   Scenes
+ *   Built-in actions
+ *   Tutorial prompt banner (operational hints only)
+ *   Contextual guidance (onboarding UI, not story)
+ *   Idle nudge and "Look around"
+ *   Panels: settings, history, test summary
+ *   Chapters (combined build): where Start begins
+ *   Language switching: redraw what is on screen, keep all state
+ *   Wiring
+ *   Public API for extension and testing
+ */
 (function () {
   'use strict';
 
@@ -84,7 +112,7 @@
     optional: 'Optional hotspots', none_opened: 'None opened', dialogue: 'Dialogue', lines_adv: '{n} lines advanced', early: '{n} finished early', median: 'median {s} s on screen', auto_n: '{n} automatic',
     reply: 'Reply chosen', hints: 'Hints', look_n: 'Look around ×{n}', nudge_n: 'idle nudges ×{n}', back_btn: 'Back button', empty_clicks: 'Clicks on empty spots', lang_used: 'Language used',
     scene: 'Scene', time: 'Time', not_started: 'Not started',
-    g_pause: 'Pause', g_resume: 'Resume', g_replay: 'Replay', g_skip: 'Skip', g_progress: '{i} / {n}', hide_subtitles: 'Hide subtitles', not_shown: '(not shown)',
+    g_pause: 'Pause', g_resume: 'Resume', g_replay: 'Replay', g_skip: 'Skip', g_progress: '{i} / {n}', hide_subtitles: 'Hide subtitles', next_line: 'Next line', not_shown: '(not shown)',
     hud_map: 'Map', hud_voyage: 'Voyage', tl_day: 'Day {d}', tl_due: 'Day 28, 07:30 ST',
     tl_label: '{day} of the voyage. Delivery deadline: {due}. This shows time passed, not distance travelled.',
     k_talk: 'Conversation', k_inspect: 'Opens a document', k_leave: 'Ends the conversation', choose_hint: 'Choose a reply. Number keys work too.',
@@ -393,6 +421,8 @@
     render() {
       this.clear();
       if (!State.started || State.busy || State.ended) return;
+      // Subtitles played with { hold: true } keep the room closed until they end or the player closes them (×).
+      if (Ambient.run && Ambient.run.hold) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
       const available = (sc.hotspots || []).filter(h => test(h.when));
       const target = available.find(h => Guide.isTarget(h));
@@ -793,28 +823,42 @@
     stop() { if (this.cur) { try { this.cur.pause(); } catch (_) { /* ignore */ } this.cur = null; } }
   };
 
-  /* AMBIENT: subtitles over the scene, one line after another, no Next and no input captured. Hotspots stay live. */
+  /* AMBIENT: subtitles over the scene, one line after another, no Next and no input captured. Hotspots stay live, unless
+     the content asks for { hold: true }: then the scene's hotspots are not offered until the lines end or are closed. */
   const Ambient = {
     el: null, run: null,
     node() {
       if (this.el) return this.el;
       const n = document.createElement('div');
       n.id = 'ambient'; n.className = 'ambient'; n.hidden = true;
-      n.innerHTML = '<p class="amb-line" role="status" aria-live="polite"></p><button type="button" class="amb-x"><span aria-hidden="true">×</span></button>';
+      n.innerHTML = '<p class="amb-line" role="status" aria-live="polite"></p><button type="button" class="amb-next"><span aria-hidden="true">›</span></button><button type="button" class="amb-x"><span aria-hidden="true">×</span></button>';
       n.querySelector('.amb-x').addEventListener('click', e => { e.stopPropagation(); this.stop('dismissed'); });
+      // Move the current line on early: the Next button or a click on the subtitle itself (never a click on the scene).
+      n.querySelector('.amb-next').addEventListener('click', e => { e.stopPropagation(); this.skipLine('button'); });
+      n.querySelector('.amb-line').addEventListener('click', e => { e.stopPropagation(); this.skipLine('click'); });
       // In the frame next to the tutorial prompt, like it: over the bottom of the stage, below the stage on an upright phone.
       dom.frame.insertBefore(n, dom.dlg);
       return (this.el = n);
     },
-    play(lines, id, tp) {
+    play(lines, id, tp, opt) {
       const prev = this.stop('replaced');
-      const r = { id, tp, scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null };
+      const r = { id, tp, hold: !!(opt && opt.hold), scene: State.scene, items: (lines || []).map((ln, i) => ({ ln, tl: tp.concat(i), idx: String(i) })), i: 0, timer: 0, cur: null, gen: 0, key: null };
       this.run = r;
-      Log.log('dialogue_start', { dialogue: id, lines: r.items.length, mode: 'ambient' });
+      r.key = Input.push(() => this.skipLine('key'));   // Space, Enter or → while the subtitles are running
+      Log.log('dialogue_start', { dialogue: id, lines: r.items.length, mode: 'ambient', ...(r.hold ? { hold: true } : {}) });
+      if (r.hold) Hotspots.render();
       Promise.resolve(prev).then(() => this.next(r));
+    },
+    // The player moves the current line on before its voice or reading time is up. The rest still plays by itself.
+    skipLine(src) {
+      const r = this.run; if (!r || !r.cur || Dialogue.blocking() || overlayOpen()) return;
+      clearTimeout(r.timer); Voice.stop(); r.gen++;
+      Log.log('ambient_line_skipped', { dialogue: r.id, line: r.cur.idx, input: src });
+      r.i = r.items.indexOf(r.cur) + 1; this.next(r);
     },
     async next(r) {
       if (this.run !== r) return;
+      const gen = r.gen;
       if (Dialogue.blocking() || overlayOpen()) { r.timer = setTimeout(() => this.next(r), 400); return; }   // never over a blocking line
       if (r.i >= r.items.length) return this.finish(r, 'end');
       const it = r.items[r.i];
@@ -822,14 +866,14 @@
       it.shown = true;
       Markers.clear();
       if (it.ln.do) await run(it.ln.do);
-      if (this.run !== r) return;
+      if (this.run !== r || r.gen !== gen) return;
       const text = this.draw(it);
       Actors.speaking(it.ln.who || null);
       Dialogue.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'ambient' });
       Log.log('line_shown', { dialogue: r.id, line: it.idx, who: it.ln.who || 'narration', chars: text.length, mode: 'ambient' });
       const v = await Voice.play(it.ln);
-      if (this.run !== r) return;
-      r.timer = setTimeout(() => { if (this.run !== r) return; r.i++; this.next(r); }, (v || readMs(text)) + READ.gap);
+      if (this.run !== r || r.gen !== gen) return;
+      r.timer = setTimeout(() => { if (this.run !== r || r.gen !== gen) return; r.i++; this.next(r); }, (v || readMs(text)) + READ.gap);
     },
     draw(it) {
       const r = this.run; if (!r) return '';
@@ -838,6 +882,7 @@
       const parts = res.group || [res];
       n.querySelector('.amb-line').innerHTML = parts.map(p => `<span class="amb-part"${p.ch ? ` style="--c:${esc(p.ch.color)}"` : ''}>${p.name ? `<b class="amb-name">${esc(p.name)}</b>` : ''}<span class="amb-text">${esc(p.text)}</span></span>`).join('');
       const x = n.querySelector('.amb-x'); x.setAttribute('aria-label', ui('hide_subtitles')); x.title = ui('hide_subtitles');
+      const nx = n.querySelector('.amb-next'); nx.setAttribute('aria-label', ui('next_line')); nx.title = ui('next_line');
       if (n.hidden) { n.hidden = false; void n.offsetWidth; }
       n.classList.add('is-on');
       return res.text;
@@ -845,20 +890,22 @@
     relocalize() { if (this.run && this.run.cur) this.draw(this.run.cur); },
     finish(r, how) {
       if (this.run !== r) return;
-      clearTimeout(r.timer); this.run = null; this.hide();
+      clearTimeout(r.timer); this.run = null; this.hide(); Input.pop(r.key);
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how });
+      if (r.hold) Hotspots.render();
       Guide.afterAmbient();
     },
     hide() { const n = this.el; if (n) { n.classList.remove('is-on'); n.hidden = true; } Actors.speaking(null); Markers.clear(); },
     // Stop now (a blocking line, a note, a scene change, the player's ×). Lines not shown yet keep their state actions.
     async stop(reason) {
       const r = this.run; if (!r) return;
-      this.run = null; clearTimeout(r.timer); Voice.stop(); this.hide();
+      this.run = null; clearTimeout(r.timer); Voice.stop(); this.hide(); Input.pop(r.key);
       const rest = r.items.slice(r.cur ? r.items.indexOf(r.cur) + 1 : r.i).filter(it => !it.shown && !(it.ln.if && !test(it.ln.if)));
       for (const it of rest) Dialogue.history.push({ ln: it.ln, tl: it.tl, memory: dom.frame.classList.contains('is-memory'), mode: 'ambient', skipped: true });
       Log.log('ambient_stopped', { dialogue: r.id, reason, shown: r.items.filter(it => it.shown).map(it => it.idx), not_shown: rest.map(it => it.idx) });
       Log.log('dialogue_end', { dialogue: r.id, mode: 'ambient', how: reason });
       if (State.scene === r.scene) for (const it of rest) await relocateActions(it.ln.do, 'ambient_' + reason);
+      if (r.hold) Hotspots.render();
       Guide.afterAmbient();
     }
   };
@@ -1049,6 +1096,20 @@
       const n = C.notes[this.cur]; if (!n) return '';
       const z = at(['notes', this.cur]);
       const heading = pick(n, z, 'heading') || '', text = pick(n, z, 'text') || '';
+      /* Historical evidence card (content: notes.<id>.card): the same record laid out as date and source → what was
+         found at the time → any note on it. Presentation only: `text` above stays the full record (Journal, Records &
+         Log, the log's `chars`), and the card must not say more than that text does. */
+      const k = pick(n, z, 'card');
+      if (k) {
+        const art = n.card && n.card.art, src = art && window.VOYAGE_CARD_ART && window.VOYAGE_CARD_ART[art.key];
+        const fig = src ? `<svg class="hist-fig" viewBox="${art.crop.join(' ')}" role="img" aria-label="${esc(k.artAlt || '')}"><image href="${esc(src.src)}" width="${src.w}" height="${src.h}"/></svg>` : '';
+        dom.note.innerHTML = `<div class="note-card note-hist" role="note"><div class="hist-paper">
+          <p class="hist-kick">${esc(k.kicker)}</p><span class="hist-src">${esc(k.source)}</span>
+          <div class="hist-body${fig ? '' : ' no-fig'}"><div><p class="hist-lab">${esc(k.foundLabel)}</p><h2 class="hist-find">${esc(k.finding)}</h2><p class="hist-det">${esc(k.detail)}</p></div>${fig}</div>
+          ${k.pencil ? `<div class="hist-pencil"><p class="hist-lab">${esc(k.pencilLabel)}</p><p class="hist-hand">${esc(k.pencil)}</p></div>` : ''}
+        </div><div class="hist-foot"><span class="hist-go">${esc(ui('continue'))}</span></div></div>`;
+        return [k.kicker, k.source, k.finding, k.detail, k.pencil].filter(Boolean).join('. ');
+      }
       dom.note.innerHTML = `<div class="note-card note--${esc(n.style || 'pencil')}" role="note"><div class="note-head">${esc(heading)}</div><p class="note-text">${esc(text)}</p><div class="note-foot">${esc(ui('continue'))}</div></div>`;
       return (heading ? heading + '. ' : '') + text;
     },
@@ -1060,7 +1121,7 @@
       dom.dlgSr.textContent = this.draw();
       dom.note.hidden = false; void dom.note.offsetWidth; dom.note.classList.add('is-open');
       const t = Log.now();
-      Log.log('note_shown', { id, chars: n.text.length });
+      Log.log('note_shown', { id, chars: n.text.length, ...(n.card ? { view: 'card' } : {}) });
       await waitAdvance();
       Log.log('note_closed', { id, read_ms: Log.now() - t });
       dom.note.classList.remove('is-open'); await sleep(D(220));
@@ -1318,7 +1379,7 @@
 
   /* ── Built-in actions ───────────────────────────────────────────────── */
   // [V2] { dialogue: id, mode: 'ambient' } returns at once; { mode: 'grouped' } waits until the conversation ends or is skipped.
-  registerAction('dialogue', (id, a) => (a && a.mode === 'ambient' ? Ambient.play(C.dialogues[id], id, ['dialogues', id])
+  registerAction('dialogue', (id, a) => (a && a.mode === 'ambient' ? Ambient.play(C.dialogues[id], id, ['dialogues', id], { hold: a.hold })
     : a && a.mode === 'grouped' ? Dialogue.playGrouped(C.dialogues[id], id, ['dialogues', id])
     : Dialogue.play(C.dialogues[id], id, ['dialogues', id])));
   registerAction('inspect', id => Inspect.open(id));
