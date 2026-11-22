@@ -33,7 +33,25 @@
  *     is played, the state held here once it has been handed off (see above). Day 23's state is never written to from
  *     here. Nothing here writes to the game, to storage or to the log, and no game system reads this state yet.
  *   - It does not settle anything. `resolveMid` / `resolveEnd` are untouched; this only restates their results.
- *   - It has no UI, no Day 24/25 rules, no mandatory queue, no incident or recovery operations, no morale rules.
+ *   - It has no UI, no Day 24/25 rules, no mandatory queue, no assignment scheduler.
+ *
+ * Incidents and Recovery (Phase 3B): the contract and PURE transitions only. Nothing in the game calls them yet.
+ *   Record   shared.incidents[] = { id, actor, counterpart, storyId, day, actualMoraleLoss, status: PENDING | RECOVERED }
+ *            and nothing else. Recovered records stay as history. Schema version unchanged (the array was already there).
+ *   Rules    An Incident is a specific narrative event that happened: only a story id in the definitions handed in (the
+ *            production registry INCIDENT_DEFS is EMPTY: no Day 23-25 Incident is approved yet) and only when the
+ *            occurrence is confirmed. A task outcome, a reassignment or unfinished work is never one. At most one new
+ *            Incident per game day; an actor with a Pending Incident takes no second penalty; the loss stored is what
+ *            was actually deducted after clamping. Recovery: optional, from the day after, no deadline, once only,
+ *            gives back at most that actual loss, never more than the upper bound allows, never a bonus.
+ *   Purity   registerIncident / applyRecovery take a state and return a NEW state (or the reason for refusing, with an
+ *            unchanged copy). They never touch the stored active state, Voyage.persistent, VoyageMorale, the HUD,
+ *            storage or the log. Making the result the live state, and showing it, is Phase 3C.
+ *   Bounds   The morale bounds are not part of the state: the caller passes them (ctx.bounds = { min, max }, in the
+ *            game: meta.morale). Without them nothing is computed.
+ *   People   Date eligibility comes from the record and the day alone (recoveryEligibility). Whether somebody is free
+ *            is NOT known here: recoveryPersonnel() only evaluates an assignment context supplied by the future task
+ *            system, and applyRecovery() needs that system's confirmed completion.
  *
  * API (window.VoyageCampaign), all pure functions except `snapshotNow`:
  *   create(defs)              empty Campaign State from the game's definitions (crew, tasks, deadline day)
@@ -44,6 +62,11 @@
  *   snapshotNow()             convenience: collects the live inputs (window.VoyageDays, Voyage) and calls fromDay23
  *   handoffToDay24(src?)      the one-time Day 23 → Day 24 handoff: { ok, activated, reason, state }. See above.
  *   isActive() / active() / playerView() / openCores() / handoffStatus()   controlled reads of the stored state (copies)
+ *   playerViewOf(state)       the same player-facing projection for a state passed in (pure)
+ *   registerIncident(state, occurrence, ctx)   -> { ok, changed, reason, errors, state, incident, morale }
+ *   recoveryEligibility(state, incidentId?)    -> per Incident: status, eligible_by_date, reason; personnel NOT_CHECKED
+ *   recoveryPersonnel(state, incidentId, assignmentContext)   -> who of the people involved the given context leaves free
+ *   applyRecovery(state, completion, ctx)      -> { ok, changed, reason, errors, state, incident, morale, restored }
  *   coreDefinition(def)       a Core definition with its lifecycle dates (mandatory day = first available day + 2).
  *                             Builds a definition only; it does not register a Core with create() or validate() (see CORE_DEFS).
  *
@@ -296,7 +319,8 @@
 
   /* ── 3 · validate ─────────────────────────────────────────────────────────────────────────────────── */
   const STAGE_STATES = ['DONE', 'NOT_DONE', 'NOT_REQUIRED'];
-  function validate(st) {
+  // opts.bounds = { min, max } (optional): also checks morale and Incident losses against the morale bounds.
+  function validate(st, opts) {
     const e = [], bad = m => e.push(m);
     if (!st || typeof st !== 'object') return { ok: false, errors: ['not an object'] };
     if (st.schema !== SCHEMA) bad('schema');
@@ -363,7 +387,7 @@
     st.commitments.forEach(c => { if (!c.id || !c.source || c.status !== 'PENDING' && c.status !== 'KEPT' && c.status !== 'MISSED') bad('commitment ' + (c.id || '?')); });
     const r = st.shared.reassignment;
     if (typeof r.used !== 'boolean' || r.allowance !== REASSIGNMENT.allowance) bad('reassignment');
-    if (!Array.isArray(st.shared.incidents)) bad('incidents');
+    incidentProblems(st, opts).forEach(bad);
     // the hidden world must not appear anywhere outside `world`
     const outside = JSON.stringify(Object.assign({}, st, { world: null }));
     Object.values(st.world.hidden || {}).forEach(v => { if (typeof v === 'string' && v && outside.includes(v)) bad('hidden value "' + v + '" appears outside world'); });
@@ -484,9 +508,10 @@
   const openCores = () => (ACTIVE ? Object.values(ACTIVE.cores).filter(c => c.lifecycle === 'OPEN').map(c => ({ id: c.id, core_id: c.core_id, mandatory_day: c.mandatory_day, remaining: c.remaining.slice() })) : []);
   /* Player-facing projection. No hidden world. Open work is limited to what the crew has established: for a Hold 2
      nobody inspected, the player is owed "inspect it", not a securing job for a defect no one has seen. */
-  function playerView() {
-    if (!ACTIVE) return null;
-    const st = clone(ACTIVE); delete st.world;
+  const playerView = () => (ACTIVE ? playerViewOf(ACTIVE) : null);
+  function playerViewOf(state) {
+    if (!isObj(state)) return null;
+    const st = clone(state); delete st.world;
     const seen = st.knowledge.hold2.inspected;
     return { schema: st.schema, version: st.version, day: st.voyage.day, transition: st.transition, route: st.voyage.route, deadline: st.voyage.deadline,
       cores: Object.values(st.cores).filter(c => c.lifecycle !== 'LEGACY_EXCLUDED').map(c => ({ id: c.id, core_id: c.core_id, resolved: c.resolved, mandatory_day: c.mandatory_day,
@@ -504,6 +529,134 @@
     window.Voyage.onEvent(e => { if (e && e.type === 'scene_enter' && /^d24_/.test(e.scene || '')) handoffToDay24(); });
   }
 
-  window.VoyageCampaign = { SCHEMA, VERSION, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  /* ── 7 · Incidents and Recovery (Phase 3B): contract and pure transitions. Not wired to any scene. ──────────────── */
+  const INCIDENT_DEFS = {};                    // production registry of approved Incident story events: none approved yet
+  const INCIDENT_STATUS = ['PENDING', 'RECOVERED'];
+  const INCIDENT_KEYS = ['id', 'actor', 'counterpart', 'storyId', 'day', 'actualMoraleLoss', 'status'];
+  const RETIRED_MORALE_IDS = ['D23_MAREK_INTERRUPTED', 'D23_MAREK_EXTRA_WORK'];   // never an Incident story id
+  const BONUS_KEYS = ['bonus', 'delta', 'restore', 'amount', 'morale'];           // a Recovery completion may not carry any
+  const str = v => typeof v === 'string' && v.length > 0;
+  const okBounds = b => isObj(b) && Number.isFinite(b.min) && Number.isFinite(b.max) && b.min <= b.max;
+  // What is wrong with shared.incidents (used by validate). Empty list when sound; an empty array is sound.
+  function incidentProblems(st, opts) {
+    const e = [], list = st.shared && st.shared.incidents, b = opts && opts.bounds;
+    if (!Array.isArray(list)) return ['incidents'];
+    if (b !== undefined && !okBounds(b)) e.push('incidents: invalid morale bounds given');
+    const day = st.voyage.day, ids = new Set(), stories = new Set(), days = new Set(), pending = new Set(), v = st.shared.morale.value;
+    if (okBounds(b) && v != null && (!Number.isFinite(v) || v < b.min || v > b.max)) e.push('morale: value outside the bounds');
+    list.forEach((x, n) => {
+      const t = 'incident ' + (isObj(x) && str(x.id) ? x.id : '#' + n);
+      if (!isObj(x)) return e.push(t + ': not a record');
+      const extra = Object.keys(x).filter(k => !INCIDENT_KEYS.includes(k)), missing = INCIDENT_KEYS.filter(k => !(k in x));
+      if (extra.length || missing.length) e.push(t + ': fields ' + (missing.length ? 'missing ' + missing.join(',') : '') + (extra.length ? ' unexpected ' + extra.join(',') : ''));
+      if (!str(x.id)) e.push(t + ': id'); else if (ids.has(x.id)) e.push(t + ': duplicate id'); else ids.add(x.id);
+      if (!str(x.storyId) || RETIRED_MORALE_IDS.includes(x.storyId)) e.push(t + ': storyId'); else if (stories.has(x.storyId)) e.push(t + ': the same story event twice'); else stories.add(x.storyId);
+      if (!str(x.actor) || !st.crew[x.actor]) e.push(t + ': actor is not a crew member');
+      if (x.counterpart !== null && (!str(x.counterpart) || !st.crew[x.counterpart] || x.counterpart === x.actor)) e.push(t + ': counterpart');
+      if (!Number.isInteger(x.day) || x.day < 1) e.push(t + ': day');
+      else if (!Number.isInteger(day) || x.day > day) e.push(t + ': dated after the current day');
+      else if (days.has(x.day)) e.push(t + ': a second Incident on day ' + x.day); else days.add(x.day);
+      if (!Number.isFinite(x.actualMoraleLoss) || x.actualMoraleLoss < 0 || (okBounds(b) && x.actualMoraleLoss > b.max - b.min)) e.push(t + ': impossible actualMoraleLoss');
+      if (!INCIDENT_STATUS.includes(x.status)) e.push(t + ': status');
+      else if (x.status === 'PENDING' && str(x.actor)) { if (pending.has(x.actor)) e.push(t + ': ' + x.actor + ' already has a Pending Incident'); else pending.add(x.actor); }
+    });
+    return e;
+  }
+  const refuse = (st, reason, errors) => ({ ok: false, changed: false, reason, errors: errors || [], state: isObj(st) ? clone(st) : null, incident: null, morale: null });
+  // Common entry check of both reducers: a state, usable bounds, and a state that validates with them.
+  function entry(state, ctx) {
+    if (!isObj(state) || !isObj(state.shared) || !isObj(state.voyage) || !isObj(state.crew)) return refuse(null, 'INVALID_STATE', ['not a Campaign State']);
+    if (!isObj(ctx) || !okBounds(ctx.bounds)) return refuse(state, 'NO_MORALE_BOUNDS');
+    let v; try { v = validate(state, { bounds: ctx.bounds }); } catch (x) { return refuse(state, 'INVALID_STATE', [String(x && x.message || x)]); }
+    if (!v.ok) return refuse(state, 'INVALID_STATE', v.errors.slice(0, 8));
+    if (!Number.isFinite(state.shared.morale.value)) return refuse(state, 'MORALE_UNKNOWN');
+    return null;
+  }
+  /* A. Register a confirmed Incident.
+       occurrence { id, storyId, actor, counterpart (or null), day, confirmed: true }
+       ctx        { bounds: { min, max }, definitions: { storyId: { actor, counterpart (or null), delta (< 0) } } }
+                  definitions default to the production registry, which is empty.
+     Submitting the same occurrence again returns ok with changed: false and deducts nothing. */
+  function registerIncident(state, occurrence, ctx) {
+    const no = entry(state, ctx); if (no) return no;
+    const o = occurrence, defs = isObj(ctx.definitions) ? ctx.definitions : INCIDENT_DEFS;
+    if (!isObj(o) || !str(o.id) || !str(o.storyId)) return refuse(state, 'INVALID_OCCURRENCE');
+    if (RETIRED_MORALE_IDS.includes(o.storyId) || !Object.prototype.hasOwnProperty.call(defs, o.storyId)) return refuse(state, 'STORY_NOT_APPROVED');
+    const d = defs[o.storyId];
+    if (!isObj(d) || !str(d.actor) || !Number.isFinite(d.delta) || d.delta >= 0) return refuse(state, 'INVALID_DEFINITION');
+    if (o.confirmed !== true) return refuse(state, 'OCCURRENCE_NOT_CONFIRMED');
+    const cp = o.counterpart == null ? null : o.counterpart, dcp = d.counterpart == null ? null : d.counterpart, list = state.shared.incidents;
+    const sameId = list.find(x => x.id === o.id);
+    if (sameId) {
+      if (sameId.storyId === o.storyId && sameId.actor === o.actor && sameId.counterpart === cp && sameId.day === o.day)
+        return { ok: true, changed: false, reason: 'ALREADY_REGISTERED', errors: [], state: clone(state), incident: clone(sameId), morale: { before: state.shared.morale.value, after: state.shared.morale.value } };
+      return refuse(state, 'INCIDENT_ID_CONFLICT');
+    }
+    if (list.some(x => x.storyId === o.storyId)) return refuse(state, 'STORY_ALREADY_REGISTERED');
+    if (o.actor !== d.actor || !state.crew[o.actor]) return refuse(state, 'INVALID_ACTOR');
+    if (cp !== dcp || (cp !== null && (!str(cp) || !state.crew[cp] || cp === o.actor))) return refuse(state, 'INVALID_COUNTERPART');
+    if (!Number.isInteger(o.day) || o.day !== state.voyage.day) return refuse(state, 'INVALID_DAY');
+    if (list.some(x => x.day === o.day)) return refuse(state, 'DAILY_INCIDENT_LIMIT');
+    if (list.some(x => x.actor === o.actor && x.status === 'PENDING')) return refuse(state, 'ACTOR_HAS_PENDING_INCIDENT');
+    const b = ctx.bounds, before = state.shared.morale.value, after = Math.max(b.min, Math.min(b.max, before + d.delta));
+    const next = clone(state), rec = { id: o.id, actor: o.actor, counterpart: cp, storyId: o.storyId, day: o.day, actualMoraleLoss: before - after, status: 'PENDING' };
+    next.shared.morale.value = after; next.shared.incidents.push(rec);
+    const v = validate(next, { bounds: b }); if (!v.ok) return refuse(state, 'INVALID_RESULT', v.errors.slice(0, 8));
+    return { ok: true, changed: true, reason: null, errors: [], state: next, incident: clone(rec), morale: { before, after } };
+  }
+  /* B. Recovery eligibility by date. Says nothing about people or dispatch: `personnel` is always NOT_CHECKED here,
+     and an eligible Incident stays PENDING until applyRecovery() is given a confirmed completion. */
+  function recoveryEligibility(state, incidentId) {
+    if (!isObj(state) || !isObj(state.shared) || !Array.isArray(state.shared.incidents) || !isObj(state.voyage)) return [];
+    const day = state.voyage.day;
+    return state.shared.incidents.filter(x => isObj(x) && (incidentId == null || x.id === incidentId)).map(x => {
+      const done = x.status === 'RECOVERED', byDate = !done && Number.isInteger(day) && Number.isInteger(x.day) && day > x.day;
+      return { id: x.id, actor: x.actor, counterpart: x.counterpart, storyId: x.storyId, day: x.day, status: x.status, first_eligible_day: Number.isInteger(x.day) ? x.day + 1 : null,
+        eligible_by_date: byDate, reason: done ? 'ALREADY_RECOVERED' : byDate ? 'ELIGIBLE_BY_DATE' : 'NOT_BEFORE_NEXT_DAY', personnel: 'NOT_CHECKED', completed: done };
+    });
+  }
+  /* Personnel interface for the future task system. context { day, crew: { ID: { primary_used, mandatory_work } } } is
+     that system's statement of who is committed today; nothing is assumed for anyone it does not mention. The people who
+     can carry a Recovery are the actor and the counterpart (assignable crew only). The Captain taking part in the
+     conversation uses no assignment and is not evaluated here. */
+  function recoveryPersonnel(state, incidentId, context) {
+    const el = recoveryEligibility(state, incidentId)[0];
+    if (!el || incidentId == null) return { ok: false, reason: 'UNKNOWN_INCIDENT', candidates: [] };
+    if (el.completed) return { ok: false, reason: 'ALREADY_RECOVERED', candidates: [] };
+    if (!el.eligible_by_date) return { ok: false, reason: 'NOT_BEFORE_NEXT_DAY', candidates: [] };
+    if (!isObj(context) || !isObj(context.crew) || !Number.isInteger(context.day)) return { ok: false, reason: 'NO_ASSIGNMENT_CONTEXT', candidates: [] };
+    if (context.day !== state.voyage.day) return { ok: false, reason: 'CONTEXT_FOR_ANOTHER_DAY', candidates: [] };
+    const candidates = [el.actor, el.counterpart].filter(id => str(id) && state.crew[id]).map(id => {
+      const c = context.crew[id];
+      if (!state.crew[id].assignable) return { id, available: false, reason: 'NOT_ASSIGNABLE' };
+      if (!isObj(c) || typeof c.primary_used !== 'boolean' || typeof c.mandatory_work !== 'boolean') return { id, available: null, reason: 'NOT_IN_CONTEXT' };
+      return c.primary_used ? { id, available: false, reason: 'PRIMARY_ASSIGNMENT_USED' } : c.mandatory_work ? { id, available: false, reason: 'MANDATORY_WORK' } : { id, available: true, reason: null };
+    });
+    const any = candidates.some(c => c.available === true);
+    return { ok: any, reason: any ? null : candidates.some(c => c.available === null) ? 'AVAILABILITY_UNKNOWN' : 'NOBODY_AVAILABLE', candidates };
+  }
+  /* C. Apply a Recovery the task system has confirmed as carried out.
+       completion { incidentId, actor, day, confirmed: true, performedBy, usedPrimaryAssignment: true }
+       ctx        { bounds: { min, max } }
+     Gives back at most the Incident's actual loss, never above the upper bound (possibly 0), and closes the record. */
+  function applyRecovery(state, completion, ctx) {
+    const no = entry(state, ctx); if (no) return Object.assign(no, { restored: 0 });
+    const c = completion, R = (reason, errors) => Object.assign(refuse(state, reason, errors), { restored: 0 });
+    if (!isObj(c) || !str(c.incidentId)) return R('INVALID_COMPLETION');
+    if (BONUS_KEYS.some(k => c[k] !== undefined)) return R('RECOVERY_CANNOT_GRANT_BONUS');
+    const inc = state.shared.incidents.find(x => x.id === c.incidentId);
+    if (!inc) return R('UNKNOWN_INCIDENT');
+    if (inc.status === 'RECOVERED') return R('ALREADY_RECOVERED');
+    if (c.confirmed !== true || c.usedPrimaryAssignment !== true) return R('RECOVERY_NOT_CONFIRMED');
+    if (c.actor !== inc.actor || !str(c.performedBy) || !state.crew[c.performedBy] || !state.crew[c.performedBy].assignable || (c.performedBy !== inc.actor && c.performedBy !== inc.counterpart)) return R('INVALID_CREW');
+    if (!Number.isInteger(c.day) || c.day !== state.voyage.day) return R('INVALID_DAY');
+    if (c.day <= inc.day) return R('SAME_DAY_RECOVERY');
+    const b = ctx.bounds, before = state.shared.morale.value, after = Math.min(b.max, before + inc.actualMoraleLoss), next = clone(state);
+    next.shared.morale.value = after; const rec = next.shared.incidents.find(x => x.id === inc.id); rec.status = 'RECOVERED';
+    const v = validate(next, { bounds: b }); if (!v.ok) return R('INVALID_RESULT', v.errors.slice(0, 8));
+    return { ok: true, changed: true, reason: null, errors: [], state: next, incident: clone(rec), morale: { before, after }, restored: after - before };
+  }
+
+  window.VoyageCampaign = { SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay };
 })();
