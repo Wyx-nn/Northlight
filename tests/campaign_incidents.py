@@ -160,6 +160,28 @@ JS = r"""(() => {
     valueOver: K.validate(setMorale(s25two, B.max + 1), { bounds: B }).ok, valueUnder: K.validate(setMorale(s25two, B.min - 1), { bounds: B }).ok, badBounds: K.validate(s25two, { bounds: { min: 1 } }).ok };
   o.goodStates = [base, s1, s25, s25two, sRec, far, low.state, K.create({ crew: VoyageDays.DAYS.d23.crew, tasks: VoyageDays.DAYS.d23.tasks, day: 23 }), K.snapshotNow()].map(s => [K.validate(s).ok, K.validate(s, { bounds: B }).ok || s.shared.morale.value == null]);
   o.futureOnEmptyDay = K.validate(withInc(() => {}, Object.assign(C(s25two), { voyage: Object.assign(C(s25two.voyage), { day: null }) }))).ok;
+  // Review of 6e52681 · crew references that are only inherited object names, a record that is not PENDING, non-finite numbers
+  const PROTO = ['toString', 'constructor', 'hasOwnProperty', 'valueOf', '__proto__'];
+  o.proto = PROTO.map(name => { const pd = { bounds: B, definitions: { TEST_ONLY_P: { actor: name, counterpart: null, delta: -1 }, TEST_ONLY_Q: { actor: 'SAM', counterpart: name, delta: -1 } } };
+    const ra = K.registerIncident(base, occ('T-P', 'TEST_ONLY_P', name, null, 24), pd), rc = K.registerIncident(base, occ('T-Q', 'TEST_ONLY_Q', 'SAM', name, 24), pd);
+    return [name, K.validate(withInc(i => { i[0].actor = name; })).ok, K.validate(withInc(i => { i[0].counterpart = name; })).ok, ra.ok, ra.reason, J(ra.state) === frozen, rc.ok, rc.reason, J(rc.state) === frozen,
+      K.applyRecovery(s25, done('T-INC-1', 'SAM', 25, name), ctx).reason, K.recoveryPersonnel(withInc(i => { i[0].counterpart = name; }, s25), 'T-INC-1', ctxFree).candidates.map(c => c.id)]; });
+  const odd = withInc(i => { i[0].status = 'OPEN'; }, s25);
+  o.notPending = { elig: K.recoveryEligibility(odd)[0], pers: K.recoveryPersonnel(odd, 'T-INC-1', ctxFree), rec: K.applyRecovery(odd, comp, ctx).reason };
+  const NUM = { nan: NaN, inf: Infinity, negInf: -Infinity }, live2 = (st, fn) => { const s = C(st); fn(s); return s; };            // set after the JSON copy: JSON would turn these into null
+  o.numbers = Object.fromEntries(Object.entries(NUM).map(([k, n]) => [k, {
+    boundsMin: [K.registerIncident(base, o1, { bounds: { min: n, max: 10 }, definitions: DEFS }).reason, K.applyRecovery(s25, comp, { bounds: { min: n, max: 10 } }).reason, K.validate(s25, { bounds: { min: n, max: 10 } }).ok],
+    boundsMax: [K.registerIncident(base, o1, { bounds: { min: 0, max: n }, definitions: DEFS }).reason, K.applyRecovery(s25, comp, { bounds: { min: 0, max: n } }).reason, K.validate(s25, { bounds: { min: 0, max: n } }).ok],
+    delta: K.registerIncident(base, occ('T-N', 'TEST_ONLY_N', 'SAM', null, 24), { bounds: B, definitions: { TEST_ONLY_N: { actor: 'SAM', counterpart: null, delta: n } } }).reason,
+    value: (() => { const s = live2(base, x => { x.shared.morale.value = n; }), r = K.registerIncident(s, o1, ctx); return [r.ok, r.reason, K.validate(s, { bounds: B }).ok]; })(),
+    loss: (() => { const s = live2(s25, x => { x.shared.incidents[0].actualMoraleLoss = n; }), r = K.applyRecovery(s, comp, ctx); return [r.ok, r.reason, r.restored, K.validate(s).ok, K.validate(s, { bounds: B }).ok]; })(),
+    incDay: K.validate(live2(s25, x => { x.shared.incidents[0].day = n; })).ok, occDay: K.registerIncident(base, occ('T-INC-1', 'TEST_ONLY_SAM_SNAPS', 'SAM', 'MAREK', n), ctx).reason, compDay: K.applyRecovery(s25, done('T-INC-1', 'SAM', n, 'SAM'), ctx).reason }]));
+  // Recovery can never return more than the recorded loss: every start value, effect size and later morale level
+  o.sweep = (() => { let cases = 0, bad = 0; for (let v = B.min; v <= B.max; v++) for (let d = -1; d >= -12; d--) for (let lvl = B.min; lvl <= B.max; lvl++) {
+      const r = K.registerIncident(setMorale(base, v), occ('T-S', 'TEST_ONLY_S', 'SAM', null, 24), { bounds: B, definitions: { TEST_ONLY_S: { actor: 'SAM', counterpart: null, delta: d } } }), loss = r.incident.actualMoraleLoss;
+      const x = K.applyRecovery(setMorale(adv(r.state, 25), lvl), done('T-S', 'SAM', 25, 'SAM'), ctx), y = K.applyRecovery(x.state, done('T-S', 'SAM', 25, 'SAM'), ctx); cases++;
+      if (!r.ok || loss !== v - r.state.shared.morale.value || loss > -d || loss < 0 || !x.ok || x.restored < 0 || x.restored > loss || x.state.shared.morale.value !== lvl + x.restored || x.state.shared.morale.value > B.max || y.ok || y.restored !== 0 || y.state.shared.morale.value !== x.state.shared.morale.value) bad++; }
+    return { cases, bad }; })();
   // 19 · the player-facing projection
   const pv = K.playerViewOf(sRec), pvTwo = K.playerViewOf(far), hidden = Object.values(base.world.hidden).filter(v => typeof v === 'string' && v);
   o.view = { hidden, noWorld: !('world' in pv) && !('world' in pvTwo), leak: hidden.filter(v => J(pv).includes(v) || J(pvTwo).includes(v) || J(K.recoveryEligibility(far)).includes(v) || J(r1).replace(J(r1.state), '').includes(v)), inc: pvTwo.incidents, morale: pvTwo.morale.value,
@@ -249,6 +271,15 @@ with sync_playwright() as p:
     bb = o['badBounds']
     ck('18 with bounds: a loss larger than the whole scale and a morale value outside the scale are rejected; an Incident on a state with no current day is rejected', bb == {'lossOverRange': False, 'lossOverRangeNoBounds': True, 'valueOver': False, 'valueUnder': False, 'badBounds': False} and o['futureOnEmptyDay'] is False, [bb, o['futureOnEmptyDay']])
     ck('18 valid states stay valid: empty Incident arrays (new state, Day 23 snapshot, Day 24), Pending, Recovered, mixed, zero-loss', all(a and b_ for a, b_ in o['goodStates']) and len(o['goodStates']) == 9, o['goodStates'])
+    # review of 6e52681
+    ck('[review] a crew reference must be one of the state\'s own crew ids: inherited object names (toString, constructor, ...) are rejected as actor, counterpart and performer, by validate() and by both reducers',
+       len(o['proto']) == 5 and all(x[1] is False and x[2] is False and x[3] is False and x[4] == 'INVALID_ACTOR' and x[5] and x[6] is False and x[7] == 'INVALID_COUNTERPART' and x[8] and x[9] == 'INVALID_CREW' and x[10] == ['SAM'] for x in o['proto']), o['proto'])
+    n = o['notPending']
+    ck('[review] only a PENDING record is ever eligible: a record with another status is NOT_PENDING for eligibility and personnel, and Recovery refuses the state', n['elig']['eligible_by_date'] is False and n['elig']['reason'] == 'NOT_PENDING' and n['elig']['completed'] is False and n['pers'] == {'ok': False, 'reason': 'NOT_PENDING', 'candidates': []} and n['rec'] == 'INVALID_STATE', n)
+    ck('[review] NaN, Infinity and -Infinity are rejected everywhere a number is read: bounds, effect size, morale value, recorded loss, days',
+       all(v['boundsMin'] == ['NO_MORALE_BOUNDS', 'NO_MORALE_BOUNDS', False] and v['boundsMax'] == ['NO_MORALE_BOUNDS', 'NO_MORALE_BOUNDS', False] and v['delta'] == 'INVALID_DEFINITION' and v['value'] == [False, 'INVALID_STATE', False]
+           and v['loss'] == [False, 'INVALID_STATE', 0, False, False] and v['incDay'] is False and v['occDay'] == 'INVALID_DAY' and v['compDay'] == 'INVALID_DAY' for v in o['numbers'].values()) and len(o['numbers']) == 3, o['numbers'])
+    ck(f"[review] across {o['sweep']['cases']} combinations of start value, effect size and later morale, the recorded loss is what was deducted, Recovery never returns more than it, never passes the maximum, and a repeat returns 0", o['sweep']['cases'] == 11 * 12 * 11 and o['sweep']['bad'] == 0, o['sweep'])
     # 19
     v = o['view']
     ck('19 the player-facing projection of a state with Incidents has no hidden world and leaks no hidden value; nor do the operation results or eligibility', v['hidden'] and v['noWorld'] and v['leak'] == [] and v['nullView'] is None, v['leak'])

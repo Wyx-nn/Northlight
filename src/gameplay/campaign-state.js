@@ -536,6 +536,9 @@
   const RETIRED_MORALE_IDS = ['D23_MAREK_INTERRUPTED', 'D23_MAREK_EXTRA_WORK'];   // never an Incident story id
   const BONUS_KEYS = ['bonus', 'delta', 'restore', 'amount', 'morale'];           // a Recovery completion may not carry any
   const str = v => typeof v === 'string' && v.length > 0;
+  // A crew reference is an id the state's own crew list holds. (`crew[id]` alone would also accept inherited names such
+  // as "toString" or "constructor".)
+  const isCrew = (st, id) => str(id) && isObj(st.crew) && Object.prototype.hasOwnProperty.call(st.crew, id) && isObj(st.crew[id]);
   const okBounds = b => isObj(b) && Number.isFinite(b.min) && Number.isFinite(b.max) && b.min <= b.max;
   // What is wrong with shared.incidents (used by validate). Empty list when sound; an empty array is sound.
   function incidentProblems(st, opts) {
@@ -551,8 +554,8 @@
       if (extra.length || missing.length) e.push(t + ': fields ' + (missing.length ? 'missing ' + missing.join(',') : '') + (extra.length ? ' unexpected ' + extra.join(',') : ''));
       if (!str(x.id)) e.push(t + ': id'); else if (ids.has(x.id)) e.push(t + ': duplicate id'); else ids.add(x.id);
       if (!str(x.storyId) || RETIRED_MORALE_IDS.includes(x.storyId)) e.push(t + ': storyId'); else if (stories.has(x.storyId)) e.push(t + ': the same story event twice'); else stories.add(x.storyId);
-      if (!str(x.actor) || !st.crew[x.actor]) e.push(t + ': actor is not a crew member');
-      if (x.counterpart !== null && (!str(x.counterpart) || !st.crew[x.counterpart] || x.counterpart === x.actor)) e.push(t + ': counterpart');
+      if (!isCrew(st, x.actor)) e.push(t + ': actor is not a crew member');
+      if (x.counterpart !== null && (!isCrew(st, x.counterpart) || x.counterpart === x.actor)) e.push(t + ': counterpart');
       if (!Number.isInteger(x.day) || x.day < 1) e.push(t + ': day');
       else if (!Number.isInteger(day) || x.day > day) e.push(t + ': dated after the current day');
       else if (days.has(x.day)) e.push(t + ': a second Incident on day ' + x.day); else days.add(x.day);
@@ -593,8 +596,8 @@
       return refuse(state, 'INCIDENT_ID_CONFLICT');
     }
     if (list.some(x => x.storyId === o.storyId)) return refuse(state, 'STORY_ALREADY_REGISTERED');
-    if (o.actor !== d.actor || !state.crew[o.actor]) return refuse(state, 'INVALID_ACTOR');
-    if (cp !== dcp || (cp !== null && (!str(cp) || !state.crew[cp] || cp === o.actor))) return refuse(state, 'INVALID_COUNTERPART');
+    if (o.actor !== d.actor || !isCrew(state, o.actor)) return refuse(state, 'INVALID_ACTOR');
+    if (cp !== dcp || (cp !== null && (!isCrew(state, cp) || cp === o.actor))) return refuse(state, 'INVALID_COUNTERPART');
     if (!Number.isInteger(o.day) || o.day !== state.voyage.day) return refuse(state, 'INVALID_DAY');
     if (list.some(x => x.day === o.day)) return refuse(state, 'DAILY_INCIDENT_LIMIT');
     if (list.some(x => x.actor === o.actor && x.status === 'PENDING')) return refuse(state, 'ACTOR_HAS_PENDING_INCIDENT');
@@ -610,9 +613,10 @@
     if (!isObj(state) || !isObj(state.shared) || !Array.isArray(state.shared.incidents) || !isObj(state.voyage)) return [];
     const day = state.voyage.day;
     return state.shared.incidents.filter(x => isObj(x) && (incidentId == null || x.id === incidentId)).map(x => {
-      const done = x.status === 'RECOVERED', byDate = !done && Number.isInteger(day) && Number.isInteger(x.day) && day > x.day;
+      // Only a PENDING record can be eligible. A record with any other status is not offered for Recovery (validate() rejects it).
+      const done = x.status === 'RECOVERED', byDate = x.status === 'PENDING' && Number.isInteger(day) && Number.isInteger(x.day) && day > x.day;
       return { id: x.id, actor: x.actor, counterpart: x.counterpart, storyId: x.storyId, day: x.day, status: x.status, first_eligible_day: Number.isInteger(x.day) ? x.day + 1 : null,
-        eligible_by_date: byDate, reason: done ? 'ALREADY_RECOVERED' : byDate ? 'ELIGIBLE_BY_DATE' : 'NOT_BEFORE_NEXT_DAY', personnel: 'NOT_CHECKED', completed: done };
+        eligible_by_date: byDate, reason: done ? 'ALREADY_RECOVERED' : x.status !== 'PENDING' ? 'NOT_PENDING' : byDate ? 'ELIGIBLE_BY_DATE' : 'NOT_BEFORE_NEXT_DAY', personnel: 'NOT_CHECKED', completed: done };
     });
   }
   /* Personnel interface for the future task system. context { day, crew: { ID: { primary_used, mandatory_work } } } is
@@ -623,10 +627,10 @@
     const el = recoveryEligibility(state, incidentId)[0];
     if (!el || incidentId == null) return { ok: false, reason: 'UNKNOWN_INCIDENT', candidates: [] };
     if (el.completed) return { ok: false, reason: 'ALREADY_RECOVERED', candidates: [] };
-    if (!el.eligible_by_date) return { ok: false, reason: 'NOT_BEFORE_NEXT_DAY', candidates: [] };
+    if (!el.eligible_by_date) return { ok: false, reason: el.reason, candidates: [] };
     if (!isObj(context) || !isObj(context.crew) || !Number.isInteger(context.day)) return { ok: false, reason: 'NO_ASSIGNMENT_CONTEXT', candidates: [] };
     if (context.day !== state.voyage.day) return { ok: false, reason: 'CONTEXT_FOR_ANOTHER_DAY', candidates: [] };
-    const candidates = [el.actor, el.counterpart].filter(id => str(id) && state.crew[id]).map(id => {
+    const candidates = [el.actor, el.counterpart].filter(id => isCrew(state, id)).map(id => {
       const c = context.crew[id];
       if (!state.crew[id].assignable) return { id, available: false, reason: 'NOT_ASSIGNABLE' };
       if (!isObj(c) || typeof c.primary_used !== 'boolean' || typeof c.mandatory_work !== 'boolean') return { id, available: null, reason: 'NOT_IN_CONTEXT' };
@@ -648,7 +652,7 @@
     if (!inc) return R('UNKNOWN_INCIDENT');
     if (inc.status === 'RECOVERED') return R('ALREADY_RECOVERED');
     if (c.confirmed !== true || c.usedPrimaryAssignment !== true) return R('RECOVERY_NOT_CONFIRMED');
-    if (c.actor !== inc.actor || !str(c.performedBy) || !state.crew[c.performedBy] || !state.crew[c.performedBy].assignable || (c.performedBy !== inc.actor && c.performedBy !== inc.counterpart)) return R('INVALID_CREW');
+    if (c.actor !== inc.actor || !isCrew(state, c.performedBy) || !state.crew[c.performedBy].assignable || (c.performedBy !== inc.actor && c.performedBy !== inc.counterpart)) return R('INVALID_CREW');
     if (!Number.isInteger(c.day) || c.day !== state.voyage.day) return R('INVALID_DAY');
     if (c.day <= inc.day) return R('SAME_DAY_RECOVERY');
     const b = ctx.bounds, before = state.shared.morale.value, after = Math.min(b.max, before + inc.actualMoraleLoss), next = clone(state);
