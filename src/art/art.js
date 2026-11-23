@@ -527,32 +527,18 @@ window.VOYAGE_ART = (function () {
   /* [V2.3 · Day 24 opening] The morning after Point Meridian, seen over the starboard rail (three-quarter view).
      st.route: 'outer' → open water, nothing but horizon; 'inner' → headlands on both sides, a water corridor ahead.
      Atmosphere only. Stylized shapes: no chart geometry, no named features, no storm, no fog bank, no event state. */
+  /* Route views and route scenes. What a route shows is drawn in that route's own file (src/art/route-outer.art.js,
+     src/art/route-inner.art.js), which registers it here; nothing route-specific is drawn in this file. The rail and the
+     ship in the foreground of the sea view are shared and stay here. */
+  const routeViews = {}, kit = { svg, rng, skyAndSea, STENCIL };
+  // One view per route, registered once: a second registration is refused, never a silent replacement.
+  function registerRouteView(route, draw) {
+    if (!/^(outer|inner)$/.test(route) || typeof draw !== 'function' || Object.prototype.hasOwnProperty.call(routeViews, route)) { console.warn('[art] route view refused:', route); return false; }
+    routeViews[route] = draw; return true;
+  }
   function seaview(st) {
-    const inner = !!(st && st.route === 'inner'), H = 400, r = rng(inner ? 91 : 37);
-    let s = inner
-      ? skyAndSea({ id: 'sv', H, seed: 91, sky: ['#a9b8bf', '#cfd8d8', '#e6e8e2'], sea: ['#a9b8b2', '#7b918b', '#4f6964'], cloud: ['#b9c5c9', '#e6eae6'], sun: null, swell: [0.9, 0.6, 0.12], line: '#c4d1cc', lineOp: '.3', caps: 0 })
-      : skyAndSea({ id: 'sv', H, seed: 37, sky: ['#7f96ab', '#b3c3cc', '#dfe4e1'], sea: ['#7f98a6', '#4f6f80', '#27424f'], cloud: ['#9cb0bf', '#e3e8e6'], sun: [420, 200], swell: [1.0, 3.2, 0.9], line: '#a3bbc6', lineOp: '.36', caps: 34, capY: 440 });
-    if (inner) {
-      // Land in three depths (paler = farther), closing gently on the passage ahead; a little haze at the waterline
-      const land = (pts, c, op) => `<polygon points="${pts}" fill="${c}" opacity="${op || 1}"/>`;
-      s += land(`0,${H} 0,318 120,300 260,312 380,292 520,318 640,336 720,362 760,${H}`, '#b3c0c2') + land(`1600,${H} 1600,300 1480,286 1340,304 1220,296 1080,322 960,344 890,368 860,${H}`, '#b7c3c4');
-      s += `<g class="mv-land-mid">` + land(`0,${H} 0,268 90,240 200,256 300,228 410,270 500,300 570,340 610,${H}`, '#8fa1a1') + land(`1600,${H} 1600,250 1500,226 1390,252 1290,238 1180,280 1100,318 1050,356 1020,${H}`, '#93a4a4') + `</g>`;
-      s += `<g class="mv-land-near">` + land(`-40,${H + 2} -40,196 60,160 150,188 230,150 300,214 350,280 390,350 410,${H + 2}`, '#5f7672') + land(`1640,${H + 2} 1640,176 1560,150 1470,190 1400,170 1330,236 1280,306 1250,362 1236,${H + 2}`, '#637a76');
-      // tree line texture on the near slopes, kept very plain
-      for (let i = 0; i < 22; i++) { const x = r() * 330, y = 250 + r() * 120; s += `<path d="M${x.toFixed(0)},${y.toFixed(0)} l6,-14 l6,14" fill="#516761" opacity=".6"/>`; const x2 = 1290 + r() * 300, y2 = 240 + r() * 130; s += `<path d="M${x2.toFixed(0)},${y2.toFixed(0)} l6,-14 l6,14" fill="#556b65" opacity=".6"/>`; }
-      s += `</g>`;
-      s += `<rect x="0" y="${H - 22}" width="1600" height="30" fill="#e9eeec" opacity=".28"/><rect x="0" y="${H - 8}" width="1600" height="14" fill="#eef2f0" opacity=".3"/>`;
-      // reflections of the shores and small ripples on sheltered water
-      s += `<polygon points="-40,${H} 410,${H} 330,470 180,520 -40,560" fill="#4f6661" opacity=".28"/><polygon points="1640,${H} 1236,${H} 1310,470 1460,520 1640,560" fill="#4f6661" opacity=".26"/>`;
-      s += `<polygon points="760,${H} 860,${H} 1060,1000 560,1000" fill="#dfe8e4" opacity=".08"/>`;
-      s += `<g class="mv-ripple">`;
-      for (let i = 0; i < 90; i++) { const t = r(), y = H + 16 + t * t * 430, x = r() * 1600, w = 8 + t * 34; s += `<line x1="${x.toFixed(0)}" y1="${y.toFixed(0)}" x2="${(x + w).toFixed(0)}" y2="${y.toFixed(0)}" stroke="#dbe5e1" stroke-width="${(1 + t * 1.6).toFixed(1)}" opacity=".35" stroke-linecap="round"/>`; }
-      s += `</g><path d="M700,170 l12,7 l12,-7 M748,196 l10,6 l10,-6 M980,150 l10,6 l10,-6" stroke="#4a5659" stroke-width="3" fill="none" stroke-linecap="round"/>`;
-    } else {
-      // open water: a second, lower horizon haze and nothing else out there
-      s += `<rect x="0" y="${H - 5}" width="1600" height="12" fill="#eef1ee" opacity=".3"/>`;
-      s += `<path d="M1180,140 l14,8 l14,-8 M1236,170 l11,6 l11,-6" stroke="#3f4b50" stroke-width="3" fill="none" stroke-linecap="round"/>`;
-    }
+    const route = st && st.route === 'inner' ? 'inner' : 'outer', H = 400;
+    let s = routeViews[route] ? routeViews[route](H, kit) : '';
     // The Cormorant's starboard rail in the foreground (same steel, same rail as the foredeck): about the bottom sixth
     s += `<g class="mv-ship">`;
     s += `<polygon points="0,914 1600,872 1600,1000 0,1000" fill="#2b444d"/><polygon points="0,914 1600,872 1600,886 0,930" fill="#3a5a66"/>`;
@@ -1050,5 +1036,11 @@ window.VOYAGE_ART = (function () {
   };
 
   // fg: optional foreground drawn over the crew (same 1600 × 1000 space).
-  return { scenes: { wheelhouse, logbook, hold, chart, vista, mess, hold2, seaview }, fg: { mess: messFg }, inspect, actor, setLang, hotspotOutlines };
+  const scenes = { wheelhouse, logbook, hold, chart, vista, mess, hold2, seaview };
+  // A route's own scene: the name carries the route (outer_… / inner_…) and can never replace one of the scenes above.
+  function registerScene(name, draw) {
+    if (!/^(outer|inner)_[a-z0-9_]+$/.test(name) || typeof draw !== 'function' || Object.prototype.hasOwnProperty.call(scenes, name)) { console.warn('[art] route scene refused:', name); return false; }
+    scenes[name] = st => draw(st, kit); return true;
+  }
+  return { scenes, fg: { mess: messFg }, inspect, actor, setLang, hotspotOutlines, registerRouteView, registerScene };
 })();

@@ -223,35 +223,9 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
-    /* ── SCENE · Day 24 opening preview · Outer Pelagic (shown only if that route was committed) ───── */
-    /* [V2.3 · Day 24 opening] The morning after Point Meridian: scenery for the committed route, one caption, an honest end
-       card. Reached only from the Day 23 end card / recap (chart.js). No Day 24 task, check-in, report, hidden state or
-       outcome exists here; these scenes set no flag and grant no card. Sound: more wind and sea outside, less in the Sound. */
-    d24_outer: {
-      period: 'present', day: 'Day 24', place: 'Outer Pelagic · open sea', time: 'Morning',
-      art: 'seaview', artState: { route: 'outer' },
-      audio: { engine: 0.2, sea: 0.4, wind: 0.4 },
-      actors: [], hotspots: [],
-      onFirstEnter: [
-        // [11-20] The morning title rides on the dawn; the line stays long enough to read and the end card follows by
-        // itself with a slow fade, the sea still behind it. No button on the view.
-        { title: { kicker: 'Day 24 · Morning', text: 'OUTER PELAGIC', ms: 2300, pass: true } },
-        { linger: { id: 'd24_outer', caption: 'Open water stretches to the horizon. No land is visible ahead.', auto: 3800, i18n: ['scenes', 'd24_outer', 'linger'] } },
-        { title: { persist: true, prompt: false, fade: true, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_outer', 'end'] } }
-      ]
-    },
-    /* ── SCENE · Day 24 opening preview · Sherrard Sound (shown only if that route was committed) ──── */
-    d24_inner: {
-      period: 'present', day: 'Day 24', place: 'Sherrard Sound · inner passage', time: 'Morning',
-      art: 'seaview', artState: { route: 'inner' },
-      audio: { engine: 0.25, sea: 0.15, wind: 0.1 },
-      actors: [], hotspots: [],
-      onFirstEnter: [
-        { title: { kicker: 'Day 24 · Morning', text: 'SHERRARD SOUND', ms: 2300, pass: true } },
-        { linger: { id: 'd24_inner', caption: 'The coastline comes into view on either side as the Cormorant follows the inner passage.', auto: 3800, i18n: ['scenes', 'd24_inner', 'linger'] } },
-        { title: { persist: true, prompt: false, fade: true, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_inner', 'end'] } }
-      ]
-    },
+    /* ── Day 24 scenes live in the route files ──────────────────────────────────────────────────────
+       content/route-outer.js (d24_outer, Outer Pelagic) and content/route-inner.js (d24_inner, Sherrard Sound), each with
+       its .zh.js. Reached from the Day 23 end card / recap (chart.js picks the scene of the committed route). */
 
     /* ── SCENE · 09:00 · Chart table: the plan board (Today’s Work), then work begins ──────────────── */
     /* 09:00 · Chart table, primary assignment, RUN TURN [CONFIRMED] */
