@@ -1,28 +1,34 @@
 # Northlight — Save/Load architecture (Phase 5 planning)
 
-Status: **design for review. Nothing in this document is implemented.**
+Status: **design for review, revision 2. Nothing in this document is implemented.**
 Audited code: `main` at `76c8579a31a6ab04f9f9a2f6911bda4a0a89e6e1` (line numbers refer to that commit).
 Scope of this change: this one file. No JavaScript, HTML, CSS, test, baseline or content file was touched.
+
+Revision 2 incorporates the external architecture review: the eight product decisions are closed (section 13.1), and
+the three blocking requirements are designed in full: restoring the hidden world before initialization (section 6.1),
+the checkpoint and resume contract (section 5), and validated Campaign State activation (section 3.4).
 
 How to read the claims in here:
 
 - **[code]** a statement read from the source at the cited lines.
 - **[measured]** observed by running the game headless (one played Day 23, plan A with the 14:10 reassignment, Sherrard Sound, English, then Day 24 entered).
 - **[proposed]** a design proposal. Nothing proposed exists yet.
-- **[not verified]** something the design depends on that was not established by reading or running the code. Listed again in section 13.
+- **[decided]** a product decision confirmed in review.
+- **[not verified]** something the design depends on that was not established by reading or running the code. Collected in section 13.3.
 
 ---
 
 ## 1. Executive design decision
 
 1. **One save envelope, one authority at a time.** A save is one JSON document, `northlight.save`, with its own `save_version`. It contains the state of whichever system is authoritative at that moment (Day 23 state before the handoff, Campaign State after it) plus the supporting records the game reads from (engine progression, cards, hidden world). It is never assembled from the telemetry log and never restored by replaying play.
-2. **Saves are taken at checkpoints, not at arbitrary instants.** A checkpoint is a point where every subsystem is at rest and the next thing to happen can be named by a stable id. There are two kinds: *quiescent* (free exploration, nothing running) and *named markers* inside the long scripted stretches of a day. Manual Save and autosave write the same slot at the same kinds of point.
-3. **The engine needs a resume entry that runs no scene script by itself.** Today entering a scene runs its `onFirstEnter` / `onEnter` lists, which is where settlements, boards and commitments happen. Restore must paint a scene and continue from a marker without re-running what already took effect.
-4. **Each state owner restores itself through a narrow, validated function.** No module reaches into another's private variables. The Campaign State gets one controlled activation path that is refused unless the saved state validates and no state is active yet.
-5. **Browser `localStorage`, two generations and a pointer.** The whole save is about 16 KB [measured]. Writes go to the generation that is not current, are read back and validated, and only then does a small head record point to them. A failed or interrupted write leaves the previous checkpoint intact.
-6. **Telemetry stays separate.** A resumed game starts a new telemetry session linked to the old one. The save never contains the event log, and loading never edits stored sessions or Day 23 run records.
+2. **The saved world is chosen before the game initializes.** `chart.js` rolls the hidden world while its script loads. A small boot script that runs earlier reads the save and hands the saved world to that code as its input, so no module ever holds a freshly rolled world for a resumed voyage. Nothing is overwritten after initialization (section 6.1).
+3. **Saves are taken at checkpoints, under a written contract.** A checkpoint is either the engine at rest in a room, or a named marker at the top level of a scene's entry list. The contract (section 5) fixes where markers may stand, how a list is identified and resumed, what a committing action must do, and how the scene is brought back without running anything that has already taken effect. A marker by itself solves nothing; the rules around it do.
+4. **Every committed decision has a stable transaction id and is refused when repeated.** The record of what has been applied is part of the saved state, so a reload cannot apply anything twice (section 8).
+5. **Each state owner restores itself through a narrow, validated function.** No module reaches into another's private variables. The Campaign State gets one startup-only restore operation that takes no state from its caller, validates the complete saved state, and activates it in one step or not at all (section 3.4).
+6. **Browser `localStorage`, two technical generations and a head pointer.** The whole save is about 16 KB [measured]. A new save is written beside the current one, read back and validated, and only then published by the head pointer. Generations are recovery copies, not slots, and a generation of another voyage is never used (section 7).
+7. **Telemetry stays separate.** A resumed game is a new play session linked to the same voyage. Sessions are never joined, and time with the page closed is never counted as play or decision time (section 10.8).
 
-What V1 deliberately does not do: restore the middle of a dialogue, animation, sound or open modal; multiple slots; cloud; cross-device; export/import (designed for, not built).
+What V1 deliberately does not do **[decided]**: restore the middle of a dialogue, animation, sound or open modal; restore unconfirmed planning drafts; restore the "dialogue so far" panel; multiple selectable slots; cloud; cross-device; export/import (designed for, not built).
 
 ---
 
@@ -38,7 +44,7 @@ There is **no save or load of play state**. The only things written to browser s
 | `voyage.d23.world` | read at `chart.js` 150 (`CFG_KEY`, 128) | facilitator's fixed seed / Hold 2 choice | No: facilitator configuration |
 | `voyage.d23.run.<session>` | `chart.js` `addRun` 143, called from `endSlice` 1432 | summary of a finished Day 23 (`runRecord` 1468–1486) | No: analysis record, written once at the end |
 | `voyage.session.<session>` | `telemetry.js` `save` 82–87 | the whole event log of one session (`record` 74–81) | No: telemetry |
-| `voyage.participant` | `telemetry.js` 53–55 | anonymous participant code | No |
+| `voyage.participant` | `telemetry.js` 53–55 | participant code set by the facilitator | No |
 
 `campaign-state.js` says so itself (line 24): "A reload starts a new playthrough."
 
@@ -48,32 +54,45 @@ Categories: **A** authoritative gameplay · **B** narrative progression · **C**
 
 | # | Owner (file, symbol, lines) | Cat. | Lives in | Read / write today | JSON-safe today | Safe restore interface | Preserve or rebuild | Restore order / side-effect risk |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Engine `State` (`engine.js` 137–145): `scene`, `flags`, `visited`, `clock`, `artPatch`, `actorPatch`, `availSeen`, `docs`, `onboarding` | B, C, H | module object, exposed as `Voyage.state` (1997) | written all over the engine; `flags` by the `set` action (1447) and directly by `chart.js` (1174, 1255, 1264, 1387, 1404) | Yes [measured: no functions, no non-plain objects; ≈1.4 KB] | **None.** `Voyage.state` is the live object, but nothing repaints from it | Preserve | Must be in place before any scene is painted. `visited` decides whether `onFirstEnter` runs (1389, 1396) |
-| 2 | Engine `State` transient: `busy`, `started`, `ended`, `sceneT`, `lastRect`, `prompt`, `guide`, `guideNext`, `stats` | E, F, G | same object | engine | n/a | n/a | Rebuild (`stats` is a session summary for telemetry) | `guide` mid-step is **[not verified]**: see 13 |
-| 3 | Scene scripts in progress: `run(list)` (`engine.js` 195–203), called from `Scene.go` (1396–1397) and `onHotspot` (527) | F | the JavaScript call stack: a `for` loop with `await` | n/a | **No. There is no program counter.** | None | Cannot be persisted as is. Replaced by named markers (section 5) | The central restore risk: see 2.3 |
-| 4 | `Voyage.persistent` (`chart.js` 40): `route_id` (1173), `reassignment_used` (1310), `crew_morale`, `morale_events` (`morale.js` 34–35, 105–106), galley record (`galley.js` 68, 85), `sam_film_remaining` (`prologue.js` 359, read by nobody) | A before handoff, then history | plain object on `Voyage` | written directly by `chart.js`, `morale.js`, `galley.js`; defaults filled in `newDayState` (179) | Yes [measured: 112 bytes] | None | Preserve | Defaults are applied at script load; restore must overwrite, not merge |
-| 5 | Day states `S` (`chart.js` 55, built 182 by `newDayState` 163–181): keys `prologue`, `d23` | A (Day 23), B, C | module object, exposed as `VoyageDays.S` (1825) | written throughout `chart.js`; settlement results at `resolve` 1380–1425 | Yes [measured: round-trips through JSON; `d23` ≈ 6.7 KB, `prologue` ≈ 0.7 KB] | None | Preserve entirely | `D` and `X` are module variables bound by `useDay` (57–63): restore must fill the existing objects in place, or `D` keeps pointing at the old one |
-| 6 | Hidden world `VoyageWorld` (`chart.js` 149–159) | D | constants computed **when the script loads**: `seed` from `Math.random()` (153) unless the facilitator fixed it; `hold2` copied into `S.d23.hidden` (178) | read by `runRecord` (1474), `telemetry.js` (79), `campaign-state.js` | Yes | **None, and it is decided before any loader can run** | Preserve | Highest-risk owner: a reload silently rolls a new world. Must be restored before Day 23 state is used. See 10.9 |
-| 7 | Board UI `B` (`chart.js` 467), Journal view `J` / `JS` / `JV` (1716), drag state | E | module objects | `chart.js` | Partly | n/a | Rebuild | A board is open only while an action list is awaiting it (`openBoard` 733–749 returns a promise resolved by `closeBoard` 750) |
-| 8 | Cards (`cards.js` 53–57): `cards`, `order`, `seenUpTo`, `stampPlayed` | C | private module variables | `obtain` 72–85, `viewed` 87–95, `seenAll` 98; the `card:ID` condition reads it (63) | Yes | **None.** `snapshot()` (100–104) is read-only **and incomplete**: it omits `seenUpTo` and `stampPlayed` | Preserve the full record, not the snapshot | `obtain()` plays the reveal and logs `card_obtained`: restore must not go through it |
-| 9 | Journal data: evidence list and opened marks (`S[k].evidence`, `S[k].opened`), "My Current Read" (`S.d23.reads`, `chart.js` 1518, `saveRead` 1744), day history, recap (`D.recap` 1172) | C | inside `S` (owner 5) | `chart.js` | Yes | via owner 5 | Preserve (through owner 5) | `reads[].words` is free text typed by the player: see 10.6 |
-| 10 | Canonical Campaign State `ACTIVE` (`campaign-state.js` 443) | A after handoff, D | private variable | read: `active()` 534, `playerView()`, `morale()`; write: `handoffToDay24` 517–532 and the controller `makeController` 700 / `LIVE` 739 only | Yes: `serialize()` 430 [measured ≈ 6.1 KB] | **None.** By design nothing can install a state | Preserve | The `scene_enter` listener (557–558) hands off on any `d24_` scene: see 3.4 |
-| 11 | Task planning (`task-lifecycle.js`) | — | **no state** (258: pure functions) | n/a | n/a | n/a | Nothing to save | — |
-| 12 | Morale display (`morale.js`): `shown` (93), history list | E | module variables | redraws on `voyage:campaign` (94) | n/a | n/a | Rebuild | `shown` is initialised at load; a restore that changes the value would trigger the pulse animation (94) unless told not to |
-| 13 | Galley (`galley.js`): record in `Voyage.persistent` (68, 85); pour UI `U` (94) | A-like record, E | owner 4 / module | `record()` | Yes | via owner 4 | Preserve the record, rebuild `U` | `baristaAward` (318–336) is guarded by its own flags |
-| 14 | HUD panels (`hud.js` 96 `open`), map (`map.js` 41, derived from `persistent.route_id`), coach (`coach.js` 15, 22: uses `State.onboarding`) | E, H | module / owner 1 | — | — | — | Rebuild; coach progress comes back with owner 1 | — |
-| 15 | Dialogue (`engine.js` 540–541): `history`, current line, choice | C (history), F | module object | engine | history: yes | None | Current line: not persisted. `history`: product decision (13) | Lines can carry actions; a dialogue is never a checkpoint |
-| 16 | Ambient lines (`engine.js` 828), titles (1243), notes, inspector, linger (1414), audio (`audio.js`, `sfx.js`), voice (797) | F | module objects, timers, Web Audio | engine | No | n/a | Rebuild from the scene | Sound starts only from a user gesture (`Sound.start()` in the Start handler, 1972–1986) |
-| 17 | Event log `Voyage.log` (`engine.js` 147–162): `session`, `t0`, `events`, `seq` | G | module object | `Log.start()` at Start (1975) creates a new session id and clears events | Yes [measured: 215 events ≈ 48 KB in a fast scripted run] | n/a | **Not part of the save.** See section 10.8 | Times stored in other owners are relative to this log's `t0`: see 2.4 |
-| 18 | Telemetry (`telemetry.js`), run records (`chart.js` 126–147) | G | `localStorage` | see 2.1 | Yes | n/a | Untouched by save/load | Share the origin's storage quota with the save |
-| 19 | Settings (`engine.js` 78–87) | H | `localStorage` `voyage.proto.settings` | `saveSettings` | Yes | Already restored at load | Keep as is, outside the save | Language is a setting, not save data |
-| 20 | Content registries (`pack.js` 22–23, 25), route files | — | built at load from scripts | — | — | — | Rebuild; the save refers to content by id only | A save can name an id the current build no longer has: see 10.11 |
+| 1 | Engine `State` (`engine.js` 137–145): `scene`, `flags`, `visited`, `clock`, `artPatch`, `actorPatch`, `availSeen`, `docs`, `onboarding` | B, C, H | module object, exposed as `Voyage.state` (1997) | written all over the engine; `flags` by the `set` action (1447) and directly by `chart.js` (1174, 1310, 1327–1328, 1402) | Yes [measured: no functions, no non-plain objects; ≈1.4 KB] | **None.** `Voyage.state` is the live object, but nothing repaints from it | Preserve | Must be in place before any scene is painted. `visited` decides whether `onFirstEnter` runs (1389, 1396) |
+| 2 | Guidance in progress: `State.guide`, `State.guideNext` (`Guide`, `engine.js` 1534–1594) | H, E | same object | set by the `guide` action from entry lists (1595); a plain object `{ id, target, soft, tour, next, scene }` (1544); completion is recorded in `onboarding['guide:<id>']` (1542, 1563, 1579) | Yes [code: plain values only] | None | Preserve the descriptor for a rest checkpoint; the lit target and labels are rebuilt by `Hotspots.render` (427–429) | A rest restore runs no entry list, so a step that was showing must come back from the save (5.6) |
+| 3 | Engine `State` transient: `busy`, `started`, `ended`, `sceneT`, `lastRect`, `prompt`, `stats` | E, F, G | same object | engine | n/a | n/a | Rebuild (`stats` is a session summary for telemetry) | `ended` is re-established by the end-card presentation (5.8) |
+| 4 | Scene scripts in progress: `run(list)` (`engine.js` 195–203) | F | the JavaScript call stack: a `for` loop with `await` | n/a | **No. There is no program counter.** | None | Cannot be persisted as is. Replaced by the cursor contract (section 5) | The central restore risk: see 2.3 |
+| 5 | `Voyage.persistent` (`chart.js` 40): `route_id` (1173), `reassignment_used` (1310), `crew_morale`, `morale_events` (`morale.js` 34–35, 105–106), galley record (`galley.js` 68, 85), `sam_film_remaining` (`prologue.js` 359, read by nobody) | A before handoff, then history | plain object on `Voyage` | written directly by `chart.js`, `morale.js`, `galley.js`; defaults filled in `newDayState` (179) | Yes [measured: 112 bytes] | None | Preserve | Defaults are applied at script load; restore must replace, not merge |
+| 6 | Day states `S` (`chart.js` 55, built 182 by `newDayState` 163–181): keys `prologue`, `d23` | A (Day 23), B, C | module object, exposed as `VoyageDays.S` (1825) | written throughout `chart.js`; settlement results at `resolve` 1380–1408 | Yes [measured: round-trips through JSON; `d23` ≈ 6.7 KB, `prologue` ≈ 0.7 KB] | None | Preserve entirely | `D` and `X` are module variables bound by `useDay` (57–63): restore must fill the existing objects in place, or `D` keeps pointing at the old one |
+| 7 | Hidden world `VoyageWorld` (`chart.js` 149–159) | D | constants computed **when the script loads**: `seed` from `Math.random()` (153) unless the facilitator fixed it; `hold2` from `roll < X23.slackChance` (156); copied into `S.d23.hidden` (178) | `seed`, `hold2`, `manual`, `world` are separate `const`s captured by closures: `runRecord` (1474), the `hidden_state` log (1820), `window.Day23` (1824), and the facilitator panel built from them (`chart.trace.js` 126, 147, 162, created at `chart.js` 1810). Also read by `telemetry.js` (75, 79) | Yes | **None, and it is decided before any loader can run** | Preserve the resolved outcome | Highest-risk owner. Section 6.1 |
+| 8 | Board UI `B` (`chart.js` 467), Journal view `J` / `JS` / `JV` (1716), drag state | E | module objects | `chart.js` | Partly | n/a | Rebuild | A board is open only while an action list is awaiting it (`openBoard` 733–749 returns a promise resolved by `closeBoard` 750). Drafts live in `B.draft` and are not saved **[decided]** |
+| 9 | Cards (`cards.js` 53–57): `cards`, `order`, `seenUpTo`, `stampPlayed` | C | private module variables | `obtain` 72–85, `viewed` 87–95, `seenAll` 98; the `card:ID` condition reads it (63) | Yes | **None.** `snapshot()` (100–104) is read-only **and incomplete**: it omits `seenUpTo` and `stampPlayed` | Preserve the full record, not the snapshot | `obtain()` plays the reveal and logs `card_obtained`: restore must not go through it |
+| 10 | Journal data: evidence list and opened marks (`S[k].evidence`, `S[k].opened`), "My Current Read" (`S.d23.reads`, `chart.js` 1518, `saveRead` 1744), day history, recap (`D.recap` 1172) | C | inside `S` (owner 6) | `chart.js` | Yes | via owner 6 | Preserve (through owner 6) | `reads[].words` is free text typed by the player: see 10.6 |
+| 11 | Canonical Campaign State `ACTIVE` (`campaign-state.js` 443) | A after handoff, D | private variable | read: `active()` 534, `playerView()`, `morale()`; write: `handoffToDay24` 517–532 and the controller (`makeController` 700–733, `LIVE` 739) only | Yes: `serialize()` 430 [measured ≈ 6.1 KB] | **None.** By design nothing can install a state | Preserve | The `scene_enter` listener (557–558) hands off on any `d24_` scene: see 3.6 |
+| 12 | Task planning (`task-lifecycle.js`) | — | **no state** (258: pure functions) | n/a | n/a | n/a | Nothing to save | — |
+| 13 | Morale display (`morale.js`): `shown` (93), history list | E | module variables | redraws on `voyage:campaign` (94) | n/a | n/a | Rebuild | `shown` is initialised at load from the default; a restore that changes the value would trigger the pulse (94) unless told not to (3.7) |
+| 14 | Galley (`galley.js`): record in `Voyage.persistent` (68, 85); pour UI `U` (94) | record, E | owner 5 / module | `record()`; `baristaAward` (318–336) runs its own lists (`V.run`, 334, 336) | Yes | via owner 5 | Preserve the record, rebuild `U` | `baristaAward` is guarded by its own flags |
+| 15 | HUD panels (`hud.js` 96 `open`), map (`map.js` 41, derived from `persistent.route_id`), coach (`coach.js` 15, 22: uses `State.onboarding`) | E, H | module / owner 1 | — | — | — | Rebuild; coach progress comes back with owner 1 | — |
+| 16 | Dialogue (`engine.js` 540–541): `history`, current line, choice | C (history), F | module object | engine | history: yes | None | Not persisted **[decided]**: the panel starts empty after Continue | Lines can carry actions (`ln.do`, 574, 868, 942); a dialogue is never a checkpoint |
+| 17 | Ambient lines (`engine.js` 828–), titles (1243–1280), notes, inspector, linger (1414), audio (`audio.js`, `sfx.js`), voice (797) | F | module objects, timers, Web Audio | engine | No | n/a | Rebuild from the scene | Sound starts only from a user gesture (`Sound.start()` in the Start handler, 1972–1976) |
+| 18 | Event log `Voyage.log` (`engine.js` 147–162): `session`, `t0`, `events`, `seq` | G | module object | `Log.start()` at Start (1975) creates a new session id and clears events | Yes [measured: 215 events ≈ 48 KB in a fast scripted run] | n/a | **Not part of the save.** See section 10.8 | Times stored in other owners are relative to this log's `t0`: see 2.4 |
+| 19 | Telemetry (`telemetry.js`), run records (`chart.js` 126–147) | G | `localStorage` | see 2.1 | Yes | n/a | Never edited or deleted by Save/Load | Share the origin's storage quota with the save |
+| 20 | Settings (`engine.js` 78–87) | H | `localStorage` `voyage.proto.settings` | `saveSettings` | Yes | Already restored at load | Keep as is, outside the save | Language is a setting, not save data |
+| 21 | Content registries (`pack.js` 22–23, 25), route files | — | built at load from scripts | — | — | — | Rebuild; the save refers to content by id only | A save can name an id the current build no longer has: see 10.11 |
 
-### 2.3 The finding that shapes the design: days are scripted as awaited lists
+### 2.3 The finding that shapes the design: days are scripted as awaited, nested lists
 
 **[code]** `Scene.go` (`engine.js` 1375–1399) sets `State.busy = true`, runs `onFirstEnter` once per scene (guarded by `State.visited`, 1389, 1396), runs `onEnter` every time (1397), and only then sets `busy = false`. `run()` (195–203) is a loop that awaits each action in turn.
 
-**[code]** From 09:00 on, Day 23 is four such lists in `content/day23.js`:
+**[code]** `goto` is itself an action that awaits `Scene.go` (1409). So a list that ends in `goto` does not finish: it stays suspended on the call stack while the next scene's lists run inside it. By 18:00 on Day 23 the stack is `d23_chart.onEnter` → `d23_1400.onFirstEnter` → `d23_1730.onFirstEnter` → `d23_1800.onFirstEnter`.
+
+**[code]** Lists are run from five places, only the first of which has a stable identity:
+
+| Where a list runs | Lines | Identity |
+|---|---|---|
+| a scene's `onFirstEnter` / `onEnter` | `engine.js` 1396–1397 | scene id + list name |
+| a hotspot's `onClick` | 527 | hotspot id, but entered only by a click |
+| a dialogue line's `do` | 574; ambient lines 868, 942, and relocated when a conversation is cut short (907, 1017) | none that survives |
+| a list built inside an action | `chart.js` 1428 (`endSlice`), `galley.js` 334, 336, `coach.js` 91 | none |
+| timers | passing titles (1263–1266), linger (1414), idle nudge (1609–) | none |
+
+**[code]** From 09:00 on, Day 23 is four scene lists in `content/day23.js`:
 
 | Scene | List | State-changing steps inside the list |
 |---|---|---|
@@ -85,36 +104,54 @@ Categories: **A** authoritative gameplay · **B** narrative progression · **C**
 Consequences:
 
 - During the whole afternoon `State.busy` is true. "Not busy" is therefore not a usable definition of a safe point for that stretch.
-- Re-entering one of these scenes from its top would run its settlement or decision again. **[code]** `resolve('mid')` pushes commitments (`chart.js` 1388) with no check for an earlier run, and neither `commit()` (1251–1283), `commitRoute()` (1150–1177) nor `endSlice` (1426–1435) tests whether it has already been done.
-- The Day 24 openings are the same shape: `onFirstEnter` with a title, a `linger` and the end card (`route-outer.js` / `route-inner.js` 30).
+- **[code]** Re-entering one of these scenes from its top would run its settlement or decision again: `resolve('mid')` pushes commitments (`chart.js` 1388) with no check for an earlier run, and neither `commit()` (1251–1283), `commitRoute()` (1150–1177) nor `endSlice` (1426–1435) tests whether it has already been done.
+- **[code]** In all content, `goto` is the last action of its list with one exception: `d23_chart.onEnter` has `goto: 'd23_bridge'` at its second position (241), followed by two actions whose conditions are the opposite of its own (`plan_committed`), so nothing after it runs when it runs. (Checked by evaluating every scene list, hotspot list and dialogue `do` list in `content/`.)
+- The Day 24 openings are the same shape: `onFirstEnter` with a passing title, a `linger` and a persistent end title (`route-outer.js` 30–36; `route-inner.js` mirrors it).
 
 ### 2.4 Times are relative to the session
 
-**[code]** `now()` in `chart.js` (48) and the card times (`cards.js` 77–78, 91) are `Voyage.log.now()`, milliseconds since `Log.t0` (`engine.js` 150). They are stored inside owners 5 and 8 and used for durations (for example `planning_ms: now() - D.plan.openedAt`, `chart.js` 1274). A new page load starts a new `t0`. Restored without care, a board opened before the reload and confirmed after it would produce a wrong duration. Section 6 step 4 deals with this.
+**[code]** `now()` in `chart.js` (48) and the card times (`cards.js` 77–78, 91) are `Voyage.log.now()`, milliseconds since `Log.t0` (`engine.js` 150–151), which restarts with every `Log.start()`. They are stored inside owners 6 and 9 and used for durations (for example `planning_ms: now() - D.plan.openedAt`, `chart.js` 1274; `decide_ms`, 1298). A new page load starts a new `t0`: a stamp from before the reload, compared with `now()` after it, gives a wrong or negative duration. Section 10.8 defines the voyage clock that replaces this for stored stamps.
 
 ### 2.5 Are the existing snapshots enough to restore from?
 
 No. Checked individually:
 
-- `VoyageCards.snapshot()` omits `seenUpTo` and `stampPlayed`, renames fields, and cannot be loaded back (owner 8).
+- `VoyageCards.snapshot()` omits `seenUpTo` and `stampPlayed`, renames fields, and cannot be loaded back (owner 9).
 - `VoyageMorale.snapshot()` is a display summary.
 - `runRecord()` (`chart.js` 1468–1486) is a digest for analysis, written once at the end of Day 23.
 - `VoyageCampaign.snapshotNow()` (436) is a read-only view of Day 23 in Campaign State shape. It does not contain the engine state, cards, Journal reads or exploration record, and before the handoff it is not the authority.
-- `VoyageCampaign.serialize()` (430) **is** sufficient for owner 10 alone.
+- `VoyageCampaign.serialize()` (430) **is** sufficient for owner 11 alone.
+
+### 2.6 The prologue
+
+**[code]** `content/prologue.js`, in play order (`meta.js` 18 starts at `d22_wheelhouse`):
+
+| Scene (line) | Lists | Player-driven part | Safe for a checkpoint? |
+|---|---|---|---|
+| `d22_wheelhouse` (93) | `onFirstEnter` 101: title, guide, ambient lines with `hold` | hotspots `camera`, `peach_label`, `logbook` (required) | **At rest**, once the opening lines are over (while they hold the room, hotspots are not offered: `engine.js` 425) |
+| `d22_logbook` (120) | `onFirstEnter` 125: dialogue; `onEnter` 127: guide | `humidity_strip` (required) | **At rest** |
+| `d11_hold` (138) | `onFirstEnter` 146: title, dialogue, history, `goto` | none | No: start of the Guided Replay |
+| `d11_cove` (162) | `onFirstEnter` 170: title, replay board (`chart: 'plan'`, day `prologue`, `replay: true` at 355), `resolve: 'finish'`, report, `set`, `goto` | the guided board only | **No [decided]:** an incomplete Guided Replay is never saved |
+| `d22_wheelhouse_return` (184) | `onFirstEnter` 193: title, dialogue, memory, `set`, hint, guide | hotspots incl. `wheelhouse_door` (required) | **Marker at the top of the list** (the replay is complete: the previous list ended in `goto`), and **at rest** afterwards |
+| `d22_deck` (221) | `onFirstEnter` 231: `chapterEnd`, `goto` | none | No: `chapterEnd` logs the chapter summary (`engine.js` 1599–1606); a marker before it would log it again in the resumed session |
+| `d22_watch` (239) | `onFirstEnter` 244: title, dialogue, sfx, log, `goto` | none | No marker proposed (short, and it logs mid-list) |
+| `d23_brief` (`day23.js` 79) | `onFirstEnter` 91: title, dialogue, `briefingNotes`, `goto` | none | **Marker at the top of the list**: the prologue is over and recorded |
+
+So the prologue has three rest locations and two marker locations. Between the humidity strip and the return to the wheelhouse (the Guided Replay) there is none: a player who leaves there continues from the logbook and plays the replay again. The replay's own results are in `S.prologue`, which is saved once the replay has finished.
 
 ---
 
 ## 3. Authority boundaries
 
-### 3.1 What is saved during Day 23
+### 3.1 What is saved during Day 23 (and the prologue)
 
-Authority is the Day 23 state. The save contains, in full: owner 1 (persisted fields), owner 4, owner 5 (`S.prologue` and `S.d23`), owner 6, owner 8 (full record). `campaign` is `null`. `authority` is `"DAY23"`.
+Authority is the Day 23 state. The save contains, in full: owner 1 (persisted fields), owner 2 (for a rest checkpoint), owner 5, owner 6 (`S.prologue` and `S.d23`), owner 7, owner 9 (full record). `campaign` is `null`. `authority` is `"DAY23"`.
 
 ### 3.2 What is saved immediately after the handoff
 
 Authority is the Campaign State. The save contains everything in 3.1 **plus** `campaign` = `serialize(ACTIVE)` (schema 3, including `world.hidden`). `authority` is `"CAMPAIGN"`.
 
-The Day 23 block is still saved after the handoff because the game keeps reading it as history: the Journal and recap (`chart.js` 1437–, 1488–), the map (`map.js` 41 reads `persistent.route_id`), `chart.trace.js` (78). It is history, not a second authority: nothing after the handoff may write gameplay results into it, exactly as today.
+The Day 23 block is still saved after the handoff because the game keeps reading it as history: the Journal and recap (`chart.js` 1437–, 1488–), the map (`map.js` 41 reads `persistent.route_id`), `chart.trace.js` (78). It is history, not a second authority: nothing after the handoff may write gameplay results into it (3.8).
 
 ### 3.3 How restoration identifies the authoritative phase
 
@@ -122,54 +159,71 @@ By the explicit `authority` field, checked against the content of the save. A sa
 
 | `authority` | Must hold |
 |---|---|
-| `DAY23` | `campaign === null`; the checkpoint's scene is not a `d24_` scene |
-| `CAMPAIGN` | `campaign` present; `campaign.schema`/`version` known; `validate(campaign, { bounds })` ok; `campaign.voyage.day >= 24`; `campaign.transition.kind === 'DAY_HANDOFF'`; `days.d23.ended === true` and `days.d23.route.id === persistent.route_id === campaign.voyage.route.id` |
+| `DAY23` | `campaign === null`; the cursor's scene belongs to the prologue or Day 23 |
+| `CAMPAIGN` | `campaign` present, of a supported `schema` / `version`, and valid; `campaign.voyage.day >= 24`; `campaign.transition.kind === 'DAY_HANDOFF'` or a later transition; the cursor's scene does **not** belong to the prologue or Day 23; and the cross-checks of 3.4 step 5 |
 
 The phase is never inferred from the scene id alone.
 
-### 3.4 How the restored Campaign State becomes active without replaying Day 23
+### 3.4 The Campaign State restore operation
 
-**[proposed]** One new function inside `campaign-state.js`, next to the handoff, sharing its private variable:
+**[proposed]** One new function in `campaign-state.js`, beside the handoff and sharing its private variable:
 
 ```
-VoyageCampaign.activateFromSave(savedCampaign, crossChecks) -> { ok, activated, reason, errors }
+VoyageCampaign.restoreAtBoot() -> { ok, activated, reason, errors }
 ```
 
-Rules, all enforced inside the module:
+**It takes no state argument.** The proposed state is read by the module itself from the boot record (`VoyageBoot.save.campaign`, section 6.1), which the boot script built from storage and froze before any gameplay module loaded. A caller can ask for the restore; it cannot supply what is restored. This keeps the module's rule that nothing outside may pass in a state.
 
-1. Refused if `ACTIVE` is already set (`ALREADY_ACTIVE`): it can never replace a live state.
-2. Refused once the session has started (`Voyage.state.started === true`): it exists for the loader's boot window only.
-3. Refused unless schema and version are supported, after migration (section 10.10).
-4. Refused unless `validate(state, { bounds })` passes with the real morale bounds (`liveBounds`, the same source the controller uses, `campaign-state.js` 735).
-5. Refused unless the cross-checks of 3.3 hold against the already restored Day 23 block.
-6. On success sets `ACTIVE` to a deep copy, clears `lastRefusal`, and announces `voyage:campaign` with `{ type: 'RESTORE', day, morale_changed: false }`.
-7. Logs one additive event (`campaign_restore`, with day, status and reason; no state).
+It is refused, changing nothing, unless **all** of the following hold. Checks run on a private deep copy, in this order:
 
-This is not a general "install a state" entry: it works once, before play, on an empty module, for a state that passes the same validation every transaction result must pass. It does not make the game tamper-proof (see 10.5) and is not meant to.
+1. **Startup only.** `VoyageBoot.mode === 'resume'`; the session has not started (`Voyage.state.started === false`); `ACTIVE` is null; and the operation has not been called before on this page (a one-way latch, set on the first call whatever its result). After the first scene event of a session it can never succeed.
+2. **Complete.** The copy has every top-level part `validate()` requires (`campaign-state.js` 347). No defaults are filled in and nothing is repaired.
+3. **Compatible.** `schema` is `northlight.campaign` and `version` is one this build supports. An older supported version is migrated on the copy by a migrator owned by this module (10.10); a newer one is refused as `INCOMPATIBLE`. Today the only version is 3 and there is no migrator.
+4. **Valid.** `validate(copy, { bounds })` passes with the real morale bounds (the source the live controller uses, `campaign-state.js` 735–736).
+5. **Consistent with the restored Day 23 history**, which the loader has already put in place (section 6.2 step 5): `days.d23.ended === true`; `days.d23.end` present and `settlementProblems()` (454–491) finds nothing; `days.d23.route.id`, `persistent.route_id` and `campaign.voyage.route.id` are equal; `campaign.world.hidden.hold2` equals `days.d23.hidden.hold2` and the boot world's `hold2`; and every transaction id in the saved ledger is well formed and unique (8.1).
+6. **Activation is one assignment.** Only after every check has passed: `ACTIVE = copy; lastRefusal = null`. Any refusal or exception before that line leaves `ACTIVE` null. There is no partially restored state at any moment.
+7. **Announcement.** `voyage:campaign` with `{ type: 'RESTORE', day, morale_changed: false }`, and one additive log event `campaign_restore` (`{ day, status, reason }`, never a state).
 
-No code outside the module assigns to `ACTIVE`. Day 23 is not replayed: its results arrive as data in the Day 23 block, and its consequences as data in `campaign`.
+What it does **not** do: it does not call `handoffToDay24()`, `fromDay23()` or `day24From()`; it does not read the live Day 23 state to build anything; it runs no transaction. Day 23 is not replayed: its results arrive as data in the Day 23 block and its consequences as data in `campaign`.
+
+On refusal the loader abandons the restore (section 6.2 step 6). It never continues into a later-day scene without an active state.
+
+This is not a general setter: it works once, before play, on an empty module, only on the state the boot script read from storage, and only if that state passes the same validation every transaction result must pass. It does not make the game tamper-proof (10.5) and is not meant to.
 
 ### 3.5 How `validate()` protects restoration
 
-`validate()` (`campaign-state.js` 342–428) already rejects the cases that matter for a damaged or edited save: unknown crew and tasks, impossible stage and assignment combinations, capacity per day, a current task without the primary assignment, hidden values leaking outside `world`, malformed or duplicated Incidents, and with bounds a morale value or Incident loss outside the scale. Restoration adds nothing weaker: the saved state must pass the same function, with bounds, before activation and the loader refuses the whole save if it does not.
+`validate()` (`campaign-state.js` 342–428) already rejects the cases that matter for a damaged or edited save: missing parts, unknown crew and tasks, impossible stage and assignment combinations, capacity per day, a current task without the primary assignment, hidden values appearing outside `world` (419–421), malformed or duplicated Incidents, and with bounds a morale value or Incident loss outside the scale. Restoration adds nothing weaker: the saved state must pass the same function, with bounds, before activation.
 
-`validate()` does not cover the Day 23 block or the engine block. Those need their own structural checks (section 6 step 3); they are specified there as **[proposed]**.
+`validate()` does not cover the Day 23 block or the engine block. Those need their own structural checks (section 6.2 step 4), specified there as **[proposed]**.
 
 ### 3.6 How the loader prevents a second handoff
 
-**[code]** The handoff runs on every `scene_enter` of a `d24_` scene (557–558) and returns `ALREADY_ACTIVE` when a state exists (519).
+**[code]** The handoff runs on every `scene_enter` event of a `d24_` scene (557–558) and returns `ALREADY_ACTIVE` when a state exists (519).
 
-That guard is sufficient **only if the restored state is active before the scene is entered**. If the order were reversed, or activation failed and the loader entered the scene anyway, the listener would perform a fresh handoff from the restored Day 23 block and silently produce a Day-24-start state, discarding everything that happened since. Therefore:
+Three independent protections:
 
-- Activation is step 5 of the restore lifecycle; entering the scene is step 8.
-- If activation fails, the loader aborts the whole restore and falls back to the previous generation. It never enters a `d24_` scene with `authority: "CAMPAIGN"` and no active state.
-- **[proposed]** While a restore is in progress the module holds a latch that makes `handoffToDay24()` refuse with `RESTORE_IN_PROGRESS`.
+1. **Order.** The Campaign State is activated (section 6.2 step 6) before any scene is brought back (step 8). If activation fails the restore is abandoned.
+2. **No `scene_enter` on restore.** The engine's restore entry does not go through `Scene.go` and logs a new event, `scene_restore`, instead of `scene_enter` (5.6). The handoff listener therefore never fires for a restored scene. The Day 23 exploration listener (`chart.js` 188–197) does not fire either, so no area is recorded twice.
+3. **Latch.** While `VoyageBoot.mode === 'resume'` and the restore has not completed, `handoffToDay24()` refuses with `RESTORE_IN_PROGRESS` **[proposed]**.
 
-### 3.7 How Crew Morale and the HUD reconnect
+A save taken on the Day 23 end card is different and needs no protection: its authority is `DAY23`, no Campaign State is restored, and pressing the Day 24 button performs the first and only handoff from the restored Day 23 state (5.8).
 
-**[code]** `morale.js` resolves the value on every read (`current`, 43) and redraws on the window event `voyage:campaign` (94); the Voyage panel does the same (`hud.js` 155). Nothing needs to be "reconnected": after step 5 the `RESTORE` announcement makes both redraw from the Campaign State, and `persistent.crew_morale` is back as the Day 23 record.
+### 3.7 How Crew Morale and the HUD reconnect, without a false change
 
-One correction is needed: the listener pulses the bar when the value differs from the last one shown (94), and `shown` starts from the default at load (93). **[proposed]** the listener treats `type === 'RESTORE'` as "show, do not animate".
+**[code]** `morale.js` resolves the value on every read (`current`, 43) and redraws on the window event `voyage:campaign` (94); the Voyage panel does the same (`hud.js` 155). Nothing needs to be re-wired: after the restore both read the restored authority.
+
+**[code]** The listener pulses the bar whenever the value differs from the last one shown (94), and `shown` starts from the default at load (93). A restored value of 5 against a default of 6 would be shown as a loss.
+
+**[proposed]** The listener reads the event's `type`: for `RESTORE` it redraws and sets `shown` to the restored value without pulsing. For a `DAY23` save, where morale is `persistent.crew_morale` and no campaign event exists, the loader ends its apply phase with one window event, `voyage:restored` (`{ authority }` only). `morale.js`, `hud.js`, the Journal count and the map redraw on it, without animation.
+
+### 3.8 Closing the legacy write paths after a restore
+
+After the handoff nothing may write gameplay results into the Day 23 block or `Voyage.persistent`.
+
+- **[code]** `VoyageMorale.apply()` already refuses once a Campaign State is active (`morale.js` 102).
+- **[proposed]** The Day 23 mutators refuse in the same way, with a logged refusal, when `VoyageCampaign.handoffStatus().active` is true: `resolve` (`chart.js` 1380), `commit()` (1251), `decideRevision()` (1297–1330, which holds the only write of `persistent.reassignment_used`, 1310), `commitRoute()` (1150) and the end-of-day commit (5.8). Today they are unreachable after the handoff because the Day 24 scenes have no hotspots (`route-outer.js` 29); the guard makes that a rule instead of an accident.
+- The cross-check in 3.3 means a `CAMPAIGN` save can only resume in a later-day scene, so no Day 23 list is ever run against an active Campaign State.
+- **[not verified]** The galley record is written to `Voyage.persistent` (`galley.js` 85). It is a record of pours, not a rule input, and the galley is reachable only from the Day 23 mess today. Where it lives once a later day has a mess scene is a Phase 4.x question (13.3).
 
 ---
 
@@ -186,39 +240,44 @@ All of this is **[proposed]**. Sizes are from the measured run.
     "campaign_schema": 3                   // VoyageCampaign.VERSION at save time
   },
   "meta": {
-    "voyage_id": "nv-…",                   // one per voyage; stays the same across saves and sessions
-    "generation": 42,                      // increases by one with every published save
-    "saved_at": "2026-11-23T15:04:05Z",    // wall clock, for display only
+    "voyage_id": "nv-…",                   // one per voyage: created by New Game, never changes (7.1)
+    "generation": 42,                      // counts published saves of this voyage, from 1
+    "saved_at": "2026-11-23T15:04:05Z",    // wall clock: display and ordering only, never a duration
     "saved_by": "auto | manual",
-    "play_ms": 1834211,                    // Log.now() at save: lets session-relative times continue (2.4)
+    "play_session": "vg-…",                // Log.session of the page that wrote it (engine.js 150)
+    "active_play_ms": 1834211,             // voyage clock at save: play time with the page open (10.8)
     "lang_at_save": "en",                  // informational; the resumed game uses the current setting
     "checksum": "…"                        // of the canonical JSON without this field: detects damage, not tampering
   },
-  "checkpoint": {
-    "id": "d23_after_revision",            // stable marker id, or "quiescent"
-    "kind": "marker | quiescent",
+  "cursor": {                              // where to resume (section 5)
+    "kind": "rest | marker",
     "scene": "d23_1400",                   // stable scene id
-    "day": 23,                             // voyage day for display
-    "ship_time": "14:10",
-    "route": null                          // committed route id or null: display only, the authority is below
+    "list": "onFirstEnter",                // marker only: which entry list
+    "checkpoint": "d23_1410_decided",      // marker only: stable checkpoint id, unique across all content
+    "day": 23, "ship_time": "14:10", "route": null     // display only; the authority is below
   },
   "authority": "DAY23 | CAMPAIGN",
 
   "engine": {                              // owner 1, persisted fields only (≈1.4 KB)
     "flags": {}, "visited": {}, "clock": {}, "artPatch": {}, "actorPatch": {},
     "availSeen": {}, "docs": {},
-    "onboarding": {}                       // tutorial and hint completion that belongs to this voyage
+    "onboarding": {},                      // tutorial and hint completion that belongs to this voyage
+    "guide": null, "guideNext": null       // owner 2: rest checkpoints only
   },
-  "persistent": {},                        // owner 4 (≈0.1 KB): route_id, reassignment_used, morale record, galley record
-  "world": { "seed": 0, "seedFixed": false, "roll": 0, "hold2": "…", "source": "seed | manual" },   // owner 6
-  "days": { "prologue": {}, "d23": {} },   // owner 5 in full (≈7.4 KB): tasks, assignments, settlements, decisions,
+  "persistent": {},                        // owner 5 (≈0.1 KB): route_id, reassignment_used, morale record, galley record
+  "world": { "seed": 0, "seedFixed": false, "roll": 0, "hold2": "…", "source": "seed | manual" },   // owner 7: the RESOLVED outcome (8.3)
+  "days": { "prologue": {}, "d23": {} },   // owner 6 in full (≈7.4 KB): tasks, assignments, settlements, decisions,
                                            //   evidence list, opened marks, Journal reads, recap, exploration record
-  "cards": {                               // owner 8 in full (≈1.6 KB for 6 cards)
+  "cards": {                               // owner 9 in full (≈1.6 KB for 6 cards)
     "order": [], "seen_up_to": 0,
     "records": { "EV_…": { "type": "", "day": "", "via": "", "availableAt": 0, "obtainedAt": 0, "obtainedScene": "",
                            "firstViewedAt": null, "firstViewedWhere": null, "views": 0, "stampPlayed": false } }
   },
-  "campaign": null                         // owner 10: serialize(ACTIVE) after the handoff (≈6.1 KB), else null.
+  "transactions": [                        // Day 23 ledger (8.1). After the handoff the ledger continues inside `campaign`
+    { "id": "d23:settle:mid", "at_ms": 912004 }
+  ],
+  "outbox": [],                            // records owed to other stores, e.g. the Day 23 run record (5.5)
+  "campaign": null                         // owner 11: serialize(ACTIVE) after the handoff (≈6.1 KB), else null.
                                            //   Carries its own `schema` and `version`; includes world.hidden
 }
 ```
@@ -228,202 +287,444 @@ Where the required contents live:
 | Required content | Field |
 |---|---|
 | Save metadata | `format`, `save_version`, `content`, `meta` |
-| Voyage day and route | `checkpoint.day`, `checkpoint.route` for display; authoritative values in `days.d23` / `campaign.voyage` |
-| Checkpoint identity, stable scene | `checkpoint` |
+| Voyage day and route | `cursor.day`, `cursor.route` for display; authoritative values in `days.d23` / `campaign.voyage` |
+| Checkpoint identity, stable scene | `cursor` |
 | Narrative progression | `engine.flags`, `engine.visited`, `engine.clock`, `engine.artPatch`, `engine.actorPatch` |
-| Day 23 state | `days.d23`, `persistent` |
+| Day 23 state | `days.d23`, `persistent`, `transactions` |
 | Canonical Campaign State | `campaign` |
 | Crew task history and decisions | `days.d23` (plan snapshot, revision decision, changes, route) and `campaign.crew`, `campaign.cores`, `campaign.daily` |
 | Evidence and player knowledge | `days.*.evidence`, `days.*.opened`, `days.*.knowledge`, `cards`, `campaign.knowledge` |
 | Journal records | `days.d23.reads`, `days.*` history and recap, `engine.docs` |
 | Morale and relationship-related state | `persistent.crew_morale` / `morale_events` before the handoff; `campaign.shared.morale` and `campaign.shared.incidents` after |
 | Randomized hidden-world outcomes | `world`, `days.d23.hidden`, `campaign.world` |
-| Tutorial completion | `engine.onboarding` (voyage-specific); device-wide preferences stay in `voyage.proto.settings` |
+| Tutorial completion | `engine.onboarding`, `engine.guide` (voyage-specific); device-wide preferences stay in `voyage.proto.settings` |
 | Future photography | inside the authoritative block: see section 9 |
 
 Rules for the contents:
 
 - **State is stored directly; presentation is rebuilt from ids.** Scenes, dialogue, notes, card titles, card art, labels and Chinese text are looked up from content by id at load. The save holds no narrative text, no translated string and no image.
 - **No image data, ever.** Card faces and (later) photographs are referenced by id; the pictures come from the content and art registries.
-- **Not saved:** the event log, `stats`, `busy` / `started` / `ended`, open panels, board drag state, the current dialogue line, timers, audio state, and the language setting.
+- **Not saved:** the event log, `stats`, `busy` / `started` / `ended`, open panels, board drafts and drag state, the current dialogue line and the dialogue history panel, timers, audio state, and the language setting.
 - **One exception to "no text":** `days.d23.reads[].words` is text the player typed in "My Current Read". It is theirs and must be preserved (10.6).
 
 ---
 
-## 5. Checkpoint policy
+## 5. Checkpoint and resume contract
 
-### 5.1 What a checkpoint is
+Everything in this section is **[proposed]** unless marked. It is written as rules that can each be tested.
 
-A checkpoint is a moment at which all of the following hold:
+### 5.1 Definitions
 
-1. No state-changing action is half done: every settlement, commitment or transaction that began has finished.
-2. The position can be named: either "at rest in scene X" or "at marker M of scene X".
-3. Resuming from that name runs nothing that has already taken effect.
+- A **frame** is one list being run: a scene entry list, a hotspot list, a dialogue `do` list, a list built inside an action, or an open board, sheet, modal or confirmation waiting for the player. The engine keeps a count of open frames and whether the outermost one is a scene entry list. (Today there is only `State.busy`; section 2.3 shows why that is not enough.)
+- A **checkpoint** is one of two things:
+  - **rest** — no frame is open, `State.started && !State.busy && !State.ended` (**[code]** the condition under which hotspots are offered, `engine.js` 423), no ambient conversation is running (`Ambient.run` is null: ambient lines can carry actions, 868), and no board, sheet or card reveal is open;
+  - **marker** — the action `{ checkpoint: '<id>' }` being reached in a scene entry list.
+- A **cursor** names a checkpoint: `{ kind: 'rest', scene }` or `{ kind: 'marker', scene, list, checkpoint }`.
 
-**A successful Save means:** the envelope was built from one such moment, read back from storage, parsed, passed every validation the loader would apply, and the head record now points to it. Until the last step the previous checkpoint is still the current one. Anything less is reported as "not saved".
+### 5.2 Rules
 
-### 5.2 The two kinds
+| # | Rule | Why | How it is checked |
+|---|---|---|---|
+| K1 | A checkpoint id is unique across all content and is never reused or renamed once shipped | it is save data | static test over `content/`; the loader refuses an unknown id |
+| K2 | A marker may stand **only at the top level of a scene's `onFirstEnter` or `onEnter`**. Never in a hotspot list, a dialogue `do` list, an ambient line, or a list built inside an action | only scene entry lists have an identity that survives a reload (2.3) | static test; at run time a marker reached in any other frame saves nothing and logs an error |
+| K3 | A list is identified by `(scene id, list name)`. The resume position is **the action after the marker with the saved id, found in the current content when the save is loaded**. No index is stored | an index breaks when a list is edited; an id either resolves or the save is refused | loader validation |
+| K4 | **`goto` ends its list.** After a `goto` has run, no later action of that list runs | on resume the outer lists (2.3) no longer exist, so nothing may depend on them | engine: `run()` stops after a `goto`; static test that only mutually exclusive actions follow one. Current content already behaves this way (2.3) |
+| K5 | Resuming at a marker in `onFirstEnter` runs the rest of that list and then the scene's `onEnter`, exactly as `Scene.go` would have continued (1396–1397). Resuming in `onEnter` runs the rest of `onEnter`. Resuming at rest runs no list | same continuation as uninterrupted play | test: event sequence after resume equals the tail of the uninterrupted sequence |
+| K6 | **Everything before a marker is complete and is in the save.** State-changing actions before it must have finished (their promise resolved) and must store their result in a saved owner. Presentation that must survive goes through the persisted patches: `artState` (1450–1458) and `actor` (346–347) already write `State.artPatch` / `actorPatch`, and `clock` writes `State.clock` (1471). Presentation that does not survive (effects, markers, gaze, passing titles) is simply not shown again | resume never runs anything before the marker | review per marker; round-trip tests |
+| K7 | Conditions (`if`) on the actions after a marker are evaluated from the restored flags | the same branch is taken as in uninterrupted play | round-trip tests on both branches |
+| K8 | **A committing action is a transaction** with a stable id (8.1). It validates, mutates and records its id in one synchronous step, and is refused when its id is already recorded | re-entry and double clicks cannot apply it twice, whatever the cursor does | unit tests per transaction |
+| K9 | **The commit point of a checkpoint is the publication of the head pointer** (7.2). The order is: transaction completes in memory → marker reached → envelope built and published → records owed to other stores are written (5.5) | defines exactly what a reload sees | interrupted-write tests |
+| K10 | A scene entry list must not let the player commit two transactions without a marker between them | at most one decision is ever repeated after a reload | static test over content |
 
-**Quiescent** — free exploration. **[code]** the engine is at rest exactly when `State.started && !State.busy && !State.ended` (`Hotspots.render`, `engine.js` 423), no ambient line holds the room (425), and no board, sheet or card reveal is open (`chart.js` `B.mode === null`; the reveal is a modal `<dialog>`, `cards.js` 106–). This is true in the Day 22 and Day 23 exploration scenes between hotspot actions (`onHotspot` 515–529 sets `busy` for the whole of a hotspot's list and clears it at the end). **[proposed]** restore here = paint the scene and show its hotspots. Neither `onFirstEnter` nor `onEnter` is run.
+### 5.3 Between a transaction and its marker
 
-**Marker** — a named point inside a scripted list. **[proposed]** a new engine action `{ checkpoint: '<id>' }`, placed in content between actions. Reaching it means everything before it in the list is complete. Restore = paint the scene and run the same list starting just after the marker. Conditions (`if:`) on the remaining actions are evaluated from the restored flags, so the same branch is taken.
+A transaction changes memory first; the marker that follows publishes it. If the page is closed in between, the published save is the previous checkpoint and the transaction **did not happen** as far as any later session is concerned. The player makes that decision again. Nothing is applied twice, because the earlier result was never saved.
 
-Why markers and not a saved list index: an index breaks whenever a list is edited; an id survives edits and can be checked for existence at load.
+Two things keep this honest:
 
-### 5.3 Proposed markers on the current build
-
-| Marker id | Position | Why it is safe there |
-|---|---|---|
-| (scene entry) `d23_1400` | start of the list (after the passing title) | the 14:00 settlement finished in the previous scene (`d23_chart` 243–244) |
-| `d23_after_revision` | after `chart: 'revise'` (`day23.js` 277) | the 14:10 decision is recorded (`decideRevision`, `chart.js` 1297–1334); what follows is dialogue and the 17:30 settlement |
-| (scene entry) `d23_1730` | start of the list | the 17:30 settlement finished (`resolve: 'end'`, 284) |
-| (scene entry) `d23_1800` | start of the list | nothing pending |
-| `d23_route_committed` | after `chart: 'route'` (353) | the route is committed (`commitRoute`, `chart.js` 1150–1177) |
-| `d23_end_card` | after `endSlice` (356–357) | Day 23 is ended and its run record written (1426–1435) |
-| (scene entry) `d24_outer` / `d24_inner` | after the handoff | the Campaign State is active |
-
-Adding marker actions means editing `content/day23.js`, which is protected. They add no click, no text and no visible step, but the edit needs explicit authorization (section 13).
-
-Scene-entry checkpoints need no content change: **[proposed]** `Scene.go` reports "entered scene X" to the save coordinator after the transition and before `onFirstEnter`, and restore runs the list from its top. That is safe only for a scene whose list changes no saved state before its first marker. `d23_chart` fails that test (its `onEnter` settles 14:00) and gets no entry checkpoint. For `d23_1400`, `d23_1730` and `d23_1800` the lists were read at the action level: before the first marker they contain only titles, report boards, dialogues, one `clock` step (`d23_1730`, 17:45) and the weather board, and the content comment at `day23.js` 318–321 states that the weather board changes no flags, cards, morale or route. **[not verified]** what each of those dialogues and report boards writes internally (flags set by dialogue lines, view records such as `D.wxUse`) was not traced line by line; work package 2 must confirm that repeating them is harmless before these three scenes are accepted as entry checkpoints. Known small effect: resuming `d23_1730` from its top replays the 17:30 report with the entry clock, which is correct because the checkpoint is taken before the `clock` step.
+- The result must be **reproducible or re-decided**. A settlement recomputed after a resume must give the same result from the same saved state: **[code]** the Day 23 settlement takes the day state and draws nothing at settle time (`resolveMid` / `resolveEnd` are called with `D` only, `chart.js` 1383, 1400; the only draw is at load, 153–156), and `tests/day23_settlement` compares fixed plans with a recorded baseline. A decision is simply asked again.
+- Anything written **outside** the save by the transaction (a run record, a log line) is dealt with in 5.5.
 
 ### 5.4 What Save does in each situation
 
 | Situation | Manual Save | Autosave | Reason |
 |---|---|---|---|
-| Free exploration, at rest | Enabled, saves now | Saves after each completed hotspot action that changed something | quiescent |
-| Dialogue playing | Disabled | Deferred to the next checkpoint | lines can carry actions; no resumable position |
-| Dialogue choice on screen | Disabled | Deferred | the choice is unanswered: nothing committed yet |
-| Animation, passing title, timed sequence | Disabled | Deferred | no resumable position |
-| Confirmation sheet open (run the turn, route) | Disabled | Deferred | the decision is not made; after it is made the marker saves |
-| Planning board open, plan not confirmed | Disabled in V1 | Not saved | the draft is not authoritative (see 13, question 3) |
-| Middle of a settlement or transaction | Disabled | Never | these are synchronous in today's code (`resolve`, `commit`, `commitRoute`); the save coordinator only acts between actions |
-| Day 23 → Day 24 handoff | Disabled | Saves once, after the handoff succeeded and the scene is entered | never between `ended` and activation except as the `d23_end_card` checkpoint, which is fully Day 23 |
-| Page being closed (`pagehide`) | — | Writes nothing new. The last published checkpoint stands | state at an arbitrary instant is not a checkpoint |
+| Free exploration, at rest | Enabled, saves now | Saves after each completed hotspot action that changed saved state | rest |
+| Opening lines holding the room; ambient conversation | Disabled: "A conversation is in progress" | Deferred to the next checkpoint | lines can carry actions; no resumable position |
+| Dialogue playing, or a choice on screen | Disabled, same reason | Deferred | nothing committed yet |
+| Animation, passing title, timed sequence, linger | Disabled: "Wait for the scene to settle" | Deferred | no resumable position |
+| Confirmation open (run the turn, route, New Game) | Disabled: "Finish or cancel this decision first" | Deferred | the decision is not made; once made, the marker saves |
+| Planning board open, plan not confirmed | Disabled: "Confirm or close the board first" | Not saved | drafts are not restored **[decided]** |
+| Middle of a settlement or transaction | Disabled | Never | transactions are synchronous; the coordinator only acts at a checkpoint |
+| Guided Replay in progress | Disabled: "Finish this step first" | Never | **[decided]** |
+| Day 23 → Day 24 handoff | Disabled | Saves at the first marker of the Day 24 scene, after the handoff succeeded | never between `ended` and activation |
+| Page being closed (`pagehide`) | — | Writes nothing new | state at an arbitrary instant is not a checkpoint |
 
-"Disabled" means the control is shown as unavailable with a short reason, not hidden. "Deferred" means a pending-save flag is honoured at the next checkpoint. If the player leaves before that, **Continue returns to the last published checkpoint**: at most the current conversation or the current unconfirmed decision is repeated. Nothing that reached a checkpoint is lost, and nothing is applied twice, because effects that had not reached a checkpoint were never saved.
+"Disabled" means the control is shown as unavailable with its reason **[decided]**, not hidden. "Deferred" means a pending-save flag is honoured at the next checkpoint. If the player leaves before that, **Continue returns to the last published checkpoint**: at most the current conversation or the current unconfirmed decision is repeated. Every committed decision that reached a checkpoint is preserved.
 
-### 5.5 Autosave triggers
+Manual Save and autosave write the same single slot. Manual Save lives in the shared Settings / Pause interface (**[code]** today's settings panel is `Panel`, `engine.js` 1645–) **[decided]**; its layout, the autosave indicator and all wording go through a static-frame review before implementation.
 
-Every marker; every scene-entry checkpoint; every return to rest after a hotspot action that changed saved state; and after the handoff every successful Campaign State transaction, once the engine reaches its next marker (section 8).
+### 5.5 Records owed to other stores
+
+**[code]** `endSlice` writes the Day 23 run record to its own storage key, named after the play session (`addRun`, `chart.js` 143, 1432) and logs `slice_end` (1431). If that ran before the checkpoint and the page closed in between, a resumed session would end the day again and write a **second** run record under its own session id.
+
+Rule: **state first, records second.** A transaction that owes a record to another store puts the finished record in the save's `outbox` and the checkpoint is published; only then is the record written to its own store and the outbox entry cleared at the next save. On restore, an entry still in the outbox is written then, exactly once, keyed by `voyage_id` so the write is idempotent: before writing, the loader looks for an existing run record with that `voyage_id` (a read-only check; Save/Load never edits or deletes run records). The record itself is unchanged except for the additive field `voyage_id`.
+
+### 5.6 Side-effect-free scene restoration
+
+The engine gains one entry, `Scene.restore(cursor)`, used only by the loader. It:
+
+1. sets `State.scene`, paints the scene with the restored patches and clock (`Scene.paint`, 1360–1374), sets the scene's sound levels and the HUD;
+2. logs **`scene_restore`** (new event) and nothing else: no `scene_enter`, no `scene_exit`, no dwell time, no transition;
+3. does not touch `State.visited` (already restored), runs no `onFirstEnter` and no `onEnter` by itself;
+4. for a rest cursor: shows the saved guidance step again from its descriptor (`Guide.show`, 1540–1549), sets `busy = false`, renders hotspots, starts the idle nudge;
+5. for a marker cursor: opens a scene-entry frame and runs the list from the action after the marker (K3, K5), then finishes as `Scene.go` does (1398).
+
+It awards no card, plays no reveal, logs no `card_obtained`, records no exploration area and changes no flag.
+
+### 5.7 Re-entry and double clicks
+
+- **[code]** existing guards: a hotspot is ignored while the engine is busy or ended (`engine.js` 516); the Start button works once (1974); the Day 24 button works once per page (`d24Going`, `chart.js` 1457, 1461); the board ignores clicks for about half a second after it opens.
+- **[proposed]** Continue and New Game are single-use in the same way as Start.
+- **[proposed]** every committing action checks its transaction id before doing anything (K8). A second click, a second call, or a list that is entered twice gets `ALREADY_APPLIED` and changes nothing.
+- **[proposed]** `Scene.restore` can run once per page.
+
+### 5.8 Worked example 1: the 14:00 scene
+
+Today (`content/day23.js` 264–286), with the markers this design would add. The edit needs authorization (13.2); it adds no click, no text and no visible step.
+
+```js
+onFirstEnter: [
+  { checkpoint: 'd23_1400_report' },        // NEW. Before it: nothing in this list.
+  { title: { text: '14:00 ST', … } },
+  { chart: 'report_mid' },
+  { dialogue: 'mid_hold2_slack', if: [ … ] },            // … the five conditional lines, unchanged
+  { chart: 'revise', if: 'revision_available' },         // transaction d23:revision:1410
+  { checkpoint: 'd23_1410_decided' },       // NEW
+  { dialogue: 'rev_moved', if: [ … ] },                  // … the six conditional lines, unchanged
+  { resolve: 'end' },                                    // transaction d23:settle:end
+  { goto: 'd23_1730', transition: 'fade' }               // last action (K4)
+]
+```
+
+How the rules apply:
+
+- **Reaching `d23_1400_report`.** The stack is `chart_table` hotspot → `goto` → `d23_chart.onEnter` → `resolve: 'mid'` → `goto` → this list. Both `goto`s are the last action that runs in their lists (K4), so nothing remains to be done outside this list. Before the marker, in memory and in saved owners: the confirmed plan (`D.committed`, `D.plan.snapshot`, `D.dispatched`; transaction `d23:plan_commit`) and the 14:00 settlement (`D.mid`, `D.midStatus`, `D.commitments`, the flags it set; transaction `d23:settle:mid`). K6 holds.
+- **Reload here.** Cursor `{ marker, d23_1400, onFirstEnter, d23_1400_report }`. `Scene.restore` paints the 14:00 scene and runs from the title on. The settlement is not run: it is before the marker, in another list, and its id is in the ledger. The player sees the 14:00 report again.
+- **Reload during the report, the lines, or with the 14:10 board open.** No checkpoint was reached since `d23_1400_report`; the player resumes there. The 14:10 decision had not been made, so nothing is lost and nothing is repeated.
+- **The 14:10 decision.** `decideRevision` (`chart.js` 1297–1330) records the decision, uses the allowance if needed (1310) and sets the four flags the later lines test (1327–1328), then the board closes and the `chart` action resolves. The very next action is the marker: the save now holds the decision, `persistent.reassignment_used`, the flags, and `d23:revision:1410` in the ledger.
+- **Reload after `d23_1410_decided`.** The list resumes at the `rev_*` lines. K7: the restored flags select the same line (`revision_moved` / `revision_kept` …). The board is not shown again; if it were entered again by mistake, the transaction id refuses it (K8) and the allowance cannot be spent twice.
+- **When `revision_available` is false** the `chart: 'revise'` action is skipped and the marker is still reached: harmless.
+- **`resolve: 'end'`, then the page closes before the next marker** (the first action of `d23_1730.onFirstEnter`). The save is still `d23_1410_decided` and has no `D.end`. On resume the closing lines play and `resolve: 'end'` runs for the first time in that timeline, from the same saved state, giving the same result (5.3). It is not a duplicate.
+
+Not yet established for this scene: what the report board and each dialogue write internally when shown a second time (view records, flags set by lines). They come **after** `d23_1400_report`, so on a resume they run as they would have; the open point is only whether showing them twice across two sessions leaves a wrong count in a saved owner (13.3).
+
+### 5.9 Worked example 2: the Day 23 end card
+
+**[code]** today `endSlice` (`chart.js` 1426–1435) does five things in one action: shows the persistent end card with its two buttons (1428), sets `V.state.ended` and `D.ended` (1429), builds the run record and logs `slice_end` (1430–1431), writes the run record (1432), opens the recap (1434). There is no way to show the card without doing the rest.
+
+**[proposed]** Split it in two, keeping `endSlice` registered for anything that still calls it:
+
+- **`endDay`** — the transaction `d23:end`. Sets `D.ended`, builds the run record into the outbox, logs `slice_end`. Refused if `d23:end` is in the ledger. No presentation.
+- **`endCard`** — presentation only. Shows the persistent title with its buttons, sets `V.state.ended` (which only means "an end card is up": hotspots are not offered, 423), opens the recap. Changes no saved state and writes no record.
+
+```js
+  { chart: 'route' },                                    // transaction d23:route_commit
+  { checkpoint: 'd23_route_committed' },    // NEW
+  { dialogue: 'route_go_outer', if: 'route_outer' },
+  { dialogue: 'route_go_inner', if: 'route_inner' },
+  { endDay: 'd23' },                        // NEW name for the commit half of endSlice
+  { checkpoint: 'd23_ended' },              // NEW
+  { endCard: { … outer … }, if: 'route_outer' },         // the presentation half, same texts as today
+  { endCard: { … inner … }, if: 'route_inner' }
+]
+```
+
+- **Continue from `d23_ended`.** `Scene.restore` paints the 18:00 scene and runs the rest of the list: one `endCard`, chosen by the restored route flag (K7). The card, the recap button and the Day 24 button are back. `endDay` is before the marker and is not run; the final settlement and the route commitment are in earlier lists and earlier in this one, and are not run. If the outbox still holds the run record it is written now, once (5.5). **No second `slice_end`, no second run record, no second route commitment.**
+- **Proceeding to Day 24.** **[code]** the button's handler (`chart.js` 1458–1466) needs only `persistent.route_id` (restored), takes the card down (`Title.hide`, `engine.js` 1279) and calls `V.go(<route scene>, 'overnight')`. That is an ordinary `Scene.go`: it logs `scene_enter`, the handoff listener fires (557–558), and `handoffCheck` (493–503) passes on the restored Day 23 state (`D.end`, a committed route equal to `persistent.route_id`, `D.ended`, a `d24_` scene). This is the voyage's first and only handoff; the first marker of the Day 24 list then saves with authority `CAMPAIGN`.
+- **Reload between `d23_route_committed` and `d23_ended`.** The route board is not shown again (`d23:route_commit` is in the ledger and before the marker); the one closing line plays and `endDay` runs for the first time.
+- The Day 24 openings end in a persistent title too (`route-outer.js` 35). A marker at the top of each list (`d24_outer_open`, `d24_inner_open`) is enough: everything after it is presentation. Those two files are route-owned; adding the markers is coordinated with the route branches (13.2).
+
+### 5.10 Markers proposed for the current build
+
+| Checkpoint id | Scene, position | State complete before it |
+|---|---|---|
+| `p_replay_done` | `d22_wheelhouse_return.onFirstEnter`, first action | the Guided Replay (`S.prologue`) |
+| `d23_brief_open` | `d23_brief.onFirstEnter`, first action | the prologue, its chapter record |
+| `d23_1400_report` | `d23_1400.onFirstEnter`, first action | plan confirmed, 14:00 settlement |
+| `d23_1410_decided` | `d23_1400`, after `chart: 'revise'` | the 14:10 decision |
+| `d23_1730_results` | `d23_1730.onFirstEnter`, first action | 17:30 settlement |
+| `d23_1800_meridian` | `d23_1800.onFirstEnter`, first action | nothing new (a convenience point before the route) |
+| `d23_route_committed` | `d23_1800`, after `chart: 'route'` | the route commitment |
+| `d23_ended` | `d23_1800`, after `endDay` | Day 23 ended |
+| `d24_outer_open`, `d24_inner_open` | first action of each Day 24 list | the handoff |
+
+`d23_chart` gets no marker: nothing in it waits for the player, and its work is complete by `d23_1400_report`. Rest checkpoints need no content change: the three prologue rooms of 2.6 and the four Day 23 exploration rooms (`d23_bridge`, `d23_mess`, `d23_deck`, `d23_hold2`).
 
 ---
 
-## 6. Restore lifecycle, in exact execution order
+## 6. Boot and restore lifecycle, in exact execution order
 
-Preconditions: all scripts have loaded as today (`index.html` order unchanged); the start card is showing; `State.started` is false; `ACTIVE` is null. **[proposed]** throughout.
+Everything here is **[proposed]**.
+
+### 6.1 Restoring the world before initialization
+
+**The problem, from the code.** `chart.js` computes `seed`, `roll`, `hold2` and `world` as constants while the file is evaluated (150–159), copies `hold2` into the new day state (178) and builds every day state on the spot (182–183). Those constants are captured separately by closures and handed to the facilitator panel (2.2, owner 7). Assigning to `window.VoyageWorld` afterwards would change one object and leave `hold2`, `seed` and `manual` in the closures as they were rolled. So the saved world has to be the **input** of that code, and the choice between "fresh" and "resume" has to be made before line 150 runs.
+
+**The design: a boot barrier.**
+
+1. **A boot script, `src/core/boot.js`, loaded after `content/meta.js` and before `src/art/art.js`** (`index.html` 140–142). It depends on nothing but `localStorage`, `sessionStorage`, `location` and the content version. It is synchronous, and it is the only code that reads the save before the game exists.
+2. It decides the boot mode once and publishes a frozen record:
+
+   ```
+   window.VoyageBoot = Object.freeze({ mode: 'fresh' | 'resume', reason, voyage_id, generation, save })   // save: deep-frozen envelope or null
+   ```
+
+   `resume` requires all of: storage readable; a head record; a generation of the head's voyage that parses, matches its checksum and has a supported `save_version` (7.3); the save system enabled for this page (not a facilitator shortcut or a formal playtest, 7.7); and no one-shot `fresh_once` marker in `sessionStorage` (step 6 below). Otherwise the mode is `fresh`, with the reason kept for the start card.
+3. **`chart.js` takes its world from the boot record.** The block at 150–159 gains one branch, and nothing else in the file changes for this purpose:
+   - `VoyageBoot.mode === 'resume'`: `seed`, `seedFixed`, `roll`, `hold2` and `source` are read from `VoyageBoot.save.world`. `Math.random()` is not called, the facilitator configuration is not consulted, and `X23.slackChance` is not applied: the saved **outcome** is used, not recomputed (8.3).
+   - otherwise: the existing code, unchanged.
+
+   Every consumer then receives the restored values in the ordinary way: `newDayState` (178), the closures, the panel, `window.Day23`. This touches hidden-world generation, which is protected: it needs authorization (13.2).
+4. **The start card follows the mode.** `resume`: Continue (with day, ship time, committed route if any, and when it was saved) and New Game. `fresh`: the card as today, plus a plain notice when a save exists but could not be used (7.5).
+5. **Continue stays on the page**: one click, which also satisfies the browser's rule that sound starts from a gesture. The full restore runs (6.2).
+6. **Leaving resume mode any other way reloads the page.** The page was initialized around the saved world, so it must not start a different voyage:
+   - New Game → confirmation → the head record is replaced by a new voyage with no generation (7.1) → reload. The next boot finds nothing to resume and is `fresh`.
+   - Continue refused during full validation → the reason is stored, `fresh_once` is set in `sessionStorage`, reload. The next boot is `fresh`, shows the reason, and leaves the save untouched.
+
+   The cost is one extra click on New Game when a voyage already exists (confirm, then the usual start button). Continue, the common path, has none.
+
+**Initialization barriers and read dependencies.**
+
+| Barrier | Must be true | Who depends on it |
+|---|---|---|
+| B1 | `VoyageBoot` exists before `chart.js` 150 is evaluated | world constants (150–159). A test asserts the script order; if the record is missing `chart.js` treats the boot as `fresh` |
+| B2 | No authoritative reader touches the world before `chart.js` defines it | **[code]** readers and when they run: `newDayState` (178, same pass); `campaign-state.js` through `VoyageDays.S.d23` only when called (`liveSrc`, 444–445); `telemetry.js` when a session is saved (75); the `hidden_state` log at `session_start` (`chart.js` 1818–1822); the facilitator panel when opened. All are after initialization |
+| B3 | The saved day states replace the freshly built ones before the session starts | `hidden_state` and `syncHud` run at `session_start` (`chart.js` 198, 1819); the Journal and HUD read `S` |
+| B4 | `Voyage.persistent` is replaced after the load-time defaults (`chart.js` 179, `morale.js` 34–35) and before the session starts | morale, map, the allowance |
+| B5 | Cards are restored before the first HUD or Journal draw of the session | the `card:` condition (`cards.js` 63) used by dialogue lines |
+| B6 | The Campaign State is active before any scene is brought back | 3.6 |
+
+Alternatives considered: generating the world lazily at session start (a larger rewrite of protected code, and `S` is read before the session starts); overwriting after initialization (does not reach the closures; rejected in review).
+
+### 6.2 Restore sequence
+
+Preconditions: all scripts have loaded in today's order plus `boot.js`; `VoyageBoot.mode === 'resume'`; the start card is showing; `State.started` is false; `ACTIVE` is null.
 
 ```mermaid
 sequenceDiagram
+  participant B as boot.js
+  participant G as chart.js (load)
   participant P as Player
   participant L as Save controller
-  participant S as Storage
   participant E as Engine
   participant C as chart.js / cards.js
   participant K as campaign-state.js
-  P->>L: Continue
-  L->>S: read head, read generation
-  L->>L: 1 parse · 2 migrate · 3 validate everything
-  Note over L: any failure: try the other generation, else report and stay on the start card
-  L->>E: 4 restore clock offset, flags, visited, patches, onboarding
-  L->>C: 4 restore world, persistent, days, cards (no reveal, no log)
-  L->>K: 5 activateFromSave(campaign) when authority = CAMPAIGN
-  K-->>L: ok / refused
-  K-->>E: voyage:campaign RESTORE (HUD and morale redraw, no animation)
-  L->>E: 6 begin session (new telemetry session, session_resume)
-  L->>E: 7 paint checkpoint scene
-  L->>E: 8 resume: quiescent → hotspots; marker → run list after marker
+  B->>B: 1 read head + generation, checksum, versions, mode
+  B-->>G: VoyageBoot (frozen)
+  G->>G: 2 world from VoyageBoot.save.world (no roll)
+  P->>L: 3 Continue (single use)
+  L->>L: 4 validate everything against loaded content
+  Note over L: failure: store reason, fresh_once, reload. Nothing applied
+  L->>E: 5 voyage clock, flags, visited, patches, onboarding, guide
+  L->>C: 5 persistent, days, cards, ledger (no reveal, no log)
+  L->>K: 6 restoreAtBoot() when authority = CAMPAIGN
+  K-->>L: ok / refused (refused: reload as above)
+  L->>E: 7 begin play session (session_resume), voyage:restored
+  L->>E: 8 Scene.restore(cursor)
+  L->>L: 9 flush outbox; next autosave publishes generation + 1
   E-->>P: play continues
 ```
 
-1. **Read and parse.** Read the head record, then the generation it names. A missing key, unparsable JSON or a checksum mismatch counts as a failed generation.
-2. **Migrate.** Bring `save_version` to the current one, then let `campaign-state.js` migrate `campaign` to the current schema (10.10). Migration works on a copy.
-3. **Validate, before anything is applied.**
-   - envelope: `format`, supported versions, required blocks present, `authority` consistent (3.3);
-   - content ids: the checkpoint scene exists; the marker exists in that scene's list; every evidence id, task id and crew id used in `days`, `cards` and `campaign` exists in the current content (10.11);
-   - engine block: plain objects of the expected kinds;
-   - Day 23 block: structural checks **[proposed, to be specified in work package 2]**, at least the settlement consistency the handoff guard already demands (`settlementProblems`, `campaign-state.js` 454–491) whenever `days.d23.end` is present;
-   - world: `hold2` one of the known values and equal to `days.d23.hidden.hold2`;
-   - campaign: `validate(campaign, { bounds })`.
+1. **Boot read** (`boot.js`, before the game exists): head, then the generation it names; parse; checksum; `save_version` supported; `voyage_id` equal to the head's. The fallback rules of 7.3 apply here. Result: boot mode.
+2. **World adopted at initialization** (6.1 step 3).
+3. **Continue** is pressed. The control is disabled at once.
+4. **Full validation, before anything is applied.**
+   - envelope: required blocks present; `authority` consistent (3.3); `world` equal to the boot world;
+   - content ids: the cursor's scene exists; for a marker cursor the list exists and contains the checkpoint id; every evidence, task and crew id used in `days`, `cards` and `campaign` exists in the loaded content (10.11);
+   - engine block: plain objects of the expected kinds; a saved guidance step names an existing prompt and hotspot;
+   - Day 23 block: structural checks **[to be specified in the Day 23 serialization package]**, at least the settlement consistency the handoff guard already demands (`settlementProblems`, `campaign-state.js` 454–491) whenever `days.d23.end` is present, and agreement between the ledger and the results (`d23:settle:mid` present exactly when `days.d23.mid` is);
+   - campaign: the checks of 3.4 that do not need applied state (complete, compatible, valid).
 
-   **If any check fails nothing has been changed.** The loader tries the other generation; if that fails too it reports the problem and leaves the player on the start card with New Game available. The damaged data is kept, not deleted.
-4. **Apply the Day 23 side and the engine block.** In this order: log clock offset (`play_ms`, so `Log.now()` continues from where it stopped and stored times stay comparable); `world` (fields of the existing `VoyageWorld` object); `persistent` (replace, not merge); `days` (fill the existing `S[k]` objects in place); `cards` (set records, order and `seen_up_to` directly: no reveal, no stamp, no `card_obtained`); engine `flags`, `visited`, `clock`, `artPatch`, `actorPatch`, `availSeen`, `docs`, `onboarding`. Nothing is logged as a gameplay event.
-5. **Activate the Campaign State** when `authority` is `CAMPAIGN` (3.4). On refusal: undo is not attempted in place; the page state is discarded by reloading into the fallback path (the loader records "generation N failed at activation" first). This is why steps 1–3 validate as much as possible beforehand: step 5 should not fail for a save that passed step 3.
-6. **Begin the session.** What the Start button does today (`engine.js` 1972–1990) minus `Scene.go`: `State.started = true`, sound started from this click, a new telemetry session with `session_resume` (10.8).
-7. **Paint** the checkpoint scene (`Scene.paint`, 1360–1374) with the restored patches and clock. HUD, map, Journal count and morale draw from restored state.
-8. **Resume.** Quiescent: `State.busy = false`, render hotspots, start the idle nudge. Marker: run the scene's list from just after the marker, then finish as `Scene.go` does (1398). In both cases the scene is already in `visited`, so nothing re-triggers `onFirstEnter`.
-9. **Republish.** The first autosave after a successful resume goes to the other generation as usual, so the save that was just loaded remains the fallback until then.
+   **If any check fails nothing has been changed**; the page reloads into a fresh boot with the reason (6.1 step 6). The save is kept.
+5. **Apply the Day 23 side and the engine block**, in this order: voyage clock base (`active_play_ms`, 10.8); `persistent` (replace); `days` (fill the existing `S[k]` objects in place); `cards` (records, order and `seen_up_to` set directly: no reveal, no stamp, no `card_obtained`); the Day 23 ledger; engine `flags`, `visited`, `clock`, `artPatch`, `actorPatch`, `availSeen`, `docs`, `onboarding`, `guide`. No gameplay event is logged.
+6. **Activate the Campaign State** when `authority` is `CAMPAIGN`: `VoyageCampaign.restoreAtBoot()` (3.4). A refusal here, after step 4 passed, means a defect: the page reloads into a fresh boot with the reason, the save is kept, and nothing else is tried.
+7. **Begin the play session.** What the Start button does today (`engine.js` 1972–1984) without `Scene.go`: `State.started = true`, sound started from this click, a new log session with `session_resume` (10.8). Then the window event `voyage:restored` (3.7).
+8. **Bring the scene back:** `Scene.restore(cursor)` (5.6).
+9. **Afterwards.** Outbox entries are written (5.5). The first autosave publishes generation + 1 into the other slot, so the save that was just loaded remains the recovery copy until then.
 
-New Game is the existing start path, unchanged, after the overwrite question (7.6).
+New Game from a `fresh` boot is the existing start path, unchanged, plus the creation of a `voyage_id` and a head record.
 
 ---
 
 ## 7. Storage and failure-recovery strategy
 
-### 7.1 localStorage or IndexedDB
+### 7.1 Identity: `voyage_id`, generations, and New Game
 
-| | localStorage | IndexedDB |
-|---|---|---|
-| Size needed | ≈16 KB per save [measured]; two generations ≈32 KB | same |
-| Capacity | a few MB per origin in common browsers (not guaranteed; also holds telemetry) | far larger |
-| API | synchronous: a write either happened or threw | asynchronous, transactional |
-| Already used here | yes, four keys (2.1) | no |
-| Failure reporting | exception on write | events; easy to miss |
+- **`voyage_id`** identifies one voyage from New Game to its end. It is created when a new voyage starts (random; it is an identifier, not gameplay), stored in the head record and in every generation of that voyage, and never changes. It is not the play-session id, which changes with every page load.
+- **`generation`** counts the published saves of one voyage: 1, 2, 3 … It orders saves and detects stale writers. `saved_at` is for display only.
+- **One selectable slot [decided].** The two stored generations are technical recovery copies. The interface never offers a choice between them.
+- **New Game [decided]** asks for explicit confirmation when a voyage exists, then writes a new head record: a new `voyage_id`, `current: null`, `generation: 0`. From that moment the old voyage's generations cannot be loaded (7.3) and are overwritten by the new voyage's first two saves.
 
-**Recommendation for V1: `localStorage`,** behind a three-function adapter (`read`, `write`, `remove`) so the backend can change later without touching the save logic. The state is small, the API matches the existing code, and a synchronous write-then-read-back makes "is it really saved" answerable at once. IndexedDB would matter only if saves grew by two orders of magnitude; photographs do not do that because they are ids.
-
-### 7.2 Keys and atomic publication
+### 7.2 Keys and publication
 
 ```
 northlight.save.A      one generation (full envelope)
 northlight.save.B      the other generation
-northlight.save.head   { current: "A" | "B", generation, voyage_id, saved_at, checksum, save_version }
+northlight.save.head   { voyage_id, current: "A" | "B" | null, generation, checksum, save_version, saved_at, writer }
+northlight.save.kept   at most one unusable save, kept for recovery or export (7.5)
 ```
 
-Write procedure: build the envelope from a checkpoint → write to the generation that is **not** current → read it back, parse, verify checksum, run the loader's validation → write `head` → done. A crash or quota error before the last step leaves `head` pointing at the old, intact generation. The old generation is the **last-known-good checkpoint** and is used automatically when the current one fails to load.
+Publishing generation *n + 1* from a checkpoint:
 
-### 7.3 Storage unavailable or full
+1. build the envelope in one synchronous pass over the owners (10.3);
+2. check the writer rules of 7.6;
+3. write it to the slot that is **not** current;
+4. read that slot back, parse it, compare the checksum, and run the same structural validation the loader runs;
+5. write `head` with `current`, `generation: n + 1`, the checksum and this page's `writer` token;
+6. read `head` back and confirm it is ours.
 
-- Probe at startup with a test write. If storage throws or does not keep the value (private browsing in some browsers, storage disabled), the game runs as today and says plainly, once, that progress cannot be saved in this browser mode. No Continue is offered.
-- A quota error on write: keep playing, keep the previous checkpoint, tell the player that the latest progress is not saved. Never delete telemetry or run records automatically to make room: that is research data. The facilitator panel already exports sessions (`telemetry.js`); freeing space stays a deliberate facilitator action.
-- Telemetry accumulates one key per session (≈50 KB each in the measured run; real sessions are longer) and shares the quota. The save is small, so it is written first and independently; the design does not assume it will always fit.
+**The save exists from step 5.** Until then the previous generation is the current save.
 
-### 7.4 Corrupted or incomplete saves
+**After a successful slot write but before the head is written** (page closed, or step 4 or 5 failed): `head` still names generation *n*, which is intact. The other slot holds a complete but unpublished *n + 1*. It is **never promoted**: the next boot loads *n*, and the next save overwrites that slot. The player loses at most what happened since checkpoint *n*, which was never reported as saved.
 
-Handled by section 6 steps 1–3: detect, fall back to the other generation, otherwise report. A save that fails is never partly applied and never deleted by the loader.
+### 7.3 Which failures may fall back to the previous generation
 
-### 7.5 Several tabs
+| Failure of the current generation | Class | Action |
+|---|---|---|
+| key missing, JSON does not parse, checksum mismatch, envelope truncated | **damage** | fall back to the other slot **if** it has the head's `voyage_id`, a lower `generation`, and passes every check. The player is told an earlier checkpoint was restored |
+| `save_version` or `campaign.version` newer than this build | **incompatible** | no fallback. Refuse, keep (7.5) |
+| a scene, checkpoint, evidence, task or crew id missing from the content | **incompatible** | no fallback, **no substitute scene** **[decided]**. Refuse, keep |
+| passes the checksum but fails structural or Campaign State validation | **invalid** | no silent fallback. Refuse, keep, report: it points to a defect or an edit, and the other generation would hide it |
+| `voyage_id` differs from the head's | **foreign** | never loaded, in any role |
+| the head record itself is unreadable | **damage** | if both slots hold the same `voyage_id`, use the higher valid generation and rewrite the head; otherwise refuse and keep |
 
-Each tab remembers the generation it loaded or last wrote. Before writing, it reads `head`; if the generation there is newer than its own, another tab has advanced the same voyage. This tab then stops autosaving and tells the player. It does not overwrite. The `storage` event gives early notice of the same condition.
+**Cross-voyage fallback is impossible by rule:** a slot is eligible only when its `voyage_id` equals the head's. After New Game the head carries the new voyage and no generation, so neither old slot qualifies, whatever state they are in.
 
-### 7.6 New Game and Continue
+### 7.4 Storage unavailable, full, or failing during play
 
-- No save: the start card as today.
-- A valid save: the start card offers Continue (with day, ship time, route if committed, and when it was saved) and New Game.
-- New Game with a save present asks once before overwriting (inside the start card; the wording and look are UI and go through draft frames first). Whether the old save is kept as a backup is question 2 in section 13.
-- `?start=<scene>` and test mode are facilitator tools: **[proposed]** they neither offer Continue nor write the player's slot.
+- At boot a test write detects storage that throws or does not keep its value (private browsing in some browsers, storage disabled). The game runs as today and the start card says once that progress cannot be saved in this browser mode. No Continue is offered.
+- A failed publication (quota, exception, read-back mismatch): play continues, the previous generation stays current, and the save indicator changes to a **persistent, unobtrusive "not saved" state with the reason** **[decided: unobtrusive feedback]**. It is not a modal and does not stop play. The next checkpoint tries again; the Save Game control in Settings / Pause shows the same reason and a retry.
+- **Telemetry and run records are never deleted to make room.** They are research data. Freeing space remains a deliberate facilitator action through the existing panel.
+- Telemetry writes one key per play session (≈50 KB in the measured run; real sessions are longer) and shares the quota. The save is small and is written independently; the design does not assume it will always fit.
 
-### 7.7 Same origin
+### 7.5 Keeping saves that cannot be used
 
-Browser storage belongs to scheme + host + port. A save made at `http://127.0.0.1:8000` is not visible at another port or host, and opening `index.html` as a file is not supported (CLAUDE.md). The Continue screen must not suggest saves travel between devices or addresses. Export/import (future) is the way across.
+A save refused as incompatible or invalid is **never deleted by the loader and never partly applied**. It stays in its slot with the head pointing at it, the start card explains why Continue is unavailable (without any game content from the save), and New Game is offered.
 
-### 7.8 Future export and import
+If the player then confirms New Game, the unusable current generation is first copied to `northlight.save.kept` with the reason and the date, so it survives the new voyage's saves and can be exported later or loaded by a build that understands it. One kept save, replaced only by a newer one. A healthy save replaced by a confirmed New Game is not kept: that is what the confirmation is for.
 
-The envelope is already a self-contained JSON document, so export is "download this object" and import is "run section 6 steps 1–3 on a file, then offer to make it the current save". Import must go through the same validation; nothing else changes. Not built in V1.
+### 7.6 Several tabs and stale writers
+
+Each page load has a `writer` token (random; identification only) and remembers the generation it loaded or last published (`base`). Before publishing it reads `head`:
+
+- `voyage_id` differs from this page's voyage, or `generation !== base` → **another page has advanced or replaced this voyage.** This page stops saving for good, shows the "not saved" state with that reason, and never writes.
+- otherwise it publishes, then re-reads `head` (step 6 of 7.2). If the head is not its own, it stops in the same way.
+
+The `storage` event on the head key gives the same notice earlier, without waiting for a save.
+
+`localStorage` has no compare-and-swap, so two pages publishing in the same instant can both pass the first check; the later head write wins and the other page detects it at its next save, having lost at most one checkpoint of its own. **[not verified]** the Web Locks API could close that window where it is available; its availability in the browsers the team targets was not checked.
+
+### 7.7 Who can save and continue
+
+- **Ordinary play [decided]:** Continue and saving are on.
+- **Formal timed playtests [decided]:** Continue is off by default. **[code]** the existing marks of a facilitated session are a participant code (`voyage.participant`, also `?p=`, `telemetry.js` 53–55), test mode (`Settings.testMode`) and a `?start=` shortcut (`engine.js` 1749–1757). **[proposed]** when any of them is present the boot mode is `fresh`, no slot is written, and the player's existing save is left untouched. The exact switch is confirmed in 13.3.
+- **Segmented playtests [decided, later]:** a facilitator may explicitly allow Continue for a session. Section 10.8 already gives the instrumentation what it needs to tell session boundaries from one voyage.
+
+### 7.8 Same origin, export and import
+
+Browser storage belongs to scheme + host + port. A save made at `http://127.0.0.1:8000` is not visible at another port or host, and opening `index.html` as a file is not supported (CLAUDE.md). The Continue screen must not suggest saves travel between devices or addresses.
+
+The envelope is a self-contained JSON document, so export is "download this object" (including a kept save) and import is "run the boot read and full validation on a file, then offer to make it the current voyage". Import goes through the same validation. Not built in V1.
+
+### 7.9 localStorage or IndexedDB
+
+| | localStorage | IndexedDB |
+|---|---|---|
+| Size needed | ≈16 KB per save [measured]; two generations and a kept save ≈ 50 KB | same |
+| Capacity | a few MB per origin in common browsers (**[not verified]** here; also holds telemetry) | far larger |
+| API | synchronous: needed by the boot barrier, which must finish before the next script runs | asynchronous: could not serve 6.1 without delaying every script |
+| Already used here | yes (2.1) | no |
+
+**Recommendation for V1: `localStorage`,** behind a three-function adapter (`read`, `write`, `remove`). Besides size and simplicity, the boot barrier needs a synchronous read.
 
 ---
 
-## 8. Phase 4.2 integration contract
+## 8. Transactions, randomness and the Phase 4.2 contract
 
-Phase 4.2 will add live dispatch on the shared task board. For it to be saveable, it must follow these rules. **Rules 1–4 must be agreed before 4.2 is built**, because they shape how its scenes and transactions are written; the rest of Save/Load can follow.
+### 8.1 Transaction identity
 
-1. **All Day 24+ gameplay state lives in the Campaign State and changes only through controller transactions.** No new module-level gameplay state, nothing new in `Voyage.persistent`, no per-route state object. Then `serialize(ACTIVE)` remains the complete authoritative save after the handoff.
-2. **Every transaction is idempotent on a stable id** (as `registerIncident` already is). A dispatch, a settlement, a day transition and later a photo capture must each be recognisably "already done" from the state alone.
-3. **Scenes are written to be resumable.** No state-changing step in the middle of an awaited list without a `{ checkpoint }` marker straight after it. One decision, one marker. Entry lists must not change state before their first marker unless the scene is excluded from entry checkpoints.
-4. **No hidden outcome is decided at script load or outside a transaction.** Anything random is drawn inside a transaction from a seeded generator whose seed and position are in `campaign.world`, so a restored game cannot re-roll.
-5. **The save hook is the controller.** A successful transaction marks the save as dirty; the checkpoint is published when the engine reaches the next marker. The save coordinator never writes between a transaction and its marker.
-6. **A draft plan is not saved in V1** (question 3). If that changes, the draft goes into `campaign.crew.*.days[day].draft_task`, which the state shape and `VoyageTasks.draftState` already provide; no separate draft store.
-7. **New content ids are stable.** Task ids, stage ids, marker ids and scene ids are save data from the moment they ship.
-8. **Tests for 4.2 include a save/restore round trip** at each of its markers (section 11, group D).
+A transaction id names **one decision slot in the voyage**, not one click and not one moment. It is built only from the game's own position, so the same slot always gives the same id, and two legitimate occurrences of the same kind of action get different ids.
+
+```
+<day>:<kind>[:<subject>][:<ordinal>]
+```
+
+| Transaction | Id | Why a repeat is recognisable and a new occurrence is not confused with it |
+|---|---|---|
+| Day 23 plan confirmed (RUN TURN) | `d23:plan_commit` | once per day |
+| 14:00 settlement | `d23:settle:mid` | once |
+| 14:10 decision (either answer) | `d23:revision:1410` | once; the answer is in the result, not the id |
+| 17:30 settlement | `d23:settle:end` | once |
+| Route commitment | `d23:route_commit` | once per voyage |
+| End of Day 23 | `d23:end` | once |
+| Day 24 handoff | `handoff:24` | once |
+| A dispatch on a later day | `d24:dispatch:1`, `d24:dispatch:2` … | the ordinal is the number of dispatch entries already in that day's ledger, plus one: a second click computes the same ordinal and is refused; the next turn's dispatch gets the next ordinal |
+| A reassignment | `d24:reassign:1` | same construction; the single cross-day allowance is a separate rule, already enforced |
+| An Incident | `d24:incident:<story id>` | **[code]** already idempotent on the occurrence and story id (`ALREADY_REGISTERED`, `STORY_ALREADY_REGISTERED`) |
+| A day transition | `advance:25` | once per day |
+| A photograph (future) | `photo:<opportunity id>` | one capture per opportunity |
+
+Ids never contain wall-clock time, a random value, a play-session id or a save generation: those change across a reload and would make a repeat look new.
+
+**The ledger survives save and reload.**
+
+- Day 23: the results themselves are the record (`D.committed`, `D.mid`, `D.revisionDecision`, `D.end`, `D.route`, `D.ended`), and the envelope's `transactions` list states it explicitly so it can be cross-checked at load (6.2 step 4).
+- From the handoff: an append-only list inside the Campaign State, written by the same transaction that changes the state, validated with it (unique ids, in order) and therefore saved and restored with it. **This is an addition to the Campaign State schema. It is not made in this phase: Schema 3 stays as it is.** It belongs to the schema revision Phase 4.2 needs anyway to record dispatches.
+
+### 8.2 Atomic validation and mutation
+
+**[code]** The live controller already works this way (`makeController.commit`, `campaign-state.js` 708–723): take a copy of the state; compute the new state with a pure function; refuse on any error; `validate()` the result with bounds; refuse changes outside the transaction's scope; only then replace the stored state in one assignment (721) and announce. A refusal changes nothing.
+
+**[proposed]** additions, all inside that function: look the id up in the ledger first and answer `ALREADY_APPLIED` without computing anything; append the id to the ledger **in the new state**, so the result and its record are stored by the same assignment; mark the save coordinator dirty. There is no moment at which the result is stored and its id is not, or the reverse.
+
+The Day 23 mutators get the equivalent in their own terms: check the result that marks the transaction as done, return if present, otherwise do the work synchronously and record it (5.7, 10.1).
+
+### 8.3 Randomness
+
+Saving a seed is **not** enough, for three reasons visible in this code base: the outcome depends on a content value as well as the seed (`roll < X23.slackChance`, `chart.js` 156), so a balance change would turn the same seed into a different world; a seed says nothing about how many draws have been made; and one extra draw added to a system would shift every draw after it.
+
+| Kind | Rule |
+|---|---|
+| **Resolved and committed** | The **outcome** is state. It is saved as a value and used as a value on restore; it is never recomputed from a seed. Today: `world.hold2` (the seed and roll are kept beside it for the record). |
+| **Unresolved** (future) | A draw happens only inside a transaction, and its result is written into the state by that same transaction, becoming resolved. Until then the save holds what is needed to make the draw reproducible: the voyage seed and, per named stream, a draw counter, inside `campaign.world`. Streams are independent (derived from the seed and the stream name), so adding a draw in one system does not move another. A draw that the player could re-roll by reloading must be resolved before the player can see anything that depends on it. |
+| **Presentation only** | Session ids (`engine.js` 150), synthesized ambient sound, visual jitter. Never saved, free to differ after a reload, and never read by a rule. Gameplay code does not call `Math.random()` directly. |
+
+### 8.4 The minimal contract before Day 24 live dispatch
+
+Phase 4.2 must not be built on scenes and transactions that cannot be resumed. The smallest package that makes it safe, called here the **Minimal Resume Foundation (MRF)**, is four pieces. None of them is implemented by this document.
+
+| Piece | Content | Files | Why 4.2 needs it first |
+|---|---|---|---|
+| **MRF-1** Resume-capable execution | frames; the `checkpoint` action; `goto` ends its list; `Scene.restore(cursor)`; the `scene_restore` event; a hook that hands each checkpoint to a sink (no storage yet) | `engine.js` | Day 24 scenes are written against rules K1–K10 from the start instead of being retrofitted |
+| **MRF-2** Validated restoration of the authority | the boot record in its smallest form (`boot.js` reads one key and freezes it); `restoreAtBoot()`; the restore latch; `RESTORE` announcement; no pulse on restore | new `boot.js`, `campaign-state.js`, `morale.js` | every dispatch result must be restorable, and the tests of 4.2 prove it by a real reload |
+| **MRF-3** Persistable transaction identity | the id scheme of 8.1; the ledger in the Campaign State (with 4.2's schema revision); `ALREADY_APPLIED` in the controller | `campaign-state.js` | a dispatch that can be committed twice cannot be saved correctly later |
+| **MRF-4** Source-compatible Day 24 scenes and dispatch | Day 24 scenes registered through the existing route mechanism with a marker as first action; the dispatch as one controller transaction that revalidates the whole plan at commit (confirmed earlier); one marker after it; no gameplay state outside the Campaign State; draws by 8.3 | route files (on route branches), `task-lifecycle.js` consumers | this is 4.2 itself, written to the contract |
+
+Kept **out** of the MRF, as separate packages that can follow 4.2 (section 12): the complete storage controller (generations, head, fallback, quota, tabs), the Save / Continue interface, Day 23 serialization and the world input in `chart.js`, cards and other module restoration, export. MRF-2 uses a single test key and a test-only writer; it does not need the real storage design to exist.
+
+Rules for 4.2 itself:
+
+1. All Day 24+ gameplay state lives in the Campaign State and changes only through controller transactions. Nothing new in `Voyage.persistent`, no module-level gameplay state, no per-route state object.
+2. Every transaction has an id by 8.1 and is recorded in the ledger by 8.2.
+3. Scenes follow K1–K10: one decision, one marker; `goto` last; no marker outside a scene entry list.
+4. No outcome is decided at script load or outside a transaction (8.3).
+5. The checkpoint hook is the controller: a successful transaction marks the coordinator dirty; the save is published at the next marker.
+6. Unconfirmed drafts are not saved **[decided]**. `VoyageTasks.draftState` stays a pure helper.
+7. New task, stage, scene and checkpoint ids are save data from the moment they ship.
+8. Each 4.2 marker has a round-trip test with a real reload (section 11, group D).
+
+No generic event-sourcing framework is proposed: there is no event replay anywhere in this design. The ledger is a list of ids that prevents repeats; state is restored from state.
 
 ---
 
@@ -433,7 +734,7 @@ Photography is confirmed and not implemented (see the project's photography spec
 
 1. **Photography state is part of the authoritative voyage state**, never a storage key of its own. Before the handoff it lives with the Day 23 authority and is saved inside `days.d23`; after the handoff it is inside `campaign` (Campaign Schema 4). The envelope gains no new top-level block for it.
 2. **The save holds ids and provenance only:** initial supply, remaining sheets, and one record per captured opportunity id with its day (and route where the opportunity is route-owned). No picture data.
-3. **Film is consumed exactly once** because the capture is a transaction that is idempotent on the opportunity id, and a capture is a checkpoint trigger. After a reload the record exists, so the same opportunity cannot be captured again; and restore never runs a hotspot's action list, so a restored scenic scene cannot take the photograph by itself.
+3. **Film is consumed exactly once** because the capture is a transaction with the id `photo:<opportunity id>` (8.1): it is refused when repeated, in the same session or after a reload. A capture offered from a hotspot is saved by the rest checkpoint that follows it. Restore never runs a hotspot's list or a scene's entry list from the top (5.6), so a restored scenic scene cannot take the photograph by itself.
 4. **The Mess photo wall is rebuilt from the saved records** and the art registry.
 5. **Compatibility when Schema 4 arrives.** `save_version` does not need to change for it: the envelope is the same, only `content.campaign_schema` and the embedded `campaign.version` differ. A save made on Schema 3 is migrated by `campaign-state.js` to Schema 4 by adding the photography state in its initial condition (full supply, no photographs). That is correct only for saves made by a build without photography, which is exactly what a Schema 3 save is. The Day 23 block is migrated the same way by whatever owns Day 23 photography state.
 6. **Sam's dialogue reads the live inventory after restore** like any other time, because it reads the restored state.
@@ -444,36 +745,38 @@ Photography is confirmed and not implemented (see the project's photography spec
 
 ### 10.1 One mechanism against every "applied twice"
 
-A restore sets state; it never performs an action. Settlements, morale events, the reassignment allowance, dispatches, Incidents, evidence awards, Core stages, the route commitment and film use are all **results stored as data**. None is re-derived on load. On top of that, the operations themselves get guards so a mistaken re-run cannot double-apply:
+A restore sets state; it never performs an action. Settlements, morale events, the reassignment allowance, dispatches, Incidents, evidence awards, Core stages, the route commitment and film use are all **results stored as data**. None is re-derived on load. On top of that, every committing operation refuses a repeat (8.1, 8.2):
 
 | Risk | Stored as | Guard on re-run |
 |---|---|---|
-| Day 23 settlement repeated | `days.d23.mid` / `.end`, statuses, results | **[proposed]** `resolve('mid')` / `resolve('end')` return at once when `D.mid` / `D.end` exist (`chart.js` 1380–1408) |
-| Morale change re-applied | `persistent.morale_events`; after handoff `campaign.shared.morale` | **[code]** `apply()` ignores an id already applied (`morale.js` 103) and is refused after the handoff |
-| Reassignment allowance used again | `persistent.reassignment_used`, `campaign.shared.reassignment.used` | **[code]** `quotaUsed()` (`chart.js` 1290); planner `REASSIGNMENT_USED` |
-| Crew dispatched twice in a day | `campaign.crew.*.days[d].primary_used` | **[code]** `validate()` and planner `PRIMARY_ASSIGNMENT_USED`; 4.2 transaction (8.2) |
+| Day 23 settlement repeated | `days.d23.mid` / `.end`, statuses, results; `d23:settle:*` | **[proposed]** `resolve('mid')` / `resolve('end')` return at once when their result exists (`chart.js` 1380–1408) |
+| Morale change re-applied | `persistent.morale_events`; after handoff `campaign.shared.morale` | **[code]** `apply()` ignores an id already applied (`morale.js` 103) and is refused after the handoff (102) |
+| Reassignment allowance used again | `persistent.reassignment_used`, `campaign.shared.reassignment.used`; `d23:revision:1410` | **[code]** `quotaUsed()` (`chart.js` 1290, checked at 1304); planner `REASSIGNMENT_USED`. **[proposed]** the decision itself is refused when already recorded |
+| Crew dispatched twice in a day | `campaign.crew.*.days[d].primary_used` | **[code]** `validate()` and planner `PRIMARY_ASSIGNMENT_USED`; **[proposed]** dispatch id (8.1) |
 | Incident duplicated | `campaign.shared.incidents` | **[code]** `ALREADY_REGISTERED` / `STORY_ALREADY_REGISTERED` |
 | Evidence awarded again | `days.*.evidence`, `cards` | **[code]** `discover()` returns when held (`chart.js` 213); `obtain()` returns when obtained (`cards.js` 75). Restore bypasses both and plays no reveal |
 | Core stage lost | `campaign.cores.*.stages` | saved in full; validated |
-| Route commitment re-run | `days.d23.route`, `persistent.route_id`, flags | **[proposed]** `commitRoute()` refuses when `D.route` exists; marker `d23_route_committed` resumes after the board |
-| New hidden world after restore | `world`, `days.d23.hidden`, `campaign.world` | restore overwrites the world rolled at load (6 step 4) before anything reads it; cross-checked in step 3 |
-| Film used again | photography state (future) | capture idempotent on opportunity id (9.3) |
-| Scene id no longer exists | `checkpoint.scene` | step 3 refuses the save (10.11) |
+| Route commitment re-run | `days.d23.route`, `persistent.route_id`, flags; `d23:route_commit` | **[proposed]** `commitRoute()` refuses when `D.route` exists; the marker resumes after the board |
+| End of Day 23 re-run | `days.d23.ended`; `d23:end`; outbox | **[proposed]** `endDay` refuses when `D.ended`; the run record is written once per `voyage_id` (5.5) |
+| Second handoff | `campaign`; `handoff:24` | **[code]** `ALREADY_ACTIVE` (519); **[proposed]** 3.6 |
+| New hidden world after restore | `world`, `days.d23.hidden`, `campaign.world` | the saved world is the input of initialization (6.1); the three copies are cross-checked |
+| Film used again | photography state (future) | `photo:<opportunity id>` (9.3) |
+| Scene or checkpoint id no longer exists | `cursor` | refused at validation, kept, never substituted (7.3) |
 
 ### 10.2 Hidden information
 
 The save necessarily contains the hidden world (`world`, `days.d23.hidden`, `campaign.world`): without it the voyage cannot continue consistently. Restoring it is a technical act; it does not change what the Captain knows. Player knowledge is restored separately (`days.*.knowledge`, `campaign.knowledge`, evidence, cards) and stays exactly what it was. Rules:
 
-- Nothing on the Continue screen, in a save error message or in any UI derived from the save shows a hidden value. The screen shows day, ship time, committed route and save time only.
-- The save file is readable by anyone with developer tools, as the telemetry exports and run records already are (`world_for_analysis`, `telemetry.js` 79; `hidden_world_for_analysis`, `chart.js` 1164). A player who reads their own storage can learn the hidden Hold 2 state today. Save/Load does not make this worse, and V1 does not attempt to hide it.
+- Nothing on the Continue screen, in a save error message or in any interface derived from the save shows a hidden value. The screen shows day, ship time, committed route and save time only.
+- The save is readable by anyone with developer tools, as the telemetry exports and run records already are (`world_for_analysis`, `telemetry.js` 79; `hidden_world_for_analysis`, `chart.js` 1164). A player who reads their own storage can learn the hidden Hold 2 state today. Save/Load does not make this worse, and V1 does not attempt to hide it.
 
 ### 10.3 Coherence
 
-A save is built from one checkpoint in one synchronous pass over the owners; nothing else runs in between (JavaScript is single-threaded and the builder does not await). So it cannot mix old and new data from different subsystems. The cross-checks in 3.3 and step 3 exist to catch a file that was edited or damaged afterwards.
+A save is built from one checkpoint in one synchronous pass over the owners; nothing else runs in between (JavaScript is single-threaded and the builder does not await). So it cannot mix old and new data from different subsystems. The cross-checks in 3.3, 3.4 and 6.2 exist to catch a file that was edited or damaged afterwards.
 
 ### 10.4 Validation before application
 
-Section 6 steps 1–3. Nothing touches live objects until the whole save has passed.
+Section 6.2 steps 1 and 4. Nothing touches live objects until the whole save has passed. The one thing adopted earlier, the world, is adopted only from a save that passed the boot read, and a later refusal discards the page (6.1 step 6).
 
 ### 10.5 Tampering
 
@@ -487,107 +790,142 @@ The save contains no name, e-mail or device detail. It does contain the free tex
 
 The save stores ids, not text, so a game saved in English resumes in Chinese if that is the current setting, and the reverse. `lang_at_save` is informational.
 
-### 10.8 Telemetry isolation
+### 10.8 Telemetry, identity and time
+
+**Five identifiers, never interchangeable.**
+
+| Identifier | What it identifies | Where it comes from | Lifetime |
+|---|---|---|---|
+| **Voyage id** | one voyage, New Game to its end | created at New Game (7.1) **[proposed]** | across all sessions and saves |
+| **Play-session id** | one page load in which play started | **[code]** `Log.session`, `vg-…` (`engine.js` 150) | until the page is closed |
+| **Checkpoint id** | a place in the content where a save can be taken | content (K1); with the save's `generation` it names one saved state | permanent in content |
+| **Gameplay event id** | one logged event | **[code]** the pair (play-session id, `seq`); `seq` restarts in each session (`engine.js` 150, 155) | one session |
+| **Transaction id** | one decision slot of the voyage (8.1) | the game's position | across sessions |
+
+**What Save/Load does with telemetry.**
 
 | Thing | What it is | Relation to Save/Load |
 |---|---|---|
 | SaveGame checkpoint | the state needed to continue (this document) | written by the save controller only |
-| Game event history | `Voyage.log.events` of the running session (`engine.js` 147–162) | not saved, not restored |
-| Historical playtest logs | `voyage.session.<id>` in storage (`telemetry.js`) | never read, edited or deleted by Save/Load |
-| Day 23 run records | `voyage.d23.run.<id>` (`chart.js` 143) | never read, edited or deleted by Save/Load |
+| Game event history | `Voyage.log.events` of the running session | not saved, not restored |
+| Historical playtest logs | `voyage.session.<id>` in storage | never read, edited or deleted |
+| Day 23 run records | `voyage.d23.run.<id>` | never edited or deleted; read only for the existence check of 5.5 |
 | Analytics exports | downloads from the facilitator panel | unchanged |
 
 Rules **[proposed]**:
 
-- Continue starts a **new** telemetry session (as every page load does today, `Log.start()` at 1975) with one additive event, `session_resume`, carrying `voyage_id`, the previous session id, the save generation and the checkpoint id. The previous session's stored log is left exactly as it is.
-- Events from a stretch that is repeated after a resume (a conversation heard again) are real events of the new session. They carry `resumed: true` in the session's context so analysis can separate them. Nothing is silently dropped or duplicated into the old session.
-- `voyage_id` is added (additive field) to `slice_end` run records so a Day 23 finished across two sessions is identifiable. Today `run_id` is the session id (`chart.js` 1473).
-- Decision-time measurements that span a resume are flagged, not corrected.
-- New event names only (`save_published`, `save_failed`, `session_resume`, `campaign_restore`); no existing event or field is renamed or removed.
+- **Continue starts a new play session** (as every page load does today) with one additive event, `session_resume`: `voyage_id`, the previous play-session id, the save `generation`, the checkpoint id, and the two times below. The previous session's stored log is left exactly as it is. **Sessions are never joined:** no event is copied from one to the other, `seq` and the event clock `t` restart, and analysis that wants the whole voyage joins sessions explicitly by `voyage_id`.
+- `voyage_id` is added (additive field) to `session_start`, `session_resume` and the Day 23 run record. Today `run_id` is the play-session id (`chart.js` 1473).
+- Events from a stretch repeated after a resume (a conversation heard again, a report shown again) are real events of the new session, in a session marked as resumed. Nothing is dropped or duplicated into the old one.
+- Events that record a commit carry the additive field `txn` with the transaction id, so a decision made again after an unsaved exit can be recognised as the same slot.
+- New event names only (`save_published`, `save_failed`, `session_resume`, `scene_restore`, `campaign_restore`); no existing event or field is renamed or removed.
 - The settlement baseline (`tests/baseline/day23_settlement.json`) describes outcomes of plans and is unaffected: restore changes no rule.
 
-Whether participants in a playtest may use Continue at all is a research decision (question 5).
+**Time.**
+
+- **Wall-clock time** (`saved_at`, `started_at`) is for display and for ordering sessions. It is never subtracted to produce a duration, so **time with the page closed is never counted** as play time or decision time.
+- **Active play time** of a voyage is the sum, over its play sessions, of the time from session start (or resume) to the checkpoint. It is carried in the save (`active_play_ms`) and continues from there.
+- **The voyage clock.** Stamps stored in saved state (2.4) are taken from `voyageNow() = active_play_ms carried from the save + Log.now()` instead of `Log.now()` alone. A duration such as `planning_ms` is then the active play time between two stamps, correct across a resume and never including closed time. **The log's own clock is not changed:** an event's `t` stays relative to its own session.
+- A duration whose two ends lie in different play sessions is flagged on the event (`spans_resume: true`) rather than corrected, so timed analyses can exclude it.
+- **[code]** `Log.now()` is based on `performance.now()` (151) and keeps running while the tab is hidden; telemetry saves on `visibilitychange` (101) but logs no event for it. Time with the page open but hidden is therefore inside "active play time" today. **[proposed]** additive `page_hidden` / `page_visible` events would let analysis subtract it; whether the voyage clock itself should pause is left open (13.3).
 
 ### 10.9 The hidden world is rolled at script load
 
-**[code]** `chart.js` 149–159 computes the seed and Hold 2 state while the file loads, before any loader exists, and `newDayState` copies it into `S.d23` (178). Restore therefore always starts from a freshly rolled world and must replace it (step 4) before Day 23 state is read by anything. Until work package 2 provides that, **no Day 23 save can be correct**. This is the single most important ordering dependency.
+Stated in 2.2 and solved in 6.1. Until that package exists **no Day 23 save can be correct**; it is the single most important ordering dependency.
 
 ### 10.10 Versions and migration
 
 Three independent numbers:
 
 - `save_version` — the envelope. Changes when the envelope's own layout changes.
-- `campaign.version` — owned by `campaign-state.js`. Changes with the Campaign State schema (3 today; 4 with photography).
+- `campaign.version` — owned by `campaign-state.js`. Changes with the Campaign State schema (3 today; a revision with Phase 4.2's ledger and dispatch records; photography after that).
 - `content.build` — the content the save was made against.
 
-Loading an older `save_version` runs envelope migrators in sequence. Loading an older `campaign.version` calls a migrator owned by `campaign-state.js`, then `validate()`. A **newer** version than the build understands is refused with a clear message and the data is left untouched. `content.build` is not compared for equality; what matters is that the ids resolve (10.11).
+Loading an older `save_version` runs envelope migrators in sequence, in the boot script. Loading an older `campaign.version` calls a migrator owned by `campaign-state.js`, then `validate()` (3.4 step 3). Migration always works on a copy. A **newer** version than the build understands is refused and the data is kept (7.5). `content.build` is not compared for equality; what matters is that the ids resolve.
 
 ### 10.11 Missing or changed content ids
 
-Step 3 checks every id the save depends on. If the checkpoint scene or marker is gone, or an evidence, task or crew id no longer exists, the save is **refused, kept, and reported**; the game does not guess a nearby scene. Whether a later version should offer "resume at the start of the day instead" is question 6.
+Full validation checks every id the save depends on. If the cursor's scene or checkpoint is gone, or an evidence, task or crew id no longer exists, the save is **refused, kept and reported**. The game never substitutes the start of the day or another scene **[decided]**.
 
 ---
 
 ## 11. Automated test plan
 
-Suites would follow the existing convention (`tests/*.py`, Playwright, registered in `tests/run.py`). "Reload" means closing the page and opening a new one in the same browser context, so storage survives and all module state is lost.
+Suites would follow the existing convention (`tests/*.py`, Playwright, registered in `tests/run.py`). **"Reload" always means a real one:** the page is closed and a new page is opened in the same browser context, so storage survives and every module variable is lost. No test restores into a page that is still running.
 
-**Group A — possible once Save/Load for Day 23 exists (work packages 1–5).**
+Groups A–C concern gameplay that exists today; they can run as soon as the corresponding package exists. Group D is blocked by gameplay that is not implemented.
 
-| # | Preconditions | Action | Restored invariants | Expected |
-|---|---|---|---|---|
-| A1 | Day 23, exploration, two evidence cards found, one read saved | save, reload, Continue | flags, visited, evidence list and order, card records incl. `seen_up_to`, reads, world seed and Hold 2 | same scene at rest; Journal identical; no reveal plays; world unchanged |
-| A2 | A1 with a random (not fixed) world | reload ×3 | `world.seed`, `days.d23.hidden.hold2` | identical each time |
-| A3 | after RUN TURN, at `d23_1400` entry | reload, Continue | `days.d23.mid`, statuses, commitments | 14:00 report shown; commitments not duplicated; `resolution` logged once per session at most, never re-applied |
-| A4 | after the 14:10 decision (`d23_after_revision`), allowance used | reload, Continue | `revisionDecision`, `persistent.reassignment_used`, assignments | decision not asked again; allowance still used; correct follow-up dialogue |
-| A5 | same, decision "keep" | reload, Continue | as A4 with `kept` | allowance still unused |
-| A6 | after the 17:30 settlement | reload, Continue | `days.d23.end`, cargo, results | settlement not re-run; values equal to before |
-| A7 | after route commitment (`d23_route_committed`), each route | reload, Continue | `days.d23.route`, `persistent.route_id`, route flags | route board not shown again; map shows the committed route |
-| A8 | Day 23 end card | reload, Continue | `ended`, run record count | end card shown; **no second run record**; Day 24 button works |
-| A9 | A1, A4, A7 in Chinese | as above | same | same, Chinese text |
-| A10 | save in English, switch to Chinese | reload, Continue | all state | resumes in Chinese with identical state |
-| A11 | nine settlement plans, each saved and resumed at `d23_after_revision` | play to 17:30 | settled outcome | equal to `tests/baseline/day23_settlement.json` for that plan |
-
-**Group B — the handoff and Campaign State (work package 3).**
+**Group A — Day 23 and the prologue.**
 
 | # | Preconditions | Action | Restored invariants | Expected |
 |---|---|---|---|---|
-| B1 | Day 24 entered, both routes, both languages | reload, Continue | `serialize(active())` byte-identical to before | Day 24 scene; `handoffStatus().active`; exactly one `RESTORE` announcement; no `DAY_HANDOFF`; morale from Campaign State |
-| B2 | B1 | reload ×3 | same | identical each time; `attempts` not growing into a second activation |
-| B3 | B1 then call `handoffToDay24()` | — | state | `ALREADY_ACTIVE`, state unchanged |
-| B4 | save with `authority: CAMPAIGN` but `campaign` removed, or invalid, or route mismatch | Continue | nothing applied | refused; fallback generation used or start card; no `d24_` scene entered; no fresh handoff |
-| B5 | isolated-controller state with a Pending Incident and morale 5 | activate in a test page | incidents, morale | top bar "Strained" with no pulse; Incident still Pending; cannot be registered again |
-| B6 | `activateFromSave` after the session started, or with a state already active | call | — | refused |
+| A1 | Day 23, at rest in a room, two evidence cards found, one read saved | save, reload, Continue | flags, visited, evidence list and order, card records incl. `seen_up_to`, reads | same room at rest; Journal identical; no reveal plays; no `card_obtained`, no `scene_enter` |
+| A2 | A1 with a random (not fixed) world; note `VoyageWorld`, `Day23.world`, `S.d23.hidden.hold2` | reload ×3, Continue each time | all three equal the saved world | identical each time; `Math.random` (instrumented) not called by the world block; the `hidden_state` event of each new session shows the saved world |
+| A3 | A2, then lower `slackChance` in a test build so the saved seed would give the other outcome | reload, Continue | `hold2` | unchanged: the outcome is restored, not recomputed |
+| A4 | at `d23_1400_report` | reload, Continue | `days.d23.mid`, statuses, `commitments` | 14:00 report shown; `commitments` length unchanged; no second `resolution` for 14:00 in any session |
+| A5 | at `d23_1410_decided`, allowance used | reload, Continue | `revisionDecision`, `persistent.reassignment_used`, assignments, `dispatched` | decision not asked again; the matching `rev_*` line plays; allowance still used; previous dispatches intact |
+| A6 | as A5, decision "keep" | reload, Continue | as A5 with `kept` | allowance still unused |
+| A7 | at `d23_1410_decided`; call the revise board and `decideRevision` again by script | — | state | `ALREADY_APPLIED`, nothing changes |
+| A8 | page closed between `resolve: 'end'` and `d23_1730_results` (write blocked in the test) | reload, Continue | — | resumes at `d23_1410_decided`; 17:30 result equals the one from an uninterrupted run of the same plan |
+| A9 | at `d23_1730_results` | reload, Continue | `days.d23.end`, cargo, results | settlement not re-run; values equal |
+| A10 | at `d23_route_committed`, each route | reload, Continue | `days.d23.route`, `persistent.route_id`, route flags | route board not shown again; map shows the committed route; second `commitRoute()` refused |
+| A11 | at `d23_ended`, each route | reload, Continue, twice | `ended`, recap, run records | end card with both buttons; **exactly one** run record for the voyage and **no second `slice_end`** in any later session; recap opens |
+| A12 | A11 | press the Day 24 button | Campaign State | one handoff (`DAY_HANDOFF` once); correct route scene; next save has authority `CAMPAIGN` |
+| A13 | page closed between `endDay` and the run-record write (blocked in the test) | reload, Continue | outbox | the run record is written once on resume |
+| A14 | A1, A5, A10 in Chinese; and saved in English, resumed in Chinese | as above | all state | same state, text in the current language |
+| A15 | nine settlement plans, each saved and resumed at `d23_1410_decided` | play to 17:30 | settled outcome | equal to `tests/baseline/day23_settlement.json` |
+| A16 | prologue: at rest in `d22_wheelhouse`, in `d22_logbook`, in `d22_wheelhouse_return`; at `p_replay_done`; at `d23_brief_open` | save, reload, Continue | flags, `S.prologue`, guidance step | same place; the same guidance target is lit; the replay is not played again after `p_replay_done` |
+| A17 | prologue: during the Guided Replay | request Save; then close and Continue | — | Save unavailable with its reason; Continue returns to the logbook |
+| A18 | static: all content | — | — | checkpoint ids unique; markers only at the top level of scene entry lists; nothing runnable after a `goto`; no two transactions without a marker between them |
 
-**Group C — storage and failure handling (work packages 4–5).**
+**Group B — the handoff and Campaign State.**
+
+| # | Preconditions | Action | Restored invariants | Expected |
+|---|---|---|---|---|
+| B1 | Day 24 entered, both routes, both languages | reload, Continue | `serialize(active())` byte-identical to before | Day 24 scene; `handoffStatus().active`; one `RESTORE` announcement; **no `DAY_HANDOFF`, no `scene_enter`**; morale from the Campaign State |
+| B2 | B1 | reload ×3 | same | identical each time |
+| B3 | B1, then call `handoffToDay24()` | — | state | `ALREADY_ACTIVE`, unchanged |
+| B4 | saves with `authority: CAMPAIGN` and, in turn: `campaign` removed; a required part missing; a crew id unknown; route different from Day 23's; `hold2` different from Day 23's; version 99 | Continue | nothing applied | each refused with its reason; no later-day scene entered; no fresh handoff; save kept |
+| B5 | a state with a Pending Incident and morale 5 (fixture written to the test key) | reload, Continue | incidents, morale | bar shows the restored band **with no pulse**; Incident still Pending; registering it again is refused |
+| B6 | `restoreAtBoot()` called: twice; after the session started; with a state already active; in a `fresh` boot | — | — | every call after the first, and every call outside the boot window, refused; `ACTIVE` unchanged |
+| B7 | B1, then call each Day 23 mutator and `VoyageMorale.apply()` by script | — | Day 23 block, `persistent` | all refused and logged; byte-identical before and after |
+| B8 | `VoyageCampaign` API surface | — | — | no function accepts a state to install; `restoreAtBoot.length === 0` |
+
+**Group C — storage and failure handling.**
 
 | # | Preconditions | Action | Expected |
 |---|---|---|---|
-| C1 | valid save | corrupt the current generation's JSON | previous generation loads; message shown; corrupted data not deleted |
-| C2 | both generations corrupt | Continue | clear message; start card with New Game; nothing applied |
-| C3 | `save_version` higher than supported; `campaign.version` higher than supported | Continue | refused, untouched, message |
-| C4 | checkpoint scene id, marker id, an evidence id and a crew id each replaced by an unknown id | Continue | each refused at validation, nothing applied |
-| C5 | `setItem` made to throw (quota) | autosave | game continues; previous checkpoint intact; player told; `save_failed` logged once |
-| C6 | storage unavailable at startup | load page | no Continue; notice shown; game playable |
-| C7 | write interrupted between generation and head | reload | old checkpoint loads |
-| C8 | two pages on the same save | advance in page 1, then act in page 2 | page 2 stops autosaving and says so; page 1's save intact |
-| C9 | New Game with a save present | confirm / cancel | overwrite only after confirm |
-| C10 | `?start=` or test mode | play | player slot not written, Continue not offered |
-| C11 | Save requested during dialogue, choice, title, open confirmation | — | control disabled; after the next checkpoint the save exists |
-| C12 | telemetry | A1 and B1 | old session key unchanged byte for byte; new session has `session_resume`; no run record rewritten |
+| C1 | two generations of one voyage | corrupt the current slot's JSON; truncate it; break its checksum | previous generation loads; player told; damaged data not deleted |
+| C2 | both slots damaged | load | clear message; New Game available; nothing applied |
+| C3 | interrupted publication: slot written, head not | reload | generation *n* loads; the orphan *n + 1* is not used; the next save overwrites it |
+| C4 | old voyage in A and B; New Game confirmed; then, in turn: no save yet; first save written; first save damaged | reload | **never** the old voyage: fresh start, or the new voyage's own generation only |
+| C5 | New Game with a save present | cancel; confirm | nothing changes on cancel; new `voyage_id` on confirm |
+| C6 | `save_version` or `campaign.version` higher than supported | load | refused, kept, message; no fallback to the other slot |
+| C7 | cursor scene id, checkpoint id, an evidence id and a crew id each replaced by an unknown id | Continue | each refused at validation; nothing applied; **no other scene shown**; save kept; after New Game the old save is in `northlight.save.kept` |
+| C8 | `setItem` made to throw (quota) | autosave | play continues; previous generation intact; "not saved" state with reason; `save_failed` logged once; **no telemetry or run-record key removed** |
+| C9 | storage unavailable at boot | load | no Continue; notice shown; game playable |
+| C10 | two pages on one voyage | advance in page 1, then reach a checkpoint in page 2 | page 2 does not write, shows the reason; page 1's save intact |
+| C11 | facilitator marks present (participant code; test mode; `?start=`) | play | player slot not read or written; Continue not offered |
+| C12 | Save requested during dialogue, a choice, a title, an open confirmation, an open planning board | — | control unavailable with its reason; after the next checkpoint the save exists; the draft plan is not in it |
+| C13 | telemetry | A1 and B1 | old session key byte-identical; new session has `session_resume` with `voyage_id`, previous session and both times; `seq` and `t` restart |
+| C14 | timing: save, wait with the page closed (clock advanced in the test), Continue, then confirm a plan opened before the reload | — | `planning_ms` equals active play time and excludes the closed interval; flagged `spans_resume`; `active_play_ms` continues from the saved value |
+| C15 | double click on Continue, on New Game confirm, on the Day 24 button after a resume | — | one effect each |
 
 **Group D — blocked until the gameplay exists.**
 
 | # | Blocked by | Test |
 |---|---|---|
-| D1 | Phase 4.2 | save after a Day 24 dispatch: primary assignments stay used, crew cannot be dispatched again |
-| D2 | Phase 4.2 | save after an interrupted task: assignment not refunded |
-| D3 | Phase 4.2 | allowance used on Day 23, save on Day 24: still unavailable; unused on Day 23, used on Day 24, save: unavailable after |
-| D4 | Phase 4.3 | save after a Day 24 settlement: stages not credited twice |
-| D5 | Phase 4.4 | save across each day transition through Day 28; Daily Tasks closed, Cores carried, due labels correct |
-| D6 | photography | capture, save, reload: photo present, film count unchanged, opportunity cannot be captured again; restored scenic scene takes nothing by itself; wall rebuilt |
-| D7 | photography + Schema 4 | a Schema 3 save loaded by a Schema 4 build: full film supply, no photographs, everything else identical |
-| D8 | export/import | exported file imports to an identical state; a damaged file is refused |
+| D1 | Phase 4.2 | save after a Day 24 dispatch, reload: primary assignments stay used; the same crew cannot be dispatched again; the ledger holds `d24:dispatch:1` |
+| D2 | Phase 4.2 | commit the same dispatch twice (double click; scripted second call; after reload): second is `ALREADY_APPLIED`, state byte-identical |
+| D3 | Phase 4.2 | save after an interrupted task: assignment not refunded |
+| D4 | Phase 4.2 | allowance used on Day 23, reload on Day 24: still unavailable; unused on Day 23, used on Day 24, reload: unavailable |
+| D5 | Phase 4.2 | a draw resolved in a transaction, reload: same outcome; a pending draw cannot be re-rolled by reloading |
+| D6 | Phase 4.3 | save after a Day 24 settlement: stages not credited twice |
+| D7 | Phase 4.4 | save across each day transition through Day 28; Daily Tasks closed, Cores carried, due labels correct |
+| D8 | photography | capture, save, reload: photo present, film count unchanged, same opportunity refused; restored scenic scene takes nothing by itself; wall rebuilt |
+| D9 | photography + Schema 4 | a Schema 3 save loaded by a Schema 4 build: full film supply, no photographs, everything else identical |
+| D10 | export / import | exported file imports to an identical state; a damaged file is refused |
+| D11 | segmented playtests | facilitator-authorized Continue: sessions distinguishable, one voyage |
 
 Not automatable: actual sound after resume, real screens and phones.
 
@@ -595,53 +933,65 @@ Not automatable: actual sound after resume, real screens and phones.
 
 ## 12. Implementation work packages and dependencies
 
-Small, separately reviewable. Each lists what it changes.
+Small, separately reviewable. Nothing here is started.
 
 | WP | Content | Files | Depends on |
 |---|---|---|---|
-| **0** | Decisions from section 13; agree markers and the 4.2 contract | — | — |
-| **1** | Engine: `{ checkpoint }` action; "entered scene" notification; `Scene.restore(id, marker)` that paints and resumes without running entry lists; log clock offset; restore of the persisted `State` fields | `engine.js` | 0 |
-| **2** | Day 23 serialization: `VoyageDays.serializeDays()` / `restoreDays()` filling `S` in place; world restore; `persistent` replace; re-run guards on `resolve`, `commit`, `commitRoute`, `endSlice`; structural validation of the Day 23 block; markers in `content/day23.js` | `chart.js`, `content/day23.js` (protected: needs authorization) | 1 |
-| **3** | Campaign State: `activateFromSave`, restore latch, `RESTORE` announcement, schema migrator hook, `campaign_restore` event; `morale.js` no-pulse on `RESTORE` | `campaign-state.js`, `morale.js` | 0 (independent of 1–2 for unit tests; needs 1–2 for end-to-end) |
-| **4** | Other modules: `VoyageCards.serialize()` / `restore()` with the full record; galley record (comes with `persistent`); confirm coach and guide behaviour after restore | `cards.js`, possibly `coach.js` | 1 |
-| **5** | Storage controller: adapter, two generations and head, checksum, validation pipeline, fallback, quota and availability handling, multi-tab check | new `src/core/save.js` (or similar) | 1–4 for content; can be built and unit-tested against fixtures earlier |
-| **6** | Checkpoint coordinator: dirty flag, triggers, deferral, building the envelope from one checkpoint | same new file | 1, 5 |
-| **7** | Save / Continue interface: start card Continue and New Game, manual Save control, messages, English and Chinese. **UI: draft frames first** | `index.html`, styles, `engine.js` start card | 5, 6 |
-| **8** | Tests: groups A–C | `tests/` | each WP brings its own; full groups after 7 |
-| **9** | Phase 4.2 integration: markers in Day 24 flows, controller hook, group D1–D3 | with 4.2 | 1, 3, 6 |
-| **10** | Photography integration: Schema 4 migrator, group D6–D7 | with photography | 3, 9 |
+| **MRF-1** | Resume-capable execution (8.4) | `engine.js` | — |
+| **MRF-2** | Minimal boot record; `restoreAtBoot`; latch; `RESTORE`; no pulse | new `src/core/boot.js`, `index.html` (one script tag), `campaign-state.js`, `morale.js` | — |
+| **MRF-3** | Transaction ids and ledger in the controller | `campaign-state.js` (with 4.2's schema revision) | — |
+| **4.2** | Day 24 live dispatch, written to 8.4 (MRF-4) | as planned for 4.2 | MRF-1, MRF-2, MRF-3 |
+| **S1** | Day 23 serialization: world input in `chart.js`; `serializeDays` / `restoreDays` in place; `persistent` replace; Day 23 ledger and re-run guards; `endDay` / `endCard`; outbox; voyage clock for stored stamps; structural validation of the Day 23 block; markers in `content/day23.js` and `content/prologue.js` | `chart.js`, `content/day23.js`, `content/prologue.js` (protected: authorization) | MRF-1, MRF-2 |
+| **S2** | Other modules: `VoyageCards.serialize()` / `restore()` with the full record; guidance step restore; `voyage:restored` redraws (HUD, map, Journal count) | `cards.js`, `hud.js`, `map.js`, `engine.js` | MRF-1 |
+| **S3** | Storage controller: adapter, generations and head, checksum, fallback classes, kept save, quota and availability, writer check | new `src/core/save.js`; `boot.js` grown to the full boot read | MRF-2 |
+| **S4** | Checkpoint coordinator: dirty flag, triggers, deferral, envelope from one checkpoint, outbox flush | `save.js` | MRF-1, S3 |
+| **S5** | Save / Continue interface: start card, Save Game in Settings / Pause, unavailable reasons, autosave indicator, English and Chinese. **Static frames first** | `index.html`, styles, `engine.js` | S3, S4 |
+| **S6** | Telemetry additions: `voyage_id`, `session_resume`, `txn`, `spans_resume`, visibility events; facilitator switch | `telemetry.js`, `engine.js`, `chart.js` | S3 |
+| **T** | Tests: each package brings its own; full groups A–C after S5 | `tests/` | — |
+| **P** | Photography: Schema 4 migrator, group D8–D9 | with photography | MRF-2, MRF-3 |
+| **X** | Export / import | `save.js`, interface | S3, S5 |
 
-**Must be settled before Phase 4.2 is implemented:** WP 0 and the four rules in section 8 (1–4). Strongly preferable before 4.2: WP 1, because 4.2 scenes should be written with markers from the start rather than retrofitted.
+**Before Phase 4.2:** MRF-1, MRF-2, MRF-3. **After 4.2, in any order that respects the table:** S1–S6, X. Photography follows its own schedule on top of MRF-2 and MRF-3.
 
-**Can safely follow Phase 4.2:** WP 2 (Day 23 serialization), WP 4, WP 5, WP 6, WP 7. They do not constrain how 4.2 is built as long as the section 8 rules are followed. WP 3 can be built before or after.
-
-Not proposed: a generic persistence framework, a plug-in registry of serializers, or any abstraction beyond the storage adapter. Each owner gets two functions.
+Not proposed: a generic persistence framework, a plug-in registry of serializers, event sourcing, or any abstraction beyond the storage adapter. Each owner gets two functions.
 
 ---
 
-## 13. Open questions
+## 13. Decisions, authorizations and remaining uncertainties
 
-### Product decisions
+### 13.1 Product decisions, closed in review
 
-1. **Where can the player save manually, and how is it shown?** One slot means manual Save and autosave write the same save. The control's place and wording are UI (drafts first).
-2. **New Game over an existing save:** overwrite after one confirmation, or keep the old voyage as a hidden backup?
-3. **Unconfirmed plans on the board:** lost on reload (proposed for V1), or saved as a draft?
-4. **"Dialogue so far" history:** empty after Continue (proposed for V1), or restored?
-5. **Playtests:** may a participant use Continue? It changes what decision-time data means. Should Save/Load be off in facilitator sessions?
-6. **A save whose scene or ids no longer exist after an update:** refuse (proposed), or offer to resume from the start of that day?
-7. **Prologue:** are Day 11 / Day 22 scenes saveable, or does saving begin on Day 23? The mechanism covers both; the Prologue's lists have not been checked marker by marker.
-8. **End of Day 23:** on Continue from the end card, show the end card again (proposed) or go straight to the Day 24 opening?
+| # | Decision | Where it is applied |
+|---|---|---|
+| 1 | **Save Game** lives in the shared Settings / Pause interface; Continue and New Game at startup; manual Save only at verified safe checkpoints; a meaningful reason when unavailable; unobtrusive autosave feedback; static-frame review before any interface work | 5.4, 7.4, S5 |
+| 2 | **New Game:** one selectable slot; explicit confirmation before replacing a voyage; the two generations are technical recovery copies; a new voyage can never recover the previous one through fallback | 7.1, 7.3, C4, C5 |
+| 3 | **Unconfirmed planning drafts** are not restored; every committed decision is | 4, 5.4, 8.4 rule 6 |
+| 4 | **Dialogue history panel** is not restored; narrative progression, committed choices, Evidence and Journal records are | 2.2 owner 16, 4 |
+| 5 | **Playtests:** ordinary play supports Continue; formal timed playtests disable it by default; a facilitator may later authorize segmented sessions, with instrumentation that separates session boundaries from the voyage | 7.7, 10.8, D11 |
+| 6 | **Missing content ids:** reject safely; never substitute the start of the day or another scene; keep the original save | 7.3, 7.5, 10.11, C7 |
+| 7 | **Prologue:** stable checkpoints where technically safe, found by source inspection; none during an incomplete Guided Replay or an unsafe narrative action | 2.6, 5.10, A16, A17 |
+| 8 | **Day 23 end card:** Continue restores the card without re-running `endSlice`, the final settlement, log publication or the route commitment, and the player can proceed to Day 24 from it | 5.9, A11–A13 |
 
-### Needs authorization
+### 13.2 Needs authorization before implementation
 
-9. Adding `{ checkpoint }` markers to `content/day23.js` and re-run guards to the settlement and commitment code in `chart.js`. Both are protected. Neither changes an outcome, and the settlement baseline must stay identical (test A11).
+These touch protected code or content. None changes an outcome; the settlement baseline must stay identical (A15).
 
-### Not verified in this audit
+1. `chart.js` world block (150–159): taking the world from the boot record in resume mode. Hidden-world generation is protected.
+2. `content/day23.js` and `content/prologue.js`: `{ checkpoint }` markers; `endDay` / `endCard` in place of `endSlice` in `d23_1800`.
+3. `chart.js` settlement and commitment code: re-run guards on `resolve`, `commit`, `decideRevision`, `commitRoute`, and the split of `endSlice`.
+4. Route files (`content/route-outer.js`, `content/route-inner.js`): one marker at the top of each Day 24 list. Route-owned files: to be done with the route owners, on their branches or as agreed shared work.
+5. Campaign State schema revision for the transaction ledger, together with Phase 4.2. Not in this phase.
 
-- Whether a guidance step in progress (`State.guide`, `engine.js` 1534–) comes back correctly from `onboarding` alone, or needs its own restore.
-- Whether repeating the dialogues and report boards that precede the first marker in `d23_1400`, `d23_1730` and `d23_1800` writes anything that is not idempotent (5.3).
-- Whether any dialogue remembers "already asked" outside `State.flags` (none was found; not proven absent).
-- The internal state of `audio.js`, `sfx.js` and the voice player beyond what is listed (treated as transient).
-- `chart.weather.js` and `chart.hold2.js` were read only where they register actions; their use data (`D.wxUse`) is inside `S` and is saved with it.
-- Sizes come from one scripted run; a real session's Day 23 block will be somewhat larger (more exploration records), still far below any storage limit.
-- The storage capacity of `localStorage` differs by browser and was not measured here.
+### 13.3 Remaining technical uncertainties
+
+- **Repeating presentation after a marker.** What the report boards and each dialogue write into saved owners when shown a second time in a new session (view counts, `D.wxUse`, flags set by lines) was not traced line by line for `d23_1400`, `d23_1730`, `d23_1800` and the prologue lists. To be confirmed in S1 before those markers are accepted.
+- **Dialogue-internal memory.** No "already asked" record outside `State.flags` was found; its absence is not proven.
+- **Day 23 block validation.** `validate()` covers the Campaign State only. The structural checks for `days.d23` are still to be written (6.2 step 4).
+- **Which stored fields are time stamps.** The voyage clock (10.8) replaces `Log.now()` for stamps in saved owners; the full list of such fields in `chart.js` and `cards.js` has not been enumerated.
+- **Hidden-tab time.** Whether active play time should exclude time with the page open but hidden (10.8).
+- **Identifying a formal playtest.** The proposed switch uses the participant code, test mode and `?start=`. The participant code stays in storage on that device until cleared (`telemetry.js` 53), so a device used for a playtest would keep saving disabled afterwards; whether that is wanted needs the research lead's confirmation.
+- **Simultaneous writers.** The residual window in 7.6 and the availability of the Web Locks API.
+- **Storage capacity** of `localStorage` in the target browsers was not measured.
+- **Audio.** The internal state of `audio.js`, `sfx.js` and the voice player is treated as transient; what is audible in the first seconds after a resume was not checked and cannot be automated.
+- **Galley record after Day 23** (3.8).
+- **Sizes** come from one scripted run; a real session's Day 23 block will be somewhat larger, still far below any plausible limit.
