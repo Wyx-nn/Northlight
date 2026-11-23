@@ -398,10 +398,17 @@
       const x = c.days[d];
       if (!c.assignable && (x.primary_used || x.current_task || x.confirmed_task)) bad(c.id + ': assigned but not assignable');
       if (x.current_task && !x.qualified_for.includes(x.current_task)) bad(c.id + ': on a task without the qualification');
+      // [4.1] A day's qualification list is derived from the approved task requirements: it cannot claim more than they grant.
+      (x.qualified_for || []).forEach(t => { if (!Object.prototype.hasOwnProperty.call(all, t) || !Object.prototype.hasOwnProperty.call(all[t].requirements.qualified || {}, c.id)) bad(c.id + ': listed as qualified for ' + t + ' without the requirement'); });
+      // [4.1] A Daily Task belongs to its own day: nobody works on its record on another day.
+      [x.current_task, x.draft_task].forEach(t => { if (t && st.daily[t] && String(st.daily[t].day) !== d) bad(c.id + ': on the Daily Task ' + t + ' of another day'); });
     }));
+    // [4.1] Capacity is a limit on one day's staffing. Earlier days are history, not people still on the task: the same
+    // Core may be worked by a full team on consecutive days.
     Object.keys(all).forEach(id => {
-      const on = Object.values(st.crew).filter(c => Object.values(c.days).some(x => x.current_task === id)).length;
-      if (on > all[id].requirements.capacity) bad(id + ': over capacity');
+      const perDay = {};
+      Object.values(st.crew).forEach(c => Object.keys(c.days).forEach(d => { if (c.days[d].current_task === id) perDay[d] = (perDay[d] || 0) + 1; }));
+      Object.keys(perDay).forEach(d => { if (perDay[d] > all[id].requirements.capacity) bad(id + ': over capacity on day ' + d); });
     });
     st.commitments.forEach(c => { if (!c.id || !c.source || c.status !== 'PENDING' && c.status !== 'KEPT' && c.status !== 'MISSED') bad('commitment ' + (c.id || '?')); });
     const r = st.shared.reassignment;
@@ -743,6 +750,6 @@
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, morale, isolatedController, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay };
 })();

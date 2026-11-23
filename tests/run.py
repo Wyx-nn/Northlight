@@ -26,6 +26,8 @@ SUITES = {
                               ['src/gameplay/campaign-state', 'src/gameplay/morale', 'content/meta', 'index.html'], True, True),
     'campaign_live':         ('Phase 3C.1: morale authority before / after the handoff, the controlled mutation of the active Campaign State (live command with the empty registry; isolated controllers with TEST_ONLY fixtures), top bar and Voyage panel following one source, zero-delta Incident, telemetry',
                               ['src/gameplay/campaign-state', 'src/gameplay/morale', 'src/ui/hud', 'content/meta', 'index.html'], True, True),
+    'campaign_tasks':        ('Phase 4.1: shared task planning (VoyageTasks) on five played Day 24 states: inherited Core work and remaining stages, eligibility, one primary assignment a day, capacity per day, needs_one_of, specialist stages, drafts, reassignment allowance, due on Day 25, route parity, purity',
+                              ['src/gameplay/task-lifecycle', 'src/gameplay/campaign-state', 'content/day23', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

@@ -1,0 +1,259 @@
+import pathlib, json
+from playwright.sync_api import sync_playwright
+HERE = pathlib.Path(__file__).parent
+exec(open(HERE / '_helpers.py').read())
+R = []
+# Phase 4.1: the shared task planning layer (window.VoyageTasks, src/gameplay/task-lifecycle.js). Five Day 23 games are
+# played on the real board, a route is committed and Day 24 entered by the existing button; the planner is then asked
+# about COPIES of each real Day 24 Campaign State.
+#
+# WHAT IS REAL AND WHAT IS SIMULATED
+#   Real:       the five Day 24 states (VoyageCampaign.active()), the two inherited Cores and their requirements.
+#   Simulated:  `dispatch` (people marked as sent to a task today), `interrupt`, `adv` (a later day). The game has no Day 24
+#               dispatch and no Day 24 -> Day 25 handoff; these fixtures only shape a copy of a state so the rules can be
+#               checked. Nothing is dispatched in the game.
+#   Synthetic:  the day tasks whose ids start with TEST_ONLY_. No Day 24 task is approved (the production list is empty);
+#               they exist only in this file and are passed in as an explicit definitions argument.
+S, N = 'LATENT_SLACK', 'NOMINAL_TENSION'
+
+def play(br, plan, accept, route, lang='en'):
+    cx = br.new_context(viewport={'width': 1440, 'height': 900}); pg = cx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.add_init_script("try { localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '12345', hold2: 'LATENT_SLACK' })); } catch (e) {}")
+    pg.goto(URL + '?start=d23_brief#' + lang); pg.wait_for_timeout(400); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button')
+    until(pg, lambda s: s['scene'] == 'd23_bridge' and not s['busy'] and s['hs'] and not s['dlg'])
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+    for c, tk in plan:
+        pg.click(f'.cb-crew[data-crew="{c}"]'); pg.wait_for_timeout(60); pg.click(f'.cb-slot[data-task="{tk}"].can-drop:not(.is-filled) >> nth=0'); pg.wait_for_timeout(60)
+    pg.click('[data-act="run"]'); pg.wait_for_timeout(200)
+    if st(pg)['sheet']: pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'report_mid'); pg.wait_for_timeout(700)
+    pg.click('[data-act="continue"]'); pg.wait_for_timeout(300)
+    s = until(pg, lambda s: s['board'] in ('revise', 'report_end'))
+    if s['board'] == 'revise':
+        pg.wait_for_timeout(500)
+        if accept: pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(200); pg.click('[data-act="confirm"]')
+        else: pg.click('[data-act="keep"]')
+        pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(700)
+    pg.click('#cb [data-act="continue"]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'route', 1500); pg.wait_for_timeout(900)
+    pg.click(f'button[data-route="{route}"]'); pg.wait_for_timeout(200); pg.click('[data-act="route_commit"]'); pg.wait_for_timeout(300); pg.click('#cb-confirm [data-go]')
+    pg.wait_for_timeout(500); until(pg, lambda s: pg.evaluate("VoyageDays.S.d23.ended === true"), 2000); pg.wait_for_timeout(900)
+    if pg.evaluate("!document.getElementById('cb-recap').hidden"): pg.click('#cb-recap [data-close], #cb-recap .cb-btn.primary'); pg.wait_for_timeout(300)
+    pg.click('#title [data-d24]'); pg.wait_for_timeout(600)
+    until(pg, lambda s: pg.evaluate("VoyageCampaign.isActive()"), 400); pg.wait_for_timeout(400)
+    return cx, pg, errs
+
+FIX = r"""
+  const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringify, C = o => JSON.parse(JSON.stringify(o)), act = K.active(), frozen = J(act);
+  // SYNTHETIC day tasks, test only. Not game content.
+  const DEFS = { TEST_ONLY_D24_WATCH: { id: 'TEST_ONLY_D24_WATCH', day: 24, requirements: { capacity: 1, qualified: { CLAIRE: 'best', SAM: 'can do' }, needs_one_of: null } },
+    TEST_ONLY_D24_PAIR: { id: 'TEST_ONLY_D24_PAIR', day: 24, requirements: { capacity: 2, qualified: { CAPTAIN: 'can do', CLAIRE: 'lead', SAM: 'can do', MAREK: 'can do' }, needs_one_of: ['CLAIRE', 'MAREK'] } },
+    TEST_ONLY_D25_LATER: { id: 'TEST_ONLY_D25_LATER', day: 25, requirements: { capacity: 1, qualified: { CLAIRE: 'best' }, needs_one_of: null } } }, ctx = { definitions: DEFS };
+  const P = (...pairs) => ({ day: 24, assignments: pairs.map(([crew, task]) => ({ crew, task })) });
+  const codes = r => r.errors.map(e => [e.code, e.crew, e.task]);
+  // SIMULATED: these people were sent to these tasks today (the game cannot do this yet).
+  const dispatch = (st, pairs, defs) => { const s = C(st), d = String(s.voyage.day), q = T.qualifications(st, defs ? { definitions: defs } : undefined);
+    Object.keys(s.crew).forEach(c => { s.crew[c].days[d].qualified_for = (q[c] || []).filter(t => s.cores[t] || s.daily[t]); });
+    pairs.forEach(([c, t]) => { Object.assign(s.crew[c].days[d], { primary_used: true, confirmed_task: t, current_task: t, draft_task: null }); }); return s; };
+  const interrupt = (st, crew) => { const s = C(st), x = s.crew[crew].days[String(s.voyage.day)]; x.interrupted_from = x.current_task; x.current_task = null; return s; };
+  const adv = (st, to) => { const s = C(st); s.transition = Object.assign({}, s.transition, { from_day: to - 1, to_day: to }); s.voyage.day = to;
+    Object.values(s.crew).forEach(c => { c.days[String(to)] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; }); return s; };
+  const slimWork = w => w.work.map(x => [x.task_id, x.source, x.core_id, x.due, x.mandatory_day, x.remaining, x.required_remaining, x.optional_available, x.done]);
+  const side = () => J([Voyage.persistent, Voyage.log.events.length, Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k).length]), VoyageMorale.value, VoyageMorale.authority, K.handoffStatus(), document.getElementById('hud-morale').innerText, Voyage.state.scene]);
+  const before = side();
+"""
+BASE = "(() => {" + FIX + r"""
+  const o = {}, aw = T.availableWork(act), pv = T.planningView(act), hidden = Object.values(act.world.hidden).filter(v => typeof v === 'string' && v);
+  o.state = { day: act.voyage.day, route: act.voyage.route.id, cores: Object.fromEntries(Object.values(act.cores).map(c => [c.id, [c.resolved, c.lifecycle, c.remaining, c.mandatory_day, c.first_available_day, c.stages.map(s => [s.id, s.state, s.performers])]])),
+    daily: Object.fromEntries(Object.values(act.daily).map(d => [d.id, [d.day, d.outcome, d.final, d.closed, d.carries_forward]])), reassignment: act.shared.reassignment, commitments: act.commitments.map(c => [c.id, c.day, c.time, c.status]),
+    d24: Object.fromEntries(Object.keys(act.crew).map(c => [c, act.crew[c].days['24']])), d23: Object.fromEntries(Object.keys(act.crew).map(c => [c, [act.crew[c].days['23'].primary_used, act.crew[c].days['23'].current_task, act.crew[c].days['23'].interrupted_from]])), inspected: act.knowledge.hold2.inspected };
+  o.aw = { ok: aw.ok, day: aw.day, work: slimWork(aw), unavailable: aw.unavailable, commitments: aw.commitments, reassignment: aw.reassignment, rejected: aw.rejected_definitions, req: Object.fromEntries(aw.work.map(w => [w.task_id, w.requirements])) };
+  o.quals = T.qualifications(act);
+  const crew = ['CAPTAIN', 'CLAIRE', 'MAREK', 'SAM', 'JONAS', 'NOBODY', 'constructor', 'toString', '__proto__'], tasks = ['HOLD2', 'SEA_CHEST', 'MF_RADIO', 'WX_LOG', 'O24-ETA', 'O25-RECV', 'constructor', 'toString', '__proto__', 'TEST_ONLY_D24_WATCH'];
+  const lab = k => (k === '__proto__' ? 'PROTO' : k);   // a key named __proto__ would be lost on the way to the test
+  o.matrix = Object.fromEntries(crew.map(c => [lab(c), Object.fromEntries(tasks.map(t => { const e = T.eligibility(act, c, t); return [lab(t), e.ok ? 'OK:' + e.role : e.reason + (e.detail ? ':' + e.detail : '')]; }))]));
+  o.plans = Object.fromEntries(Object.entries({ empty: P(), marekHold: P(['MAREK', 'HOLD2']), marekSea: P(['MAREK', 'SEA_CHEST']), samHold: P(['SAM', 'HOLD2']), samCaptHold: P(['SAM', 'HOLD2'], ['CAPTAIN', 'HOLD2']), captHold: P(['CAPTAIN', 'HOLD2']), marekSamHold: P(['MAREK', 'HOLD2'], ['SAM', 'HOLD2']),
+    threeHold: P(['MAREK', 'HOLD2'], ['SAM', 'HOLD2'], ['CAPTAIN', 'HOLD2']), marekBoth: P(['MAREK', 'HOLD2'], ['MAREK', 'SEA_CHEST']), samSea: P(['SAM', 'SEA_CHEST']), jonas: P(['JONAS', 'HOLD2']), claireRadio: P(['CLAIRE', 'MF_RADIO']), captWx: P(['CAPTAIN', 'WX_LOG']) })
+    .map(([k, p]) => { const r = T.validatePlan(act, p); return [k, { ok: r.ok, reason: r.reason, codes: codes(r), details: r.errors.map(e => e.detail), assignments: r.assignments.map(a => [a.crew, a.task]), teams: Object.fromEntries(Object.entries(r.teams).map(([t, x]) => [t, [x.team, x.stages_team_can_do, x.stages_team_cannot_do]])), free: r.free, committed: r.committed }]; }));
+  o.view = { ok: pv.ok, day: pv.day, route: pv.route, work: pv.work.map(w => [w.task_id, w.core_id, w.due, w.mandatory_day, w.offered_stages, w.done_stages]), closed: pv.closed, commitments: pv.commitments.map(c => [c.id, c.day, c.time, c.status, c.due, c.assignment_rule, c.uses_primary_assignment]), reassignment: pv.reassignment,
+    crew: pv.crew.map(c => [c.id, c.assignable, c.primary_used_today, c.qualified_for]), hasWorld: J(pv).includes('"world"') || J(pv).includes('"hidden"'), leak: hidden.filter(v => J(pv).includes(v) || J(aw).includes(v) || J(o.plans).includes(v) || J(o.matrix).includes(v)), text: J(pv) };
+  o.pure = { active: J(K.active()) === frozen, side: side() === before, twice: J(T.availableWork(act)) === J(aw) && J(T.planningView(act)) === J(pv) && J(T.validatePlan(act, P(['MAREK', 'SEA_CHEST']))) === J(T.validatePlan(C(act), P(['MAREK', 'SEA_CHEST']))) };
+  window.__tasks = { aw, pv, quals: o.quals, matrix: o.matrix, plans: o.plans };
+  return o; })()"""
+EXTRA = "(() => {" + FIX + r"""
+  const o = {}, hidden = Object.values(act.world.hidden).filter(v => typeof v === 'string' && v);
+  // approved-for-the-day tasks exist only as a definitions argument; the production list is empty
+  const awD = T.availableWork(act, ctx);
+  o.defs = { production: T.DAY_TASK_DEFS, without: T.availableWork(act).work.map(w => w.task_id), withCtx: awD.work.map(w => [w.task_id, w.source, w.kind, w.requirements.capacity]), unavailable: awD.unavailable, rejected: awD.rejected_definitions,
+    noCtx: [T.eligibility(act, 'CLAIRE', 'TEST_ONLY_D24_WATCH').reason, T.validatePlan(act, P(['CLAIRE', 'TEST_ONLY_D24_WATCH'])).reason], exported: (() => { T.DAY_TASK_DEFS.TEST_ONLY_D24_WATCH = DEFS.TEST_ONLY_D24_WATCH; const r = T.eligibility(act, 'CLAIRE', 'TEST_ONLY_D24_WATCH').reason; delete T.DAY_TASK_DEFS.TEST_ONLY_D24_WATCH; return r; })(),
+    elig: [['CLAIRE', 'TEST_ONLY_D24_WATCH'], ['SAM', 'TEST_ONLY_D24_WATCH'], ['MAREK', 'TEST_ONLY_D24_WATCH'], ['JONAS', 'TEST_ONLY_D24_WATCH'], ['CLAIRE', 'TEST_ONLY_D25_LATER'], ['CLAIRE', 'MF_RADIO'], ['CAPTAIN', 'WX_LOG']].map(([c, t]) => { const e = T.eligibility(act, c, t, ctx); return e.ok ? 'OK:' + e.role : e.reason + (e.detail ? ':' + e.detail : ''); }),
+    plans: Object.fromEntries(Object.entries({ watch: P(['CLAIRE', 'TEST_ONLY_D24_WATCH']), watchTwo: P(['CLAIRE', 'TEST_ONLY_D24_WATCH'], ['SAM', 'TEST_ONLY_D24_WATCH']), pairNoLead: P(['CAPTAIN', 'TEST_ONLY_D24_PAIR'], ['SAM', 'TEST_ONLY_D24_PAIR']), pairOk: P(['CAPTAIN', 'TEST_ONLY_D24_PAIR'], ['CLAIRE', 'TEST_ONLY_D24_PAIR']),
+      pairThree: P(['CAPTAIN', 'TEST_ONLY_D24_PAIR'], ['CLAIRE', 'TEST_ONLY_D24_PAIR'], ['SAM', 'TEST_ONLY_D24_PAIR']), claireTwice: P(['CLAIRE', 'TEST_ONLY_D24_WATCH'], ['CLAIRE', 'TEST_ONLY_D24_PAIR']), later: P(['CLAIRE', 'TEST_ONLY_D25_LATER']), mixed: P(['MAREK', 'SEA_CHEST'], ['CLAIRE', 'TEST_ONLY_D24_WATCH'], ['CAPTAIN', 'TEST_ONLY_D24_PAIR'], ['SAM', 'TEST_ONLY_D24_PAIR']) })
+      .map(([k, p]) => { const r = T.validatePlan(act, p, ctx); return [k, [r.ok, codes(r)]]; })),
+    bad: (() => { const B = { MF_RADIO: { id: 'MF_RADIO', day: 24, requirements: { capacity: 1, qualified: { CLAIRE: 'best' }, needs_one_of: null } }, HOLD2: { id: 'HOLD2', day: 24, requirements: { capacity: 4, qualified: { CLAIRE: 'x' }, needs_one_of: null } },
+        TEST_ONLY_ZERO: { id: 'TEST_ONLY_ZERO', day: 24, requirements: { capacity: 0, qualified: { CLAIRE: 'x' }, needs_one_of: null } }, TEST_ONLY_JONAS: { id: 'TEST_ONLY_JONAS', day: 24, requirements: { capacity: 1, qualified: { JONAS: 'x' }, needs_one_of: null } },
+        TEST_ONLY_GHOST: { id: 'TEST_ONLY_GHOST', day: 24, requirements: { capacity: 1, qualified: { constructor: 'x' }, needs_one_of: null } }, TEST_ONLY_NEED: { id: 'TEST_ONLY_NEED', day: 24, requirements: { capacity: 1, qualified: { CLAIRE: 'x' }, needs_one_of: ['MAREK'] } },
+        TEST_ONLY_NOBODY: { id: 'TEST_ONLY_NOBODY', day: 24, requirements: { capacity: 1, qualified: {}, needs_one_of: null } }, TEST_ONLY_NODAY: { id: 'TEST_ONLY_NODAY', requirements: { capacity: 1, qualified: { CLAIRE: 'x' }, needs_one_of: null } }, TEST_ONLY_WRONGID: { id: 'OTHER', day: 24, requirements: { capacity: 1, qualified: { CLAIRE: 'x' } } }, TEST_ONLY_NULL: null };
+      const a = T.availableWork(act, { definitions: B }); return { rejected: Object.fromEntries(a.rejected_definitions.map(r => [r.task_id, r.reason])), work: a.work.map(w => [w.task_id, w.source]), radio: T.eligibility(act, 'CLAIRE', 'MF_RADIO', { definitions: B }).reason, hold2cap: (a.work.find(w => w.task_id === 'HOLD2') || { requirements: {} }).requirements.capacity, claireHold: T.eligibility(act, 'CLAIRE', 'HOLD2', { definitions: B }).reason }; })() };
+  // C · primary assignment: SIMULATED dispatch and interruption on copies
+  const first = T.availableWork(act).work[0].task_id, who = Object.keys(T.availableWork(act).work[0].requirements.qualified).find(c => c === 'MAREK') || 'SAM';
+  const sent = dispatch(act, [[who, first]]), cut = interrupt(sent, who), dr = T.draftState(act, P([who, first])), dr2 = dr.ok ? T.draftState(dr.state, P()) : null, drSame = dr.ok ? T.draftState(dr.state, P([who, first])) : null;
+  o.primary = { who, first, sentValid: K.validate(sent), afterSend: [T.eligibility(sent, who, first).reason, T.eligibility(sent, who, first).detail, T.validatePlan(sent, P([who, first])).reason, T.planningView(sent).crew.find(c => c.id === who).primary_used_today, T.validatePlan(sent, P()).free.includes(who)],
+    cutValid: K.validate(cut).ok, afterCut: [T.eligibility(cut, who, first).reason, cut.crew[who].days['24'].primary_used, cut.crew[who].days['24'].current_task, cut.crew[who].days['24'].interrupted_from, T.validatePlan(cut, P()).free.includes(who)],
+    draft: dr.ok ? { ok: true, valid: K.validate(dr.state).ok, day: dr.state.crew[who].days['24'], others: Object.keys(act.crew).filter(c => c !== who).map(c => dr.state.crew[c].days['24'].draft_task), eligAfter: T.eligibility(dr.state, who, first).ok, planAfter: T.validatePlan(dr.state, P([who, first])).ok,
+      only: (() => { const a = C(act), b = C(dr.state); Object.values(a.crew).forEach(c => { c.days['24'].draft_task = null; c.days['24'].qualified_for = []; }); Object.values(b.crew).forEach(c => { c.days['24'].draft_task = null; c.days['24'].qualified_for = []; }); return J(a) === J(b); })(),
+      cleared: dr2.ok && dr2.state.crew[who].days['24'].draft_task === null && dr2.state.crew[who].days['24'].primary_used === false, same: J(drSame.state) === J(dr.state), quals: Object.fromEntries(Object.keys(dr.state.crew).map(c => [c, dr.state.crew[c].days['24'].qualified_for])), inputSame: J(act) === frozen } : dr,
+    dup: (() => { const r = T.validatePlan(act, P([who, first], [who, first], [who, first])); return [r.ok, r.assignments.length, (r.teams[first] || {}).team]; })(), twice: J(T.validatePlan(act, P([who, first]))) === J(T.validatePlan(act, P([who, first]))),
+    prior: Object.keys(act.crew).filter(c => act.crew[c].days['23'].primary_used).map(c => [c, act.crew[c].days['24'].primary_used, T.validatePlan(act, P()).free.includes(c)]), d23Same: J(Object.values(sent.crew).map(c => c.days['23'])) === J(Object.values(act.crew).map(c => c.days['23'])),
+    badDraft: [T.draftState(act, P(['JONAS', first])).reason, T.draftState(act, { day: 25, assignments: [] }).reason, T.draftState(act, P(['CLAIRE', 'TEST_ONLY_D24_WATCH']), ctx).reason, T.draftState(act, null).reason] };
+  // D · validation across days (SIMULATED Day 24 dispatches on a copy)
+  const open = T.availableWork(act).work.map(w => w.task_id), tamper = (st, fn) => { const s = C(st); fn(s); return s; }, V = s => { const v = K.validate(s); return [v.ok, v.errors.filter(e => /capacity|qualif|assignable|Daily Task/.test(e))]; };
+  o.cross = { open, plans: [T.validatePlan(act, { day: 23, assignments: [] }).reason, T.validatePlan(act, { day: 25, assignments: [{ crew: 'MAREK', task: first }] }).reason, T.validatePlan(act, { assignments: [] }).reason, T.validatePlan(act, null).reason, T.validatePlan(act, { day: 24, assignments: [null, { crew: 'MAREK' }, { task: first }] }).reason, T.validatePlan(null, P()).reason,
+      T.validatePlan(tamper(act, s => { s.crew.MAREK.days['24'].current_task = 'MF_RADIO'; }), P()).reason, T.availableWork({}).reason, T.availableWork(tamper(act, s => { delete s.crew.SAM.days['24']; })).reason],
+    jonas: V(tamper(act, s => { s.crew.JONAS.days['24'].primary_used = true; s.crew.JONAS.days['24'].current_task = first; s.crew.JONAS.days['24'].qualified_for = [first]; })),
+    forgedQual: V(tamper(act, s => { s.crew.CLAIRE.days['24'].qualified_for = [first]; })), unknownQual: V(tamper(act, s => { s.crew.CLAIRE.days['24'].qualified_for = ['constructor']; })),
+    noQualList: V(tamper(act, s => { Object.assign(s.crew[who].days['24'], { primary_used: true, current_task: first }); })),
+    closedDaily: V(tamper(act, s => { Object.assign(s.crew.CLAIRE.days['24'], { primary_used: true, current_task: 'MF_RADIO', qualified_for: ['MF_RADIO'] }); })), closedDailyDraft: V(tamper(act, s => { Object.assign(s.crew.CLAIRE.days['24'], { draft_task: 'MF_RADIO', qualified_for: ['MF_RADIO'] }); })) };
+  o.end = { active: J(K.active()) === frozen, side: side() === before, leak: hidden.filter(v => J(o).includes(v)) };
+  return o; })()"""
+# Hold 2 open (plan B kept): the cross-day capacity regression and the specialist rule
+HOLD = "(() => {" + FIX + r"""
+  const o = {}, V = s => { const v = K.validate(s); return [v.ok, v.errors]; };
+  o.d23hold = Object.keys(act.crew).filter(c => act.crew[c].days['23'].current_task === 'HOLD2');
+  const sameCrew = dispatch(act, [['SAM', 'HOLD2'], ['MAREK', 'HOLD2']]), full = dispatch(act, [['MAREK', 'HOLD2'], ['SAM', 'HOLD2'], ['CAPTAIN', 'HOLD2']]), other = dispatch(act, [['MAREK', 'HOLD2']]);
+  o.sameCore = { valid: V(sameCrew), people: [...new Set(Object.keys(sameCrew.crew).filter(c => Object.values(sameCrew.crew[c].days).some(x => x.current_task === 'HOLD2')))].sort(), sam: [sameCrew.crew.SAM.days['23'].current_task, sameCrew.crew.SAM.days['24'].current_task], cap: sameCrew.cores.HOLD2.requirements.capacity,
+    d23Same: J(Object.values(sameCrew.crew).map(c => c.days['23'])) === J(Object.values(act.crew).map(c => c.days['23'])), coreSame: J(sameCrew.cores) === J(act.cores), resolved: sameCrew.cores.HOLD2.resolved, morale: sameCrew.shared.morale.value };
+  o.over = V(full); o.other = V(other);
+  o.join = { samJoins: (() => { const r = T.validatePlan(other, P(['SAM', 'HOLD2'])); return [r.ok, r.teams.HOLD2.team, r.teams.HOLD2.already_dispatched]; })(), twoJoin: codes(T.validatePlan(other, P(['SAM', 'HOLD2'], ['CAPTAIN', 'HOLD2']))), captJoins: (() => { const r = T.validatePlan(other, P(['CAPTAIN', 'HOLD2'])); return [r.ok, r.teams.HOLD2.team, r.teams.HOLD2.stages_team_can_do]; })(),
+    marekAgain: codes(T.validatePlan(other, P(['MAREK', 'HOLD2']))), samAlone: (() => { const r = T.validatePlan(dispatch(act, [['SAM', 'HOLD2']]), P(['CAPTAIN', 'HOLD2'])); return [r.ok, codes(r), r.errors.map(e => e.detail)]; })() };
+  // reassignment: the allowance was NOT used on Day 23 in this game
+  const awD = { definitions: DEFS }, sentD = dispatch(act, [['MAREK', 'HOLD2'], ['CLAIRE', 'TEST_ONLY_D24_WATCH']].filter(p => p[1] === 'HOLD2'), DEFS);
+  const R = (st, move, c) => { const r = T.checkReassignment(st, move, c); return [r.ok, r.reason, r.from, r.to, r.uses_allowance]; };
+  o.reassign = { status: T.availableWork(act).reassignment, ok: R(sentD, { crew: 'MAREK', to: 'TEST_ONLY_D24_PAIR' }, awD), same: R(sentD, { crew: 'MAREK', to: 'HOLD2' }, awD), notDispatched: R(sentD, { crew: 'SAM', to: 'HOLD2' }, awD), draftOnly: R(T.draftState(act, P(['MAREK', 'HOLD2'])).state, { crew: 'MAREK', to: 'TEST_ONLY_D24_PAIR' }, awD),
+    unqualified: R(sentD, { crew: 'MAREK', to: 'TEST_ONLY_D24_WATCH' }, awD), closed: R(sentD, { crew: 'MAREK', to: 'SEA_CHEST' }, awD), daily: R(sentD, { crew: 'MAREK', to: 'MF_RADIO' }, awD), unknown: R(sentD, { crew: 'MAREK', to: 'constructor' }, awD), jonas: R(sentD, { crew: 'JONAS', to: 'HOLD2' }, awD), nobody: R(sentD, { crew: 'toString', to: 'HOLD2' }, awD), bad: R(sentD, null, awD),
+    full: R(dispatch(act, [['MAREK', 'HOLD2'], ['CLAIRE', 'HOLD2']].slice(0, 1), DEFS), { crew: 'MAREK', to: 'TEST_ONLY_D24_PAIR' }, awD), unchanged: J(sentD.shared.reassignment) === J(act.shared.reassignment),
+    usedFixture: (() => { const s = C(sentD); s.shared.reassignment.used = true; s.shared.reassignment.used_on_day = 23; return [K.validate(s).ok, R(s, { crew: 'MAREK', to: 'TEST_ONLY_D24_PAIR' }, awD), T.availableWork(s).reassignment.available]; })(),
+    day25: (() => { const s = dispatch(adv(act, 25), [['MAREK', 'HOLD2']]); return [K.validate(s).ok, R(s, { crew: 'MAREK', to: 'TEST_ONLY_D25_LATER' }, { definitions: { TEST_ONLY_D25_LATER: { id: 'TEST_ONLY_D25_LATER', day: 25, requirements: { capacity: 1, qualified: { MAREK: 'x' }, needs_one_of: null } } } }), T.availableWork(s).reassignment.available]; })() };
+  return o; })()"""
+# both Cores open (plan C kept): lifecycle on SIMULATED later days
+LIFE = "(() => {" + FIX + r"""
+  const o = {}, d25 = adv(act, 25), d26 = adv(d25, 26), w = s => T.availableWork(s);
+  o.days = [act, d25, d26].map(s => ({ day: s.voyage.day, valid: K.validate(s).ok, work: slimWork(w(s)), due: T.planningView(s).work.map(x => [x.task_id, x.due, x.mandatory_day]), cores: Object.values(s.cores).map(c => [c.id, c.resolved, c.lifecycle, c.remaining, c.mandatory_day]), morale: s.shared.morale.value, incidents: s.shared.incidents.length,
+    daily: w(s).unavailable, quals: T.qualifications(s), plan: (() => { const r = T.validatePlan(s, { day: s.voyage.day, assignments: [{ crew: 'MAREK', task: 'SEA_CHEST' }, { crew: 'SAM', task: 'HOLD2' }] }); return [r.ok, r.errors.map(e => e.code)]; })(), commitments: w(s).commitments.map(c => [c.id, c.status, c.due]), reassign: w(s).reassignment.available }));
+  o.sameApart = (() => { const a = C(act), b = C(d26); [a, b].forEach(s => { s.voyage.day = 0; s.transition = null; Object.values(s.crew).forEach(c => { Object.keys(c.days).forEach(d => { if (d !== '23' && d !== '24') delete c.days[d]; }); }); }); return J(a) === J(b); })();
+  o.wrongDay = [T.validatePlan(d25, P(['MAREK', 'SEA_CHEST'])).reason, T.validatePlan(act, { day: 25, assignments: [{ crew: 'MAREK', task: 'SEA_CHEST' }] }).reason];
+  o.marek = { both: codes(T.validatePlan(act, P(['MAREK', 'HOLD2'], ['MAREK', 'SEA_CHEST']))), split: (() => { const r = T.validatePlan(act, P(['MAREK', 'HOLD2'], ['SAM', 'HOLD2'])); return [r.ok, r.teams.HOLD2.stages_team_can_do, r.free]; })() };
+  return o; })()"""
+
+def run(br, plan, accept, route):
+    cx, pg, errs = play(br, plan, accept, route)
+    return cx, pg, errs, pg.evaluate(BASE)
+
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    SEA = ['SEA_CHEST', 'INHERITED_CORE', 'C23-SC', 'NOT_DUE', 25]
+    H2 = ['HOLD2', 'INHERITED_CORE', 'C23-H2', 'NOT_DUE', 25]
+    CLOSED = [{'task_id': 'MF_RADIO', 'reason': 'DAILY_TASK_CLOSED'}, {'task_id': 'WX_LOG', 'reason': 'DAILY_TASK_CLOSED'}]
+    RADIO = [['commit_radio', 24, '06:30', 'PENDING', 'DUE_TODAY', 'NOT_SPECIFIED', None]]
+    NOWORK = lambda o: all(not d['primary_used'] and d['current_task'] is None and d['draft_task'] is None and d['qualified_for'] == [] for d in o['state']['d24'].values())
+    PURE = lambda o: o['pure'] == {'active': True, 'side': True, 'twice': True} and o['view']['leak'] == [] and o['view']['hasWorld'] is False
+
+    # ── 1 · plan A, Marek reassigned at 14:10: Hold 2 resolved, sea-chest stage 1 done; allowance used · Outer Pelagic ──
+    cx, pg, errs, a = run(br, PLANS['A'], True, 'OUTER_PELAGIC'); t = '1 Hold 2 resolved, sea-chest half done ·'
+    ck(f'{t} the real Day 24 state: Hold 2 resolved by Marek\'s tool securing, sea-chest filter cleaned / cooling flow not checked, allowance used on Day 23, nobody assigned on Day 24 and no Day 24 qualifications stored', a['state']['day'] == 24 and a['state']['cores']['HOLD2'][:3] == [True, 'RESOLVED', []] and a['state']['cores']['SEA_CHEST'][:3] == [False, 'OPEN', ['CHECK_COOLING_FLOW']] and a['state']['reassignment']['used'] is True and NOWORK(a), a['state']['cores'])
+    ck(f'{t} A available work is the inherited sea-chest Core only, with exactly its unfinished stage: cooling flow to check, filter cleaning done and not offered again; mandatory day 25, not due yet', a['aw']['ok'] and a['aw']['day'] == 24 and a['aw']['work'] == [SEA + [['CHECK_COOLING_FLOW'], ['CHECK_COOLING_FLOW'], [], ['CLEAN_FILTER']]], a['aw']['work'])
+    ck(f'{t} E the resolved Hold 2 is no longer offered; D the two Day 23 Daily Tasks are closed history, not Day 24 work', a['aw']['unavailable'] == [{'task_id': 'HOLD2', 'reason': 'CORE_RESOLVED'}] + CLOSED and a['state']['daily']['MF_RADIO'] == [23, 'DONE', True, True, False] and a['state']['daily']['WX_LOG'] == [23, 'DONE', True, True, False], a['aw']['unavailable'])
+    ck(f'{t} E the commitment to F/V Northern Star is listed apart from tasks: Day 24, 06:30, PENDING, due today; whether it uses a primary assignment is not specified and none is used', a['view']['commitments'] == RADIO and a['state']['commitments'] == [['commit_radio', 24, '06:30', 'PENDING']] and a['aw']['commitments'][0]['with'] == 'F/V Northern Star' and a['aw']['commitments'][0]['time_basis'] == 'ST', a['view']['commitments'])
+    ck(f'{t} F the reassignment allowance is not reset: used on Day 23, not available on Day 24', a['aw']['reassignment']['used'] is True and a['aw']['reassignment']['available'] is False and a['aw']['reassignment']['allowance'] == 1 and [a['aw']['reassignment']['first_day'], a['aw']['reassignment']['last_day']] == [23, 24], a['aw']['reassignment'])
+    ck(f'{t} D Day 24 qualifications are derived from the available work and its approved requirements, not from the empty stored list: only Marek, only for the sea-chest', a['quals'] == {'CAPTAIN': [], 'CLAIRE': [], 'MAREK': ['SEA_CHEST'], 'SAM': [], 'JONAS': []} and a['aw']['req']['SEA_CHEST'] == {'capacity': 1, 'qualified': {'MAREK': 'specialist'}, 'needs_one_of': None}, a['quals'])
+    m = a['matrix']
+    ck(f'{t} B eligibility: Marek may take the sea-chest; Sam, Claire and the Captain are not qualified for it; Jonas is not assignable', m['MAREK']['SEA_CHEST'] == 'OK:specialist' and m['SAM']['SEA_CHEST'] == m['CLAIRE']['SEA_CHEST'] == m['CAPTAIN']['SEA_CHEST'] == 'NOT_QUALIFIED' and m['JONAS']['SEA_CHEST'] == 'NOT_ASSIGNABLE', {c: m[c]['SEA_CHEST'] for c in m})
+    ck(f'{t} B unavailable and unknown work: resolved Core, closed Daily Tasks, unapproved ids (O24-ETA, O25-RECV, a test id without definitions) and inherited object names (constructor, toString, __proto__) as a task', all(m[c]['HOLD2'] == 'TASK_NOT_AVAILABLE:CORE_RESOLVED' and m[c]['MF_RADIO'] == m[c]['WX_LOG'] == 'TASK_NOT_AVAILABLE:DAILY_TASK_CLOSED' and all(m[c][x] == 'UNKNOWN_TASK' for x in ('O24-ETA', 'O25-RECV', 'constructor', 'toString', 'PROTO', 'TEST_ONLY_D24_WATCH')) for c in ('CAPTAIN', 'CLAIRE', 'MAREK', 'SAM', 'JONAS')), m['MAREK'])
+    ck(f'{t} B unknown crew ids, including inherited object names, are refused for every task', all(v == 'UNKNOWN_CREW' for c in ('NOBODY', 'constructor', 'toString', 'PROTO') for v in m[c].values()), m['constructor'])
+    pl = a['plans']
+    ck(f'{t} a legal plan: Marek on the sea-chest (he can do the remaining stage); the others stay free; nothing is committed', pl['marekSea'] == {'ok': True, 'reason': None, 'codes': [], 'details': [], 'assignments': [['MAREK', 'SEA_CHEST']], 'teams': {'SEA_CHEST': [['MAREK'], ['CHECK_COOLING_FLOW'], []]}, 'free': ['CAPTAIN', 'CLAIRE', 'SAM'], 'committed': False} and pl['empty']['ok'] and pl['empty']['free'] == ['CAPTAIN', 'CLAIRE', 'MAREK', 'SAM'], pl['marekSea'])
+    ck(f'{t} illegal plans are refused with the reason: unqualified (Sam on the sea-chest), Jonas, work on the resolved Core, reopening a closed Daily Task', pl['samSea']['codes'] == [['NOT_QUALIFIED', 'SAM', 'SEA_CHEST']] and pl['jonas']['codes'] == [['TASK_NOT_AVAILABLE', 'JONAS', 'HOLD2']] and pl['marekHold']['codes'] == [['TASK_NOT_AVAILABLE', 'MAREK', 'HOLD2']] and pl['marekHold']['details'] == ['CORE_RESOLVED']
+       and pl['claireRadio']['codes'] == [['TASK_NOT_AVAILABLE', 'CLAIRE', 'MF_RADIO']] and pl['claireRadio']['details'] == ['DAILY_TASK_CLOSED'] and pl['captWx']['details'] == ['DAILY_TASK_CLOSED'] and pl['marekBoth']['codes'] == [['TASK_NOT_AVAILABLE', 'MAREK', 'HOLD2']], {k: pl[k]['codes'] for k in pl})
+    ck(f'{t} the player-facing view: Day 24, the sea-chest with its open stage and the stage already done, closed work, the commitment, who is free and qualified; no hidden world', a['view']['ok'] and a['view']['work'] == [['SEA_CHEST', 'C23-SC', 'NOT_DUE', 25, ['CHECK_COOLING_FLOW'], ['CLEAN_FILTER']]] and a['view']['crew'] == [['CAPTAIN', True, False, []], ['CLAIRE', True, False, []], ['MAREK', True, False, ['SEA_CHEST']], ['SAM', True, False, []], ['JONAS', False, False, []]] and a['view']['route']['id'] == 'OUTER_PELAGIC', a['view']['work'])
+    ck(f'{t} G pure: the stored state, persistent values, log, storage, morale and screen are untouched; the same question gives the same answer; no hidden value in any result', PURE(a), [a['pure'], a['view']['leak']])
+    x = pg.evaluate(EXTRA); d = x['defs']
+    ck(f'{t} no Day 24 task is approved: the production list is empty, a test id is unknown without a definitions argument, and adding to the exported copy changes nothing', d['production'] == {} and d['without'] == ['SEA_CHEST'] and d['noCtx'] == ['UNKNOWN_TASK', 'UNKNOWN_TASK'] and d['exported'] == 'UNKNOWN_TASK', d['noCtx'])
+    ck(f'{t} with SYNTHETIC definitions passed in: a task approved for Day 24 is new Day 24 work of its own (APPROVED_DAY_TASK), one approved for Day 25 is not today\'s work, and yesterday\'s Daily Tasks stay closed', d['withCtx'] == [['SEA_CHEST', 'INHERITED_CORE', 'CORE', 1], ['TEST_ONLY_D24_WATCH', 'APPROVED_DAY_TASK', 'DAILY', 1], ['TEST_ONLY_D24_PAIR', 'APPROVED_DAY_TASK', 'DAILY', 2]] and d['unavailable'] == [{'task_id': 'HOLD2', 'reason': 'CORE_RESOLVED'}] + CLOSED and d['rejected'] == []
+       and d['elig'] == ['OK:best', 'OK:can do', 'NOT_QUALIFIED', 'NOT_ASSIGNABLE', 'UNKNOWN_TASK', 'TASK_NOT_AVAILABLE:DAILY_TASK_CLOSED', 'TASK_NOT_AVAILABLE:DAILY_TASK_CLOSED'], [d['withCtx'], d['elig']])
+    dp = d['plans']
+    ck(f'{t} B capacity, needs_one_of and one assignment a day on the synthetic tasks: one place filled twice, a pair without its required person, three for two places, the same person on two tasks, a task of another day', dp['watch'] == [True, []] and dp['watchTwo'] == [False, [['CAPACITY_EXCEEDED', None, 'TEST_ONLY_D24_WATCH']]] and dp['pairNoLead'] == [False, [['NEEDS_ONE_OF_UNMET', None, 'TEST_ONLY_D24_PAIR']]] and dp['pairOk'] == [True, []]
+       and dp['pairThree'] == [False, [['CAPACITY_EXCEEDED', None, 'TEST_ONLY_D24_PAIR']]] and dp['claireTwice'] == [False, [['PRIMARY_ASSIGNMENT_CONFLICT', 'CLAIRE', 'TEST_ONLY_D24_PAIR']]] and dp['later'] == [False, [['UNKNOWN_TASK', 'CLAIRE', 'TEST_ONLY_D25_LATER']]] and dp['mixed'] == [False, [['NEEDS_ONE_OF_UNMET', None, 'TEST_ONLY_D24_PAIR']]], dp)
+    bd = d['bad']
+    ck(f'{t} a definition cannot reopen or override existing work, or invent people: reusing MF_RADIO or HOLD2 is refused (the closed record stays closed, Hold 2 keeps its own requirements), as are zero capacity, Jonas, an inherited name, a required person who is not qualified, nobody qualified, no day, a wrong id, null',
+       bd['rejected'] == {'MF_RADIO': 'ID_IN_USE', 'HOLD2': 'ID_IN_USE', 'TEST_ONLY_ZERO': 'MALFORMED', 'TEST_ONLY_JONAS': 'UNKNOWN_OR_UNASSIGNABLE_CREW', 'TEST_ONLY_GHOST': 'UNKNOWN_OR_UNASSIGNABLE_CREW', 'TEST_ONLY_NEED': 'MALFORMED', 'TEST_ONLY_NOBODY': 'MALFORMED', 'TEST_ONLY_NODAY': 'NO_DAY', 'TEST_ONLY_WRONGID': 'MALFORMED', 'TEST_ONLY_NULL': 'MALFORMED'} and bd['work'] == [['SEA_CHEST', 'INHERITED_CORE']] and bd['radio'] == 'TASK_NOT_AVAILABLE' and bd['claireHold'] == 'TASK_NOT_AVAILABLE', bd)
+    pr = x['primary']
+    ck(f'{t} C a draft uses nothing: the plan is written as today\'s draft on a copy (valid state), the primary assignment stays free, the person is still eligible, nothing else in the state differs, the input is untouched; redrafting replaces, an empty plan clears', pr['draft']['ok'] and pr['draft']['valid'] and pr['draft']['day']['draft_task'] == 'SEA_CHEST' and pr['draft']['day']['primary_used'] is False and pr['draft']['day']['current_task'] is None and pr['draft']['others'] == [None] * 4 and pr['draft']['eligAfter'] and pr['draft']['planAfter'] and pr['draft']['only'] and pr['draft']['cleared'] and pr['draft']['same'] and pr['draft']['inputSame'], pr['draft'])
+    ck(f'{t} D the draft copy carries the derived Day 24 qualifications (Marek: sea-chest); the real state still has none stored', pr['draft']['quals'] == {'CAPTAIN': [], 'CLAIRE': [], 'MAREK': ['SEA_CHEST'], 'SAM': [], 'JONAS': []} and NOWORK(a))
+    ck(f'{t} C dispatched work (SIMULATED) uses today\'s assignment: the person can no longer be planned, on that task or any other, and is no longer free', pr['sentValid']['ok'] and pr['afterSend'] == ['PRIMARY_ASSIGNMENT_USED', 'SEA_CHEST', 'PRIMARY_ASSIGNMENT_USED', True, False], [pr['sentValid'], pr['afterSend']])
+    ck(f'{t} C an interruption does not give the assignment back: off the task, still used, still not free', pr['cutValid'] and pr['afterCut'] == ['PRIMARY_ASSIGNMENT_USED', True, None, 'SEA_CHEST', False], pr['afterCut'])
+    ck(f'{t} C the same line three times is one assignment and one place; asking twice gives the same answer', pr['dup'] == [True, 1, ['MAREK']] and pr['twice'], pr['dup'])
+    ck(f'{t} C work on Day 23 does not use the Day 24 assignment: everyone who was dispatched yesterday is free today; D Day 23 history is unchanged by a simulated Day 24 dispatch', len(pr['prior']) == 4 and all(x_[1] is False and x_[2] is True for x_ in pr['prior']) and pr['d23Same'], pr['prior'])
+    ck(f'{t} a draft is refused for an illegal plan (Jonas), another day, a task with no record in the state, or no plan', pr['badDraft'] == ['NOT_ASSIGNABLE', 'DAY_MISMATCH', 'DAY_TASK_RECORD_MISSING', 'INVALID_PLAN'], pr['badDraft'])
+    cr = x['cross']
+    ck(f'{t} a plan cannot move the state to another day and malformed input is refused: day 23, day 25, no day, no plan, broken lines, no state, an invalid state, an empty object, a state with the day record of a crew member missing', cr['plans'] == ['DAY_MISMATCH', 'DAY_MISMATCH', 'DAY_MISMATCH', 'INVALID_PLAN', 'INVALID_ASSIGNMENT', 'INVALID_STATE', 'INVALID_STATE', 'INVALID_STATE', 'INVALID_STATE'], cr['plans'])
+    ck(f'{t} G Campaign State validation accepts none of the invalid assignments: Jonas at work, a qualification the requirements do not grant, a qualification for an unknown task, work without a derived qualification, a closed Daily Task worked or drafted on Day 24', cr['jonas'][0] is False and cr['forgedQual'][0] is False and cr['unknownQual'][0] is False and cr['noQualList'][0] is False and cr['closedDaily'][0] is False and cr['closedDailyDraft'][0] is False and any('another day' in e for e in cr['closedDaily'][1]), cr)
+    ck(f'{t} G after everything the stored state and everything live are untouched; no hidden value in any result', x['end'] == {'active': True, 'side': True, 'leak': []}, x['end'])
+    ck(f'{t} no page errors', not errs, errs); cx.close()
+
+    # ── 2 · the same game on the other route: the planner must not tell them apart ───────────────────────────────────
+    cx, pg, errs, b = run(br, PLANS['A'], True, 'SHERRARD_SOUND'); t = '2 the same game · Sherrard Sound ·'
+    ck(f'{t} F route parity: with equivalent states the planner gives the same available work, unavailable work, commitments, allowance, qualifications, eligibility for every person and task, and the same verdict on every plan', b['state']['route'] == 'SHERRARD_SOUND' and a['state']['route'] == 'OUTER_PELAGIC' and b['aw'] == a['aw'] and b['quals'] == a['quals'] and b['matrix'] == a['matrix'] and b['plans'] == a['plans'], [b['aw']['work'], a['aw']['work']])
+    va, vb = dict(a['view']), dict(b['view']); ra, rb = va.pop('route'), vb.pop('route'); va.pop('text'); vb.pop('text')
+    ck(f'{t} F the player-facing views differ in the route they report and in nothing else; the module never reads the route to decide', va == vb and ra['id'] == 'OUTER_PELAGIC' and rb['id'] == 'SHERRARD_SOUND' and PURE(b), [ra, rb])
+    src = (HERE.parent / 'src' / 'gameplay' / 'task-lifecycle.js').read_text(encoding='utf-8'); code = src[src.index("(function () {"):]
+    ck('F the planning code has no route-specific branch and no state of its own: no route id, no route comparison; no storage, log, persistent, document or VoyageDays access; nothing assigned to window but VoyageTasks', not any(w in code for w in ('OUTER_PELAGIC', 'SHERRARD_SOUND', 'route.id', 'route_id', 'localStorage', 'Voyage.persistent', 'VoyageDays', 'document.', '.log(', 'Date.', 'Math.random', 'commitIncident', 'isolatedController')) and code.count('window.') == 2, [w for w in ('OUTER_PELAGIC', 'route.id', 'localStorage', 'VoyageDays', 'document.') if w in code])
+    ck(f'{t} no page errors', not errs, errs); cx.close()
+
+    # ── 3 · plan B kept: Hold 2 inspected and hand-secured only, sea-chest finished; allowance NOT used ───────────────
+    cx, pg, errs, c = run(br, PLANS['B'], False, 'SHERRARD_SOUND'); t = '3 Hold 2 open, sea-chest done ·'
+    ck(f'{t} the real Day 24 state: Hold 2 inspected and temporarily secured by Sam and the Captain, not resolved; sea-chest resolved; allowance not used', c['state']['cores']['HOLD2'][:3] == [False, 'OPEN', ['TOOL_SECURE']] and c['state']['cores']['SEA_CHEST'][:3] == [True, 'RESOLVED', []] and c['state']['reassignment']['used'] is False and c['state']['inspected'] is True and NOWORK(c), c['state']['cores'])
+    ck(f'{t} A available work is Hold 2 with exactly the tool securing left; inspection and the temporary securing are done and not offered again; the resolved sea-chest is not offered', c['aw']['work'] == [H2 + [['TOOL_SECURE'], ['TOOL_SECURE'], [], ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE']]] and c['aw']['unavailable'] == [{'task_id': 'SEA_CHEST', 'reason': 'CORE_RESOLVED'}] + CLOSED and c['view']['work'] == [['HOLD2', 'C23-H2', 'NOT_DUE', 25, ['TOOL_SECURE'], ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE']]], c['aw']['work'])
+    ck(f'{t} D the Daily Task nobody did on Day 23 (weather log) is closed as NOT_DONE and is not carried into Day 24; no commitment was made by the Captain\'s radio... (Claire was on the radio: commitment pending)', c['state']['daily']['WX_LOG'] == [23, 'NOT_DONE', True, True, False] and {'task_id': 'WX_LOG', 'reason': 'DAILY_TASK_CLOSED'} in c['aw']['unavailable'] and c['matrix']['CAPTAIN']['WX_LOG'] == 'TASK_NOT_AVAILABLE:DAILY_TASK_CLOSED' and c['view']['commitments'] == RADIO, c['state']['daily'])
+    ck(f'{t} F the allowance is still available on Day 24 (not used on Day 23, inside the Day 23-24 window)', c['aw']['reassignment']['used'] is False and c['aw']['reassignment']['available'] is True, c['aw']['reassignment'])
+    ck(f'{t} D qualifications derived for Hold 2 from its approved requirements: Captain, Marek and Sam; capacity 2; needs Sam or Marek', c['quals'] == {'CAPTAIN': ['HOLD2'], 'CLAIRE': [], 'MAREK': ['HOLD2'], 'SAM': ['HOLD2'], 'JONAS': []} and c['aw']['req']['HOLD2'] == {'capacity': 2, 'qualified': {'SAM': 'lead', 'MAREK': 'heavy work', 'CAPTAIN': 'assist only'}, 'needs_one_of': ['SAM', 'MAREK']} and c['matrix']['CLAIRE']['HOLD2'] == 'NOT_QUALIFIED' and c['matrix']['JONAS']['HOLD2'] == 'NOT_ASSIGNABLE', c['quals'])
+    pl = c['plans']
+    ck(f'{t} B the required specialist: only the tool securing is left and only Marek can do it. Marek alone or with Sam is legal; Sam alone, or Sam with the Captain, is refused (SPECIALIST_REQUIRED: MAREK)', pl['marekHold']['ok'] and pl['marekHold']['teams'] == {'HOLD2': [['MAREK'], ['TOOL_SECURE'], []]} and pl['marekSamHold']['ok'] and pl['samHold']['codes'] == [['SPECIALIST_REQUIRED', None, 'HOLD2']] and pl['samHold']['details'] == ['MAREK'] and pl['samCaptHold']['codes'] == [['SPECIALIST_REQUIRED', None, 'HOLD2']] and pl['samHold']['teams'] == {'HOLD2': [['SAM'], [], ['TOOL_SECURE']]}, {k: pl[k]['codes'] for k in ('marekHold', 'samHold', 'samCaptHold')})
+    ck(f'{t} B needs_one_of and capacity on the real Core: the Captain alone is refused (needs Sam or Marek); three people for two places are refused; work on the resolved sea-chest is refused', pl['captHold']['codes'] == [['NEEDS_ONE_OF_UNMET', None, 'HOLD2']] and pl['captHold']['details'] == ['SAM,MAREK'] and pl['threeHold']['codes'] == [['CAPACITY_EXCEEDED', None, 'HOLD2']] and pl['marekSea']['codes'] == [['TASK_NOT_AVAILABLE', 'MAREK', 'SEA_CHEST']] and pl['marekBoth']['codes'] == [['TASK_NOT_AVAILABLE', 'MAREK', 'SEA_CHEST']], {k: pl[k]['codes'] for k in pl})
+    h = pg.evaluate(HOLD)
+    ck(f'{t} D CROSS-DAY REGRESSION: Sam worked Hold 2 on Day 23 (with the Captain) and is on Hold 2 again on Day 24 with Marek (SIMULATED dispatch). Three different people across two days, two a day, capacity 2: the state is valid', h['d23hold'] == ['CAPTAIN', 'SAM'] and h['sameCore']['valid'] == [True, []] and h['sameCore']['people'] == ['CAPTAIN', 'MAREK', 'SAM'] and h['sameCore']['sam'] == ['HOLD2', 'HOLD2'] and h['sameCore']['cap'] == 2 and h['other'] == [True, []], h['sameCore'])
+    ck(f'{t} D three people on Hold 2 on the same day are still rejected (over capacity on day 24)', h['over'][0] is False and any('HOLD2: over capacity on day 24' in e for e in h['over'][1]), h['over'])
+    ck(f'{t} D the simulated dispatch left Day 23 history and the Core itself as they were: no stage credited, not resolved, morale unchanged (being assigned completes nothing)', h['sameCore']['d23Same'] and h['sameCore']['coreSame'] and h['sameCore']['resolved'] is False and h['sameCore']['morale'] == 6, h['sameCore'])
+    j = h['join']
+    ck(f'{t} C capacity counts the people already dispatched today: with Marek on Hold 2, one more may join (Sam, or the Captain: Marek satisfies needs_one_of and does the tool work), two more may not, and Marek cannot be planned again', j['samJoins'] == [True, ['MAREK', 'SAM'], ['MAREK']] and j['twoJoin'] == [['CAPACITY_EXCEEDED', None, 'HOLD2']] and j['captJoins'] == [True, ['MAREK', 'CAPTAIN'], ['TOOL_SECURE']] and j['marekAgain'] == [['PRIMARY_ASSIGNMENT_USED', 'MAREK', 'HOLD2']], j)
+    ck(f'{t} C with only Sam dispatched to Hold 2, adding the Captain still leaves nobody who can do the tool securing: refused, Marek required', j['samAlone'] == [False, [['SPECIALIST_REQUIRED', None, 'HOLD2']], ['MAREK']], j['samAlone'])
+    r = h['reassign']
+    ck(f'{t} F a reassignment is a move of someone already dispatched today: legal while the allowance is unused (would use it); checking changes nothing', r['status']['available'] is True and r['ok'] == [True, None, 'HOLD2', 'TEST_ONLY_D24_PAIR', True] and r['unchanged'], r['ok'])
+    ck(f'{t} F ordinary scheduling is not a reassignment: someone not dispatched, or only drafted, is NOT_A_REASSIGNMENT and uses nothing', r['notDispatched'][:2] == [False, 'NOT_A_REASSIGNMENT'] and r['draftOnly'][:2] == [False, 'NOT_A_REASSIGNMENT'] and r['notDispatched'][4] is False, [r['notDispatched'], r['draftOnly']])
+    ck(f'{t} F an already used allowance cannot be used again, and it does not come back on a later day: REASSIGNMENT_USED; after Day 24 the window is closed', r['usedFixture'] == [True, [False, 'REASSIGNMENT_USED', None, None, False], False] and r['day25'] == [True, [False, 'REASSIGNMENT_WINDOW_CLOSED', None, None, False], False], [r['usedFixture'], r['day25']])
+    ck(f'{t} F a move is also refused to the same task, to work the person is not qualified for, to a resolved Core, a closed Daily Task, an unknown task, and for Jonas or an unknown person', [r[k][1] for k in ('same', 'unqualified', 'closed', 'daily', 'unknown', 'jonas', 'nobody', 'bad')] == ['SAME_TASK', 'NOT_QUALIFIED', 'TASK_NOT_AVAILABLE', 'TASK_NOT_AVAILABLE', 'UNKNOWN_TASK', 'NOT_ASSIGNABLE', 'UNKNOWN_CREW', 'INVALID_MOVE'], {k: r[k][1] for k in r if isinstance(r[k], list) and len(r[k]) == 5})
+    ck(f'{t} G pure, no hidden value; no page errors', PURE(c) and not errs, [c['pure'], errs]); cx.close()
+
+    # ── 4 · plan C kept: BOTH Cores unresolved (Hold 2 hand-secured by Sam, sea-chest never started) ─────────────────
+    cx, pg, errs, e = run(br, PLANS['C'], False, 'OUTER_PELAGIC'); t = '4 both Cores open ·'
+    ck(f'{t} the real Day 24 state: Hold 2 unresolved (tool securing left), sea-chest untouched (both stages left); allowance not used', e['state']['cores']['HOLD2'][:3] == [False, 'OPEN', ['TOOL_SECURE']] and e['state']['cores']['SEA_CHEST'][:3] == [False, 'OPEN', ['CLEAN_FILTER', 'CHECK_COOLING_FLOW']] and e['state']['reassignment']['used'] is False, e['state']['cores'])
+    ck(f'{t} A both Cores are available with their own remaining stages in order: Hold 2 tool securing; sea-chest filter cleaning, then cooling flow', e['aw']['work'] == [H2 + [['TOOL_SECURE'], ['TOOL_SECURE'], [], ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE']], SEA + [['CLEAN_FILTER', 'CHECK_COOLING_FLOW'], ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'], [], []]] and e['aw']['unavailable'] == CLOSED, e['aw']['work'])
+    ck(f'{t} C one primary assignment a day: Marek is qualified for both Cores and can be planned on one. Both at once is refused; Marek on Hold 2 with Sam is legal and leaves the sea-chest unstaffed (nobody else is qualified)', e['quals']['MAREK'] == ['HOLD2', 'SEA_CHEST'] and e['plans']['marekBoth']['codes'] == [['PRIMARY_ASSIGNMENT_CONFLICT', 'MAREK', 'SEA_CHEST']] and e['plans']['marekBoth']['details'] == ['HOLD2'] and e['plans']['marekSamHold']['ok'] and e['plans']['marekSamHold']['free'] == ['CAPTAIN', 'CLAIRE'] and e['plans']['marekSea']['ok'] and e['plans']['marekSea']['teams'] == {'SEA_CHEST': [['MAREK'], ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'], []]}, e['plans']['marekBoth'])
+    lf = pg.evaluate(LIFE); d24, d25, d26 = lf['days']
+    ck(f'{t} E mandatory day stays Day 25. On Day 24 both Cores are available and not due; on a SIMULATED Day 25 they are recognised as due (MANDATORY_TODAY); on Day 26 as OVERDUE', [x_[1:] for x_ in d24['due']] == [['NOT_DUE', 25], ['NOT_DUE', 25]] and [x_[1:] for x_ in d25['due']] == [['MANDATORY_TODAY', 25], ['MANDATORY_TODAY', 25]] and [x_[1:] for x_ in d26['due']] == [['OVERDUE', 25], ['OVERDUE', 25]] and d25['valid'] and d26['valid'], [d24['due'], d25['due'], d26['due']])
+    ck(f'{t} E becoming due completes, fails or abandons nothing and moves no morale: on Days 25 and 26 the Cores are still unresolved, OPEN, with the same remaining stages; morale 6; no Incident; apart from the day the state is identical', d25['cores'] == d24['cores'] == d26['cores'] and [c_[1:3] for c_ in d26['cores']] == [[False, 'OPEN'], [False, 'OPEN']] and [d24['morale'], d25['morale'], d26['morale']] == [6, 6, 6] and d26['incidents'] == 0 and lf['sameApart'] and [w_[5] for w_ in d26['work']] == [['TOOL_SECURE'], ['CLEAN_FILTER', 'CHECK_COOLING_FLOW']], d26['cores'])
+    ck(f'{t} D on the simulated later days: qualifications are derived again for that day, yesterday\'s Daily Tasks stay closed, the commitment stays PENDING (past its day, not marked kept or missed), the allowance is gone after Day 24', d25['quals'] == d24['quals'] == e['quals'] and d25['daily'] == CLOSED and d24['commitments'] == [['commit_radio', 'PENDING', 'DUE_TODAY']] and d25['commitments'] == [['commit_radio', 'PENDING', 'PAST_DUE_DAY']] and [d24['reassign'], d25['reassign']] == [True, False], [d25['commitments'], d25['reassign']])
+    ck(f'{t} a plan is for the state\'s own day only: a Day 24 plan on the Day 25 state, or a Day 25 plan on the Day 24 state, is DAY_MISMATCH; a plan for the right day works on each', lf['wrongDay'] == ['DAY_MISMATCH', 'DAY_MISMATCH'] and d24['plan'] == [False, ['SPECIALIST_REQUIRED']] and d25['plan'] == [False, ['SPECIALIST_REQUIRED']] and lf['marek']['split'] == [True, ['TOOL_SECURE'], ['CAPTAIN', 'CLAIRE']], [lf['wrongDay'], d24['plan']])
+    ck(f'{t} G pure, no hidden value; no page errors', PURE(e) and not errs, [e['pure'], errs]); cx.close()
+
+    # ── 5 · nobody sent to either Core on Day 23: Hold 2 never inspected ─────────────────────────────────────────────
+    cx, pg, errs, f = run(br, [('CLAIRE', 'MF_RADIO'), ('CAPTAIN', 'WX_LOG')], None, 'SHERRARD_SOUND'); t = '5 nothing started ·'
+    ck(f'{t} the real Day 24 state: Hold 2 not inspected, sea-chest untouched; nobody was dispatched to them on Day 23', f['state']['inspected'] is False and f['state']['cores']['HOLD2'][:3] == [False, 'OPEN', ['INSPECT_SUPPORTS', 'TOOL_SECURE']] and f['state']['cores']['SEA_CHEST'][2] == ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'] and f['state']['d23']['MAREK'] == [False, None, None] and f['state']['d23']['SAM'] == [False, None, None], f['state']['cores'])
+    ck(f'{t} C the optional stage is never owed: the temporary securing is available but is not among the remaining or required stages', f['aw']['work'][0] == H2 + [['INSPECT_SUPPORTS', 'TOOL_SECURE'], ['INSPECT_SUPPORTS', 'TOOL_SECURE'], ['TEMPORARY_SECURE'], []], f['aw']['work'][0])
+    ck(f'{t} VISIBILITY: the player-facing view offers the inspection only. A securing job for a defect nobody has seen is not shown; the hidden world\'s value appears nowhere', f['view']['work'][0] == ['HOLD2', 'C23-H2', 'NOT_DUE', 25, ['INSPECT_SUPPORTS'], []] and 'TOOL_SECURE' not in f['view']['text'] and 'TEMPORARY_SECURE' not in f['view']['text'] and f['view']['leak'] == [] and f['view']['hasWorld'] is False, f['view']['work'][0])
+    pl = f['plans']
+    ck(f'{t} Sam alone is a legal plan here (he can inspect); so are Marek alone and Sam with the Captain; the Captain alone is still refused. Whether a team is accepted does not depend on the unseen defect', pl['samHold']['ok'] and pl['samHold']['teams']['HOLD2'][0] == ['SAM'] and 'INSPECT_SUPPORTS' in pl['samHold']['teams']['HOLD2'][1] and pl['samCaptHold']['ok'] and pl['marekHold']['ok'] and pl['captHold']['codes'] == [['NEEDS_ONE_OF_UNMET', None, 'HOLD2']], {k: pl[k]['codes'] for k in ('samHold', 'samCaptHold', 'marekHold', 'captHold')})
+    ck(f'{t} G pure, no hidden value; no page errors', PURE(f) and not errs, [f['pure'], errs]); cx.close()
+    br.close()
+print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

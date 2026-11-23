@@ -47,6 +47,11 @@ transaction in `campaign-state.js` (section 8): never add a setter, a callback o
 definitions. `commitIncident()` is the one live command (production registry only); there is no live Recovery command
 until a task system can confirm one. Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
+`src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
+layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may
+take it (approved requirements, one primary assignment a day, capacity per day, `needs_one_of`, specialist stages), and
+whether a plan is legal. It is pure and wired to nothing: it dispatches, settles and stores nothing, and it never reads
+the route. No Day 24 task is approved: `DAY_TASK_DEFS` is empty, and `TEST_ONLY_*` tasks exist only in the tests.
 Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
 (C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
 and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.
