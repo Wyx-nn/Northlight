@@ -44,6 +44,8 @@ SUITES = {
                               ['src/gameplay/cards', 'src/gameplay/chart', 'src/art/card-art', 'content/', 'src/core/engine', 'src/ui/', 'styles/'], True, False),
     'audio':                 ('Ambience and music per scene, sound effects',
                               ['src/audio/', 'assets/audio/', 'content/'], True, True),
+    'route_boundaries':      ('Route files: Outer Pelagic and Sherrard Sound each keep to their own content, art and recordings files (ids, Chinese mirror, nothing shared redefined); on a route-outer/… or route-inner/… branch no other file may change',
+                              [''], True, True),   # '' = runs whatever changed
     'voice':                 ('Recorded lines: decoding, order, subtitles wait for the recording',
                               ['src/audio/', 'assets/audio/voice', 'content/', 'src/core/engine'], False, True),
 }

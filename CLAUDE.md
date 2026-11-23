@@ -34,6 +34,16 @@ what it needs. A part must load before `chart.js`.
 Finding things: `content/day23.js` and `src/core/engine.js` list their sections at the top; search for the banner text
 (`SCENE · 14:00`, `DIALOGUE · 17:45`, `SETTLEMENT · 14:00`, `── Hotspots`).
 
+## Route files
+
+Everything that happens only on Outer Pelagic or only on Sherrard Sound lives in that route's own files
+(`content/route-outer.js` + `.zh.js`, `src/art/route-outer.art.js`, `src/audio/route-outer.recordings.js`; the same with
+`route-inner`), loaded after the shared content / `art.js` / `recordings.js`. Route work goes on a branch named
+`route-outer/…` or `route-inner/…`; there `tests/route_boundaries.py` fails if any other file changed. Never put route
+story, scenery or recordings into a shared file, and never make one route's file mention the other route. If a route
+needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
+around it in a route file.
+
 ## Do not change without an explicit request
 
 - **Settlement**: `resolveMid` / `resolveEnd` in `content/day23.js`, assignment eligibility, the one-reassignment rule,
