@@ -657,3 +657,87 @@ button.cb-slot.is-open:hover { border-color: var(--signal); color: var(--ink); }
 :root:lang(zh) .db-kick, :root:lang(zh) .db-lab, :root:lang(zh) .db-stamp { letter-spacing: .06em; }
 :root:lang(zh) .db-follow p:not(.db-lab) { font-style: normal; }
 @media (max-width: 520px) { .db-paper { padding: 16px 16px 14px; } #cb-debrief .db-item h2 { font-size: 25px; } }
+
+/* ── 14:00 work report and 14:10 reassignment page [UX 11-23] ─────────────────────────────────────────
+   Same paper grammar as the Day 11 work report (.db-*): small mono headings, ticks for finished lines, name tags with
+   the crew colour. Paper pages only (report_mid and revise are always shown in the book). */
+.jb .cb-tasks.rp-report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+.rp-group { display: flex; align-items: center; gap: 10px; margin: 2px 0 0; font: 600 11px/1.2 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #7a6a48; }
+.rp-group::after { content: ""; flex: 1; height: 1px; background: #cdbf9c; }
+.rp-group b { font-weight: 600; color: #1f2a2e; }
+.rp-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.rp-fin { display: grid; gap: 8px; }
+.cb-task.rp-entry { display: block; padding: 12px 14px 0; }
+.cb-task.rp-entry.no-ev { padding-bottom: 4px; }
+.rp-entry .cb-task-top { margin-bottom: 4px; }
+.rp-entry .cb-desc { font-size: 13px; margin-bottom: 8px; }
+.rp-entry .cb-slots { margin: 0 0 10px; }
+.rp-secs { margin: 0; display: grid; }
+.rp-secs > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid #d8cba9; align-items: baseline; }
+.rp-secs > div.is-solo { grid-template-columns: minmax(0, 1fr); }
+.rp-secs dt { font: 600 10.5px/1.3 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #7a6a48; }
+.rp-secs dd { margin: 0; font: 400 14.5px/1.4 var(--f-body); color: #1f2a2e; display: grid; gap: 3px; }
+.rp-secs dd.is-crew { display: block; }
+.rp-secs dd.is-none { color: #6f6754; }
+.rp-secs .rp-l { position: relative; display: block; }
+.rp-secs .is-done .rp-l, .rp-secs .is-open .rp-l { padding-left: 20px; }
+.rp-secs .is-done .rp-l::before { content: "✓"; position: absolute; left: 0; color: #2f5d62; font-weight: 700; }
+.rp-secs .is-open .rp-l::before { content: ""; position: absolute; left: 2px; top: .38em; width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid #8a7a52; border-radius: 50%; }
+.rp-secs .is-open .rp-l.is-flag::before { top: .42em; border: 0; border-radius: 2px; background: #c9772f; }
+.rp-crew { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 9px 3px 8px; margin-right: 6px; background: #f6efdf; border: 1px solid #d8cba9; border-left: 4px solid var(--c); border-radius: 3px; font: 400 13.5px/1.3 var(--f-body); color: #4a4434; }
+.rp-crew b { color: #1f2a2e; font-weight: 700; }
+.rp-ic { width: 26px; height: 20px; flex: none; fill: #fbf5e6; stroke: #1f2a2e; stroke-width: 1.4; stroke-linejoin: round; }
+.rp-ic path + path { fill: none; stroke-width: 1.2; }
+/* the evidence card of a task: a filed card that can be pulled out. A whole-width button. */
+.rp-ev { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: calc(100% + 28px); margin: 4px -14px 0; padding: 9px 14px 10px; background: #f6efdf; border: 0; border-top: 1.5px dashed #b9a878; border-radius: 0 0 7px 7px; text-align: left; cursor: pointer; color: #1f2a2e; font: inherit; }
+.rp-ev:hover { background: #fbf5e6; }
+.rp-ev:focus-visible, .rp-mini:focus-visible { outline: 3px solid #1d3b53; outline-offset: -3px; }
+.rp-mini:focus-visible { outline-offset: 2px; }
+.rp-ev-t { display: block; font: 700 15px/1.2 var(--f-body); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.rp-ev-s { display: block; margin-top: 2px; font: 500 11px/1.2 var(--f-mono); letter-spacing: .06em; color: #6d6347; }
+.rp-mark { font: 700 10px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; padding: 4px 6px; border-radius: 3px; text-decoration: none; }
+.rp-mark.is-new { background: #b0441d; color: #fff8ea; }
+.rp-mark.is-seen { color: #6d6347; border: 1px solid #b9a878; }
+.cb-task.rp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 9px 14px 10px; align-items: center; }
+.rp-row h3 { margin: 0; font-size: 17px; }
+.rp-row .cb-status { justify-self: end; }
+.rp-line { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font: 400 14.5px/1.4 var(--f-body); color: #1f2a2e; }
+.rp-line .rp-l { position: relative; padding-left: 20px; margin-right: auto; }
+.rp-line .rp-l.is-done::before { content: "✓"; position: absolute; left: 0; color: #2f5d62; font-weight: 700; }
+.rp-line .rp-l.is-none { padding-left: 0; color: #6f6754; }
+.rp-line .cb-risk { margin: 0; }
+.rp-line .rp-crew { margin-right: 0; }
+.rp-mini { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 0; cursor: pointer; font: 700 13.5px/1.2 var(--f-body); color: #1f2a2e; }
+.rp-mini > span:first-of-type { text-decoration: underline; text-underline-offset: 3px; }
+.rp-mini .rp-ic { width: 18px; height: 14px; }
+.rp-mini .rp-mark { font-size: 9.5px; padding: 3px 5px; }
+/* reassignment page: a placed card that is not confirmed, the crew as name tags, records and consequences */
+.cb-slot.is-draft { position: relative; }
+.cb-slot.is-draft::after { content: attr(data-draft); position: absolute; right: 6px; top: -9px; padding: 3px 6px; background: #1d3b53; color: #f4ead2; border-radius: 3px; font: 700 9.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
+.cb[data-mode="revise"] .jb-right .cb-crewbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-top: 8px; }
+.cb[data-mode="revise"] .jb-right .cb-crew { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 6px 10px 7px 12px; min-height: 0; height: auto; border-left: 5px solid var(--c); text-align: left; }
+.cb[data-mode="revise"] .jb-right .cb-crew-pic, .cb[data-mode="revise"] .jb-right .cb-crew-tags, .cb[data-mode="revise"] .jb-right .cb-crew-you { display: none; }
+.cb[data-mode="revise"] .jb-right .cb-crew-body { padding: 0; }
+.cb[data-mode="revise"] .jb-right .cb-crew-n { font-size: 17px; }
+.cb[data-mode="revise"] .jb-right .cb-crew .cb-crew-where { position: static; background: none; color: #5b5546; padding: 0; text-align: left; font: 500 11px/1.3 var(--f-mono); letter-spacing: .04em; }
+.cb[data-mode="revise"] .jb-right .cb-crew.is-moving { background: #fbf5e6; box-shadow: 0 0 0 2px #1d3b53; }
+.cb[data-mode="revise"] .jb-right .cb-crew.is-moving .cb-crew-where { color: #1d3b53; font-weight: 700; }
+.rp-recs { margin: 12px 0 2px; padding: 10px 12px 11px; background: #f6efdf; border: 1px solid #d8cba9; border-radius: 4px; }
+.rp-recs h3, .rp-cons h3 { margin: 0 0 7px; font: 600 10.5px/1.2 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #7a6a48; }
+.rp-recs-l { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.rp-recs-l .rp-mini { font-size: 14.5px; }
+.rp-recs p { margin: 8px 0 0; font: 400 13px/1.4 var(--f-body); color: #5b5546; }
+.rp-how:empty { display: none; }
+.jb .cb-msgs .cb-msg.rp-how { margin: 0 0 10px; }
+.rp-cons-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rp-cons-2 > div { padding: 9px 11px 10px; background: #f6efdf; border: 1px solid #b9a878; border-top: 3px solid #1d3b53; border-radius: 3px; }
+.rp-cons-2 b { display: block; font: 700 14px/1.25 var(--f-body); color: #1f2a2e; }
+.rp-cons-2 p, .rp-cons-2 p.cb-msg-keep { margin: 5px 0 0; font: 400 13.5px/1.4 var(--f-body); color: #1f2a2e; }
+.jb .cb-msgs .cb-msg.rp-rule { margin: 8px 0 0; padding: 0 0 0 10px; background: none; border: 0; border-left: 3px solid #8a7a52; border-radius: 0; font: 400 13.5px/1.4 var(--f-body); color: #1f2a2e; }
+/* The texts of some decisions are long: the page scrolls and only the buttons stay in reach (the footer as a whole no longer covers the records). */
+.cb[data-mode="revise"] .jb .cb-foot { position: static; background: none; padding: 0; }
+.cb[data-mode="revise"] .jb .cb-foot-btns { position: sticky; bottom: -22px; z-index: 2; padding: 12px 0; background: linear-gradient(to bottom, transparent, var(--jp) 10px); }
+:root:lang(zh) .rp-secs dt, :root:lang(zh) .rp-group, :root:lang(zh) .rp-recs h3, :root:lang(zh) .rp-cons h3 { letter-spacing: .04em; font-size: 12px; }
+:root:lang(zh) .rp-secs > div { grid-template-columns: 84px minmax(0, 1fr); }
+:root:lang(zh) .rp-secs > div.is-solo { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1100px) { .rp-open { grid-template-columns: minmax(0, 1fr); } .rp-cons-2 { grid-template-columns: minmax(0, 1fr); } }
