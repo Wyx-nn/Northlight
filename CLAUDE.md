@@ -37,9 +37,16 @@ scene is entered after Day 23 has ended with a committed route, it is handed off
 module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the
 hidden world) or `playerView()` (copy, no hidden world). Never put it in `Voyage.persistent`, storage or the log.
 Incidents and Recovery (`shared.incidents`, `registerIncident`, `recoveryEligibility`, `recoveryPersonnel`,
-`applyRecovery`) are pure functions on a state passed in: they return a new state and are not wired to any scene, to
-`VoyageMorale` or to the stored active state. The production Incident registry is empty; `TEST_ONLY_*` story ids exist
-only in `tests/campaign_incidents.py`.
+`applyRecovery`) are pure functions on a state passed in: they return a new state and are not wired to any scene. An
+Incident's effect is an integer <= 0 (0 is a real Incident with no morale loss). The production Incident registry is
+empty; `TEST_ONLY_*` story ids exist only in the tests.
+Crew Morale has one authority at a time: `Voyage.persistent.crew_morale` until the handoff, the Campaign State after it.
+`VoyageMorale` (value, band, snapshot, the top bar) and the Voyage panel read whichever it is; after the handoff
+`VoyageMorale.apply()` is refused and nothing writes `persistent.crew_morale`. The stored state changes only through a
+transaction in `campaign-state.js` (section 8): never add a setter, a callback or a way to pass in a state or
+definitions. `commitIncident()` is the one live command (production registry only); there is no live Recovery command
+until a task system can confirm one. Changes are announced by the window event `voyage:campaign`
+(`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
 (C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
 and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.

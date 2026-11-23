@@ -24,6 +24,8 @@ SUITES = {
                               ['src/gameplay/campaign-state', 'src/gameplay/chart', 'content/day23', 'src/gameplay/morale', 'src/core/engine', 'index.html'], True, True),
     'campaign_incidents':    ('Incident & Recovery contract (Phase 3B): pure registration, eligibility, personnel interface and Recovery on copies of a played Day 24 state; clamping, idempotence, validation, purity; synthetic TEST_ONLY fixtures',
                               ['src/gameplay/campaign-state', 'src/gameplay/morale', 'content/meta', 'index.html'], True, True),
+    'campaign_live':         ('Phase 3C.1: morale authority before / after the handoff, the controlled mutation of the active Campaign State (live command with the empty registry; isolated controllers with TEST_ONLY fixtures), top bar and Voyage panel following one source, zero-delta Incident, telemetry',
+                              ['src/gameplay/campaign-state', 'src/gameplay/morale', 'src/ui/hud', 'content/meta', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

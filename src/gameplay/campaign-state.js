@@ -47,8 +47,25 @@
  *   Purity   registerIncident / applyRecovery take a state and return a NEW state (or the reason for refusing, with an
  *            unchanged copy). They never touch the stored active state, Voyage.persistent, VoyageMorale, the HUD,
  *            storage or the log. Making the result the live state, and showing it, is Phase 3C.
- *   Numbers  Whole morale points only: integer bounds with min < max, an integer current value within them, a negative
- *            integer effect, a non-negative integer actualMoraleLoss (0 is valid: nothing could be deducted).
+ *   Numbers  Whole morale points only: integer bounds with min < max, an integer current value within them, an integer
+ *            effect that is zero or negative, a non-negative integer actualMoraleLoss.
+ *            [3C.1] An effect of 0 is a real Incident (an interpersonal problem that does not lower the crew's shared
+ *            morale): one Pending record, morale unchanged, loss 0, recoverable from the next day, Recovery restores 0.
+ *
+ * Controlled mutation (Phase 3C.1). After the handoff the stored state is the authority for morale
+ * (shared.morale.value) and for Incidents (shared.incidents). It changes only through a transaction:
+ *   - a named transition (one of the pure reducers above) is run on a copy of the current state;
+ *   - the result must be ok, must validate with the real morale bounds (meta.morale), and may differ from the current
+ *     state only in shared.morale.value and shared.incidents;
+ *   - only then does it replace the stored state; a refusal or a repeat leaves it byte-for-byte as it was.
+ *   There is no way to hand in a state, a callback or definitions. The one live command is commitIncident(occurrence);
+ *   it uses the production registry only, which is EMPTY, so it cannot register anything yet. There is NO live Recovery
+ *   command: a completion would only be the caller's word until the task system exists.
+ *   After a change (and after the handoff) the window event `voyage:campaign` is sent with { type, day, morale_changed }
+ *   and nothing else; morale.js and hud.js redraw from it. A transaction is logged once as `campaign_transaction`
+ *   { transaction, id, day, status, reason }: never a state, never the hidden world.
+ *   isolatedController(state, opts) builds the same mechanism around a state of its own, for tests. It cannot reach
+ *   the stored state, the log or the HUD.
  *   Bounds   The morale bounds are not part of the state: the caller passes them (ctx.bounds = { min, max }, in the
  *            game: meta.morale). Without them nothing is computed.
  *   People   Date eligibility comes from the record and the day alone (recoveryEligibility). Whether somebody is free
@@ -501,6 +518,7 @@
     // A refusal stores nothing: ACTIVE stays null, Day 23 is not touched, and a later call with a sound source can activate.
     if (!st) return { ok: false, activated: false, reason, state: null };
     ACTIVE = st; lastRefusal = null;
+    announce({ type: 'DAY_HANDOFF', day: st.voyage.day, morale_changed: false });   // the authority for morale moved here; the value did not change
     return { ok: true, activated: true, reason: null, state: clone(ACTIVE) };
   }
   const isActive = () => !!ACTIVE;
@@ -581,7 +599,7 @@
   }
   /* A. Register a confirmed Incident.
        occurrence { id, storyId, actor, counterpart (or null), day, confirmed: true }
-       ctx        { bounds: { min, max }, definitions: { storyId: { actor, counterpart (or null), delta (negative integer) } } }
+       ctx        { bounds: { min, max }, definitions: { storyId: { actor, counterpart (or null), delta (integer <= 0) } } }
                   definitions default to the production registry, which is empty.
      Submitting the same occurrence again returns ok with changed: false and deducts nothing. */
   function registerIncident(state, occurrence, ctx) {
@@ -590,7 +608,7 @@
     if (!isObj(o) || !str(o.id) || !str(o.storyId)) return refuse(state, 'INVALID_OCCURRENCE');
     if (RETIRED_MORALE_IDS.includes(o.storyId) || !Object.prototype.hasOwnProperty.call(defs, o.storyId)) return refuse(state, 'STORY_NOT_APPROVED');
     const d = defs[o.storyId];
-    if (!isObj(d) || !str(d.actor) || !Number.isInteger(d.delta) || d.delta >= 0) return refuse(state, 'INVALID_DEFINITION');
+    if (!isObj(d) || !str(d.actor) || !Number.isInteger(d.delta) || d.delta > 0) return refuse(state, 'INVALID_DEFINITION');
     if (o.confirmed !== true) return refuse(state, 'OCCURRENCE_NOT_CONFIRMED');
     const cp = o.counterpart == null ? null : o.counterpart, dcp = d.counterpart == null ? null : d.counterpart, list = state.shared.incidents;
     const sameId = list.find(x => x.id === o.id);
@@ -665,6 +683,66 @@
     return { ok: true, changed: true, reason: null, errors: [], state: next, incident: clone(rec), morale: { before, after }, restored: after - before };
   }
 
-  window.VoyageCampaign = { SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  /* ── 8 · Controlled mutation (Phase 3C.1) ─────────────────────────────────────────────────────────────────────── */
+  // What a transaction may change. Everything else in the state has to come back identical.
+  const outsideScope = st => { const s = clone(st); s.shared.incidents = null; s.shared.morale.value = null; return JSON.stringify(s); };
+  /* One controller = one state and the only way to change it. io: get / set (the state it guards), bounds() (morale bounds),
+     definitions (approved Incident story events), notify(detail) and log(type, data) (both optional), recovery (bool). */
+  function makeController(io) {
+    const told = new Set();
+    function report(rec, detail) {
+      const key = [rec.transaction, rec.id, rec.status, rec.reason].join('|');
+      if (rec.status !== 'applied') { if (told.has(key)) return; told.add(key); }       // a repeated refusal or repeat is reported once
+      if (io.log) { try { io.log('campaign_transaction', rec); } catch (e) {} }
+      if (rec.status === 'applied' && io.notify) { try { io.notify(detail); } catch (e) {} }
+    }
+    function commit(type, id, transition) {
+      const cur = io.get(), day = cur && cur.voyage ? cur.voyage.day : null, tid = str(id) ? id : null;
+      const out = (status, reason, extra) => { report({ transaction: type, id: tid, day, status, reason: reason || null }, { type, day, morale_changed: !!(extra && extra.morale_changed) });
+        return Object.assign({ ok: status !== 'refused', changed: status === 'applied', status, reason: reason || null, incident: null, morale_changed: false, restored: 0 }, extra || {}); };
+      if (!cur) return out('refused', 'NOT_ACTIVE');
+      const b = io.bounds(); if (!okBounds(b)) return out('refused', 'NO_MORALE_BOUNDS');
+      let r; try { r = transition(clone(cur), b); } catch (x) { return out('refused', 'ERROR'); }
+      if (!r || !r.ok) return out('refused', (r && r.reason) || 'ERROR');
+      if (!r.changed || JSON.stringify(r.state) === JSON.stringify(cur)) return out('no_change', r.reason || 'NO_CHANGE', { incident: r.incident ? clone(r.incident) : null });
+      let v; try { v = validate(r.state, { bounds: b }); } catch (x) { v = { ok: false }; }
+      if (!v.ok) return out('refused', 'INVALID_RESULT');
+      if (outsideScope(r.state) !== outsideScope(cur)) return out('refused', 'OUT_OF_SCOPE_CHANGE');
+      const moved = r.state.shared.morale.value !== cur.shared.morale.value;
+      io.set(clone(r.state));
+      return out('applied', null, { incident: r.incident ? clone(r.incident) : null, morale_changed: moved, restored: r.restored || 0 });
+    }
+    const C = {
+      isActive: () => !!io.get(),
+      morale: () => { const s = io.get(); return s ? { value: s.shared.morale.value } : null; },
+      read: () => (io.get() ? clone(io.get()) : null),
+      playerView: () => (io.get() ? playerViewOf(io.get()) : null),
+      // Definitions always come from the controller, never from the caller.
+      registerIncident: occurrence => commit('INCIDENT_REGISTER', isObj(occurrence) ? occurrence.id : null, (st, b) => registerIncident(st, isObj(occurrence) ? clone(occurrence) : occurrence, { bounds: b, definitions: io.definitions }))
+    };
+    if (io.recovery) C.applyRecovery = completion => commit('INCIDENT_RECOVER', isObj(completion) ? completion.incidentId : null, (st, b) => applyRecovery(st, isObj(completion) ? clone(completion) : completion, { bounds: b }));
+    return C;
+  }
+  // The real morale bounds: content/meta.js → meta.morale (the same object morale.js reads).
+  const liveBounds = () => { const m = (window.VOYAGE_CONTENT && window.VOYAGE_CONTENT.meta && window.VOYAGE_CONTENT.meta.morale) || {}; return { min: m.min, max: m.max }; };
+  function announce(detail) { try { window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: detail.type, day: detail.day, morale_changed: !!detail.morale_changed } })); } catch (e) {} }
+  // The live controller: the stored state, the production registry (empty), no Recovery command.
+  const LIVE = makeController({ get: () => ACTIVE, set: s => { ACTIVE = s; }, bounds: liveBounds, definitions: INCIDENT_DEFS, notify: announce,
+    log: (t, d) => { if (window.Voyage && window.Voyage.log) window.Voyage.log.log(t, d); }, recovery: false });
+  const commitIncident = occurrence => LIVE.registerIncident(occurrence);     // one argument: nothing else is read
+  const morale = () => LIVE.morale();                                         // null before the handoff
+  /* For tests: the same mechanism around a state of its own (a copy of what is passed in). It has no access to the stored
+     state, the log or the HUD; its definitions and bounds are fixed when it is made. null if the state or bounds are invalid. */
+  function isolatedController(state, opts) {
+    const o = isObj(opts) ? opts : {};
+    if (!isObj(state) || !okBounds(o.bounds)) return null;
+    let v; try { v = validate(state, { bounds: o.bounds }); } catch (x) { return null; }
+    if (!v.ok) return null;
+    let own = clone(state); const b = { min: o.bounds.min, max: o.bounds.max }, defs = isObj(o.definitions) ? clone(o.definitions) : {};
+    return makeController({ get: () => own, set: s => { own = s; }, bounds: () => ({ min: b.min, max: b.max }), definitions: defs,
+      notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
+  }
+
+  window.VoyageCampaign = { commitIncident, morale, isolatedController, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay };
 })();
