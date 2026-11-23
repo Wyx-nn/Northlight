@@ -531,7 +531,11 @@ window.VOYAGE_ART = (function () {
      src/art/route-inner.art.js), which registers it here; nothing route-specific is drawn in this file. The rail and the
      ship in the foreground of the sea view are shared and stay here. */
   const routeViews = {}, kit = { svg, rng, skyAndSea, STENCIL };
-  function registerRouteView(route, draw) { if (/^(outer|inner)$/.test(route) && typeof draw === 'function') routeViews[route] = draw; }
+  // One view per route, registered once: a second registration is refused, never a silent replacement.
+  function registerRouteView(route, draw) {
+    if (!/^(outer|inner)$/.test(route) || typeof draw !== 'function' || Object.prototype.hasOwnProperty.call(routeViews, route)) { console.warn('[art] route view refused:', route); return false; }
+    routeViews[route] = draw; return true;
+  }
   function seaview(st) {
     const route = st && st.route === 'inner' ? 'inner' : 'outer', H = 400;
     let s = routeViews[route] ? routeViews[route](H, kit) : '';
