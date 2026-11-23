@@ -33,6 +33,12 @@
  *   Stages               a team must be able to do at least one remaining stage. STAGE_PERFORMERS names the stages only
  *                        certain people can do: Hold 2 tool securing is Marek's (campaign-state.js TOOL_SPECIALIST). A
  *                        stage that is done is never offered or credited again; an optional stage is never owed.
+ *                        An assignment is refused only when the day's team can do NONE of the available stages; it
+ *                        need not be able to resolve the Core.
+ *   Optional stages      useful work once their prerequisites hold, and only then offered: every stage before it in the
+ *                        Core's order is done, and for Hold 2's temporary securing the looseness has actually been
+ *                        observed (knowledge.hold2). Before that it is not listed anywhere, so nothing hints at a
+ *                        finding nobody has made. Doing one never makes it owed and never resolves the Core.
  *   Core lifecycle       due: NOT_DUE before the mandatory day, MANDATORY_TODAY on it, OVERDUE after. It is a label for
  *                        the later mandatory processing; nothing is completed, failed or abandoned here.
  *   Commitments          listed with their due day and status, apart from tasks. Whether keeping one uses a primary
@@ -94,6 +100,14 @@
     });
     return { good, rejected };
   }
+  // An optional stage may be offered only when its prerequisites actually hold: the stages before it in the Core's order
+  // are done, and what it would act on has been observed (Hold 2: looseness seen at an inspection).
+  const OPTIONAL_NEEDS = { HOLD2: { TEMPORARY_SECURE: st => { const h = (st.knowledge || {}).hold2 || {}; return h.inspected === true && h.looseness_observed === true; } } };
+  function optionalReady(state, core, index) {
+    if (core.stages.slice(0, index).some(s => s.state === 'NOT_DONE')) return false;
+    const need = (OPTIONAL_NEEDS[core.id] || {})[core.stages[index].id];
+    return need ? need(state) === true : true;
+  }
   // Everything that can be assigned today (engine side), and everything that cannot, with the reason.
   function catalog(state, ctx) {
     const day = state.voyage.day, work = {}, unavailable = {};
@@ -105,7 +119,7 @@
       work[c.id] = { task_id: c.id, kind: 'CORE', source: 'INHERITED_CORE', core_id: c.core_id, day, requirements: clone(c.requirements),
         first_available_day: c.first_available_day, mandatory_day: c.mandatory_day, due: DUE(day, c.mandatory_day),
         remaining, required_remaining: remaining.filter(s => !def.optional.includes(s)),
-        optional_available: c.stages.filter(s => def.optional.includes(s.id) && s.state !== 'DONE').map(s => s.id),
+        optional_available: c.stages.filter((s, i) => def.optional.includes(s.id) && s.state !== 'DONE' && optionalReady(state, c, i)).map(s => s.id),
         done: c.stages.filter(s => s.state === 'DONE').map(s => s.id) };
     });
     Object.values(state.daily).forEach(d => {
