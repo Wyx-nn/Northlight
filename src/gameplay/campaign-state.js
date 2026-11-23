@@ -47,6 +47,8 @@
  *   Purity   registerIncident / applyRecovery take a state and return a NEW state (or the reason for refusing, with an
  *            unchanged copy). They never touch the stored active state, Voyage.persistent, VoyageMorale, the HUD,
  *            storage or the log. Making the result the live state, and showing it, is Phase 3C.
+ *   Numbers  Whole morale points only: integer bounds with min < max, an integer current value within them, a negative
+ *            integer effect, a non-negative integer actualMoraleLoss (0 is valid: nothing could be deducted).
  *   Bounds   The morale bounds are not part of the state: the caller passes them (ctx.bounds = { min, max }, in the
  *            game: meta.morale). Without them nothing is computed.
  *   People   Date eligibility comes from the record and the day alone (recoveryEligibility). Whether somebody is free
@@ -539,14 +541,16 @@
   // A crew reference is an id the state's own crew list holds. (`crew[id]` alone would also accept inherited names such
   // as "toString" or "constructor".)
   const isCrew = (st, id) => str(id) && isObj(st.crew) && Object.prototype.hasOwnProperty.call(st.crew, id) && isObj(st.crew[id]);
-  const okBounds = b => isObj(b) && Number.isFinite(b.min) && Number.isFinite(b.max) && b.min <= b.max;
+  // The Incident system works in whole morale points only: bounds, the current value, an effect and a recorded loss are
+  // all integers. (A morale value that has not been set yet, null, is not an error: it is simply not usable by a reducer.)
+  const okBounds = b => isObj(b) && Number.isInteger(b.min) && Number.isInteger(b.max) && b.min < b.max;
   // What is wrong with shared.incidents (used by validate). Empty list when sound; an empty array is sound.
   function incidentProblems(st, opts) {
     const e = [], list = st.shared && st.shared.incidents, b = opts && opts.bounds;
     if (!Array.isArray(list)) return ['incidents'];
     if (b !== undefined && !okBounds(b)) e.push('incidents: invalid morale bounds given');
     const day = st.voyage.day, ids = new Set(), stories = new Set(), days = new Set(), pending = new Set(), v = st.shared.morale.value;
-    if (okBounds(b) && v != null && (!Number.isFinite(v) || v < b.min || v > b.max)) e.push('morale: value outside the bounds');
+    if (okBounds(b) && v != null && (!Number.isInteger(v) || v < b.min || v > b.max)) e.push('morale: value is not a whole number within the bounds');
     list.forEach((x, n) => {
       const t = 'incident ' + (isObj(x) && str(x.id) ? x.id : '#' + n);
       if (!isObj(x)) return e.push(t + ': not a record');
@@ -559,7 +563,7 @@
       if (!Number.isInteger(x.day) || x.day < 1) e.push(t + ': day');
       else if (!Number.isInteger(day) || x.day > day) e.push(t + ': dated after the current day');
       else if (days.has(x.day)) e.push(t + ': a second Incident on day ' + x.day); else days.add(x.day);
-      if (!Number.isFinite(x.actualMoraleLoss) || x.actualMoraleLoss < 0 || (okBounds(b) && x.actualMoraleLoss > b.max - b.min)) e.push(t + ': impossible actualMoraleLoss');
+      if (!Number.isInteger(x.actualMoraleLoss) || x.actualMoraleLoss < 0 || (okBounds(b) && x.actualMoraleLoss > b.max - b.min)) e.push(t + ': impossible actualMoraleLoss');
       if (!INCIDENT_STATUS.includes(x.status)) e.push(t + ': status');
       else if (x.status === 'PENDING' && str(x.actor)) { if (pending.has(x.actor)) e.push(t + ': ' + x.actor + ' already has a Pending Incident'); else pending.add(x.actor); }
     });
@@ -572,12 +576,12 @@
     if (!isObj(ctx) || !okBounds(ctx.bounds)) return refuse(state, 'NO_MORALE_BOUNDS');
     let v; try { v = validate(state, { bounds: ctx.bounds }); } catch (x) { return refuse(state, 'INVALID_STATE', [String(x && x.message || x)]); }
     if (!v.ok) return refuse(state, 'INVALID_STATE', v.errors.slice(0, 8));
-    if (!Number.isFinite(state.shared.morale.value)) return refuse(state, 'MORALE_UNKNOWN');
+    if (!Number.isInteger(state.shared.morale.value)) return refuse(state, 'MORALE_UNKNOWN');
     return null;
   }
   /* A. Register a confirmed Incident.
        occurrence { id, storyId, actor, counterpart (or null), day, confirmed: true }
-       ctx        { bounds: { min, max }, definitions: { storyId: { actor, counterpart (or null), delta (< 0) } } }
+       ctx        { bounds: { min, max }, definitions: { storyId: { actor, counterpart (or null), delta (negative integer) } } }
                   definitions default to the production registry, which is empty.
      Submitting the same occurrence again returns ok with changed: false and deducts nothing. */
   function registerIncident(state, occurrence, ctx) {
@@ -586,7 +590,7 @@
     if (!isObj(o) || !str(o.id) || !str(o.storyId)) return refuse(state, 'INVALID_OCCURRENCE');
     if (RETIRED_MORALE_IDS.includes(o.storyId) || !Object.prototype.hasOwnProperty.call(defs, o.storyId)) return refuse(state, 'STORY_NOT_APPROVED');
     const d = defs[o.storyId];
-    if (!isObj(d) || !str(d.actor) || !Number.isFinite(d.delta) || d.delta >= 0) return refuse(state, 'INVALID_DEFINITION');
+    if (!isObj(d) || !str(d.actor) || !Number.isInteger(d.delta) || d.delta >= 0) return refuse(state, 'INVALID_DEFINITION');
     if (o.confirmed !== true) return refuse(state, 'OCCURRENCE_NOT_CONFIRMED');
     const cp = o.counterpart == null ? null : o.counterpart, dcp = d.counterpart == null ? null : d.counterpart, list = state.shared.incidents;
     const sameId = list.find(x => x.id === o.id);

@@ -182,6 +182,23 @@ JS = r"""(() => {
       const x = K.applyRecovery(setMorale(adv(r.state, 25), lvl), done('T-S', 'SAM', 25, 'SAM'), ctx), y = K.applyRecovery(x.state, done('T-S', 'SAM', 25, 'SAM'), ctx); cases++;
       if (!r.ok || loss !== v - r.state.shared.morale.value || loss > -d || loss < 0 || !x.ok || x.restored < 0 || x.restored > loss || x.state.shared.morale.value !== lvl + x.restored || x.state.shared.morale.value > B.max || y.ok || y.restored !== 0 || y.state.shared.morale.value !== x.state.shared.morale.value) bad++; }
     return { cases, bad }; })();
+  // Integer-only contract: fractional effects, losses, bounds and morale values
+  const reg = (st, delta, bounds) => K.registerIncident(st, occ('T-F', 'TEST_ONLY_F', 'SAM', null, 24), { bounds: bounds || B, definitions: { TEST_ONLY_F: { actor: 'SAM', counterpart: null, delta } } });
+  o.ints = {
+    deltas: [-0.1, -1.5, -2.000001, 0.5, 0, -0, 1, '-1', null, undefined, true, NaN, Infinity, -Infinity].map(d => { const r = reg(base, d); return [String(d), r.ok, r.reason, J(r.state) === frozen]; }),
+    goodDeltas: [-1, -2, -3].map(d => { const r = reg(base, d); return [r.ok, r.state.shared.morale.value, r.incident.actualMoraleLoss]; }),
+    losses: [0.5, 1.5, 0.0999, -0.5, 1e-9, '1', null, true].map(v => { const s = withInc(i => { i[0].actualMoraleLoss = v; }, s25), r = K.applyRecovery(s, comp, ctx); return [String(v), K.validate(s).ok, K.validate(s, { bounds: B }).ok, r.ok, r.reason, r.restored, K.recoveryEligibility(s)[0].status]; }),
+    goodLosses: [0, 1, 10].map(v => { const s = withInc(i => { i[0].actualMoraleLoss = v; }, s25); return [K.validate(s).ok, K.validate(s, { bounds: B }).ok]; }),
+    bounds: [{ min: 0.5, max: 10 }, { min: 0, max: 9.5 }, { min: -0.1, max: 10.1 }, { min: 0, max: 0 }, { min: 5, max: 5 }, { min: 10, max: 0 }, { min: '0', max: '10' }, { min: 0 }, { max: 10 }, {}, [0, 10]]
+      .map(b => [J(b), reg(base, -1, b).reason, K.applyRecovery(s25, comp, { bounds: b }).reason, K.validate(s25, { bounds: b }).ok, J(reg(base, -1, b).state) === frozen]),
+    goodBounds: [{ min: 0, max: 10 }, { min: 0, max: 6 }, { min: -5, max: 20 }, { min: 5, max: 6 }].map(b => [reg(base, -1, b).ok, K.validate(base, { bounds: b }).ok]),
+    values: [5.5, 5.999, 0.1, '6'].map(v => { const s = setMorale(base, v), r = reg(s, -1), s2 = setMorale(s25, v), x = K.applyRecovery(s2, comp, ctx); return [String(v), r.ok, r.reason, x.ok, x.reason, K.validate(s, { bounds: B }).ok]; }),
+    // the lower bound still gives a recorded, valid loss of 0
+    zeroLoss: (() => { const r = reg(setMorale(base, B.min), -1); return [r.ok, r.incident.actualMoraleLoss, r.state.shared.morale.value, K.validate(r.state).ok, K.validate(r.state, { bounds: B }).ok]; })(),
+    // a state whose morale has not been set yet (new state, before any day is read) is still a valid state
+    unset: (() => { const n = K.create({ crew: VoyageDays.DAYS.d23.crew, tasks: VoyageDays.DAYS.d23.tasks, day: 23 }), u = setMorale(base, null);
+      return [n.shared.morale.value, K.validate(n).ok, K.validate(n, { bounds: B }).ok, K.validate(u).ok, K.validate(u, { bounds: B }).ok, K.registerIncident(u, o1, ctx).reason, K.registerIncident(n, o1, ctx).reason]; })(),
+    config: [M.config.min, M.config.max, M.config.start, M.config.bands, Object.values(M.config.events).map(e => e.delta)] };
   // 19 · the player-facing projection
   const pv = K.playerViewOf(sRec), pvTwo = K.playerViewOf(far), hidden = Object.values(base.world.hidden).filter(v => typeof v === 'string' && v);
   o.view = { hidden, noWorld: !('world' in pv) && !('world' in pvTwo), leak: hidden.filter(v => J(pv).includes(v) || J(pvTwo).includes(v) || J(K.recoveryEligibility(far)).includes(v) || J(r1).replace(J(r1.state), '').includes(v)), inc: pvTwo.incidents, morale: pvTwo.morale.value,
@@ -280,6 +297,15 @@ with sync_playwright() as p:
        all(v['boundsMin'] == ['NO_MORALE_BOUNDS', 'NO_MORALE_BOUNDS', False] and v['boundsMax'] == ['NO_MORALE_BOUNDS', 'NO_MORALE_BOUNDS', False] and v['delta'] == 'INVALID_DEFINITION' and v['value'] == [False, 'INVALID_STATE', False]
            and v['loss'] == [False, 'INVALID_STATE', 0, False, False] and v['incDay'] is False and v['occDay'] == 'INVALID_DAY' and v['compDay'] == 'INVALID_DAY' for v in o['numbers'].values()) and len(o['numbers']) == 3, o['numbers'])
     ck(f"[review] across {o['sweep']['cases']} combinations of start value, effect size and later morale, the recorded loss is what was deducted, Recovery never returns more than it, never passes the maximum, and a repeat returns 0", o['sweep']['cases'] == 11 * 12 * 11 and o['sweep']['bad'] == 0, o['sweep'])
+    # integer-only contract
+    it = o['ints']
+    ck('[int] an Incident effect must be a negative integer: -0.1, -1.5, other fractions, 0, positives, strings, null, booleans, NaN and the infinities are refused (INVALID_DEFINITION), state unchanged', len(it['deltas']) == 14 and all(x[1] is False and x[2] == 'INVALID_DEFINITION' and x[3] for x in it['deltas']) and it['goodDeltas'] == [[True, 5, 1], [True, 4, 2], [True, 3, 3]], it['deltas'])
+    ck('[int] actualMoraleLoss must be a non-negative integer, also when validate() is called without bounds: fractions, negatives and non-numbers are rejected and no Recovery is computed from them', len(it['losses']) == 8 and all(x[1] is False and x[2] is False and x[3] is False and x[4] == 'INVALID_STATE' and x[5] == 0 for x in it['losses']) and it['goodLosses'] == [[True, True]] * 3, it['losses'])
+    ck('[int] morale bounds must be integers with min < max: fractional, equal, inverted, string, partial or missing bounds are refused by both reducers and by validate()', len(it['bounds']) == 11 and all(x[1] == 'NO_MORALE_BOUNDS' and x[2] == 'NO_MORALE_BOUNDS' and x[3] is False and x[4] for x in it['bounds']) and it['goodBounds'] == [[True, True]] * 4, it['bounds'])
+    ck('[int] the reducers need an integer current morale value within the bounds: a fractional or string value is refused by both', len(it['values']) == 4 and all(x[1] is False and x[2] == 'INVALID_STATE' and x[3] is False and x[4] == 'INVALID_STATE' and x[5] is False for x in it['values']), it['values'])
+    ck('[int] the lower bound still records a valid Incident with actualMoraleLoss 0', it['zeroLoss'] == [True, 0, 0, True, True], it['zeroLoss'])
+    ck('[int] a state whose morale is not set yet stays valid, with and without bounds; a reducer only says it cannot work on it (MORALE_UNKNOWN)', it['unset'] == [None, True, True, True, True, 'MORALE_UNKNOWN', 'MORALE_UNKNOWN'], it['unset'])
+    ck('[int] the provisional morale configuration is untouched: 0-10, start 6, bands 6 / 3, event values +1 +1 -1 -1', it['config'] == [0, 10, 6, {'cohesive': 6, 'strained': 3}, [1, 1, -1, -1]], it['config'])
     # 19
     v = o['view']
     ck('19 the player-facing projection of a state with Incidents has no hidden world and leaks no hidden value; nor do the operation results or eligibility', v['hidden'] and v['noWorld'] and v['leak'] == [] and v['nullView'] is None, v['leak'])
