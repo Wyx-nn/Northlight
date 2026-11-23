@@ -34,8 +34,11 @@ VoyagePack.meta({
     events: {
       D22_PEACHES_SHARED: { delta: 1, label: 'Day 22 · peaches shared at 62°N', label_zh: '第 22 天 · 在北纬 62° 一起分黄桃' },
       D22_WHOLE_SONG_HEARD: { delta: 1, label: 'Day 22 · the whole recording plays again in the mess', label_zh: '第 22 天 · 完整的录音在餐厅里重新响起' },
-      D23_MAREK_INTERRUPTED: { delta: -1, label: 'Day 23 · Marek pulled off unfinished engine work', label_zh: '第 23 天 · Marek 被从没做完的主机工作上调走' },
-      D23_MAREK_EXTRA_WORK: { delta: -1, label: 'Day 23 · Marek takes on unscheduled repair work', label_zh: '第 23 天 · Marek 接下计划外的抢修' }
+      // [Phase 3A, 2026-11-21] Retired. A legitimate reassignment or late assignment does not lower Crew Morale: nothing
+      // triggers these two any more, and morale.js refuses a retired id. Kept (id, old delta, label) only so that older
+      // session logs and test records naming them can still be read. Do not reuse them.
+      D23_MAREK_INTERRUPTED: { retired: true, delta: -1, label: 'Day 23 · Marek pulled off unfinished engine work', label_zh: '第 23 天 · Marek 被从没做完的主机工作上调走' },
+      D23_MAREK_EXTRA_WORK: { retired: true, delta: -1, label: 'Day 23 · Marek takes on unscheduled repair work', label_zh: '第 23 天 · Marek 接下计划外的抢修' }
     }
   },
   // [V2.2 UI shell] The top bar's voyage timeline runs from Day 1 to the delivery day. Deadline as written in the Day 23

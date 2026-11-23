@@ -31,8 +31,43 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 3). While Day 23 is played,
+Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
+scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
+module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the
+hidden world) or `playerView()` (copy, no hidden world). Never put it in `Voyage.persistent`, storage or the log.
+Incidents and Recovery (`shared.incidents`, `registerIncident`, `recoveryEligibility`, `recoveryPersonnel`,
+`applyRecovery`) are pure functions on a state passed in: they return a new state and are not wired to any scene. An
+Incident's effect is an integer <= 0 (0 is a real Incident with no morale loss). The production Incident registry is
+empty; `TEST_ONLY_*` story ids exist only in the tests.
+Crew Morale has one authority at a time: `Voyage.persistent.crew_morale` until the handoff, the Campaign State after it.
+`VoyageMorale` (value, band, snapshot, the top bar) and the Voyage panel read whichever it is; after the handoff
+`VoyageMorale.apply()` is refused and nothing writes `persistent.crew_morale`. The stored state changes only through a
+transaction in `campaign-state.js` (section 8): never add a setter, a callback or a way to pass in a state or
+definitions. `commitIncident()` is the one live command (production registry only); there is no live Recovery command
+until a task system can confirm one. Changes are announced by the window event `voyage:campaign`
+(`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
+`src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
+layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may
+take it (approved requirements, one primary assignment a day, capacity per day, `needs_one_of`, specialist stages), and
+whether a plan is legal. It is pure and wired to nothing: it dispatches, settles and stores nothing, and it never reads
+the route. No Day 24 task is approved: `DAY_TASK_DEFS` is empty, and `TEST_ONLY_*` tasks exist only in the tests.
+Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
+(C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
+and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.
+
 Finding things: `content/day23.js` and `src/core/engine.js` list their sections at the top; search for the banner text
 (`SCENE · 14:00`, `DIALOGUE · 17:45`, `SETTLEMENT · 14:00`, `── Hotspots`).
+
+## Route files
+
+Everything that happens only on Outer Pelagic or only on Sherrard Sound lives in that route's own files
+(`content/route-outer.js` + `.zh.js`, `src/art/route-outer.art.js`, `src/audio/route-outer.recordings.js`; the same with
+`route-inner`), loaded after the shared content / `art.js` / `recordings.js`. Route work goes on a branch named
+`route-outer/…` or `route-inner/…`; there `tests/route_boundaries.py` fails if any other file changed. Never put route
+story, scenery or recordings into a shared file, and never make one route's file mention the other route. If a route
+needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
+around it in a route file.
 
 ## Do not change without an explicit request
 

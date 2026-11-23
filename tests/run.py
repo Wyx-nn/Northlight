@@ -18,6 +18,16 @@ ALL = '*'
 SUITES = {
     'day23_settlement':      ('Day 23: nine crew plans settled and compared with the recorded baseline; 14:10 reassignment rules',
                               ['content/day23', 'src/gameplay/chart', 'src/gameplay/morale', 'src/core/engine'], True, True),
+    'campaign_state':        ('Canonical Campaign State (schema 2): approved Core rules for Hold 2 and the sea-chest, Daily Tasks, lifecycle, legacy outcomes; ten played Day 23 plans; purity, validation, hidden/knowledge separation',
+                              ['src/gameplay/campaign-state', 'src/gameplay/chart', 'content/day23', 'src/gameplay/morale', 'index.html'], True, True),
+    'campaign_handoff':      ('Day 23 → Day 24 handoff: timing guard, both routes, Core / Daily / commitment carryover, once only, isolation, legacy and invalid sources, unchanged preview',
+                              ['src/gameplay/campaign-state', 'src/gameplay/chart', 'content/day23', 'src/gameplay/morale', 'src/core/engine', 'index.html'], True, True),
+    'campaign_incidents':    ('Incident & Recovery contract (Phase 3B): pure registration, eligibility, personnel interface and Recovery on copies of a played Day 24 state; clamping, idempotence, validation, purity; synthetic TEST_ONLY fixtures',
+                              ['src/gameplay/campaign-state', 'src/gameplay/morale', 'content/meta', 'index.html'], True, True),
+    'campaign_live':         ('Phase 3C.1: morale authority before / after the handoff, the controlled mutation of the active Campaign State (live command with the empty registry; isolated controllers with TEST_ONLY fixtures), top bar and Voyage panel following one source, zero-delta Incident, telemetry',
+                              ['src/gameplay/campaign-state', 'src/gameplay/morale', 'src/ui/hud', 'content/meta', 'index.html'], True, True),
+    'campaign_tasks':        ('Phase 4.1: shared task planning (VoyageTasks) on five played Day 24 states: inherited Core work and remaining stages, eligibility, one primary assignment a day, capacity per day, needs_one_of, specialist stages, drafts, reassignment allowance, due on Day 25, route parity, purity',
+                              ['src/gameplay/task-lifecycle', 'src/gameplay/campaign-state', 'content/day23', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',
@@ -44,6 +54,8 @@ SUITES = {
                               ['src/gameplay/cards', 'src/gameplay/chart', 'src/art/card-art', 'content/', 'src/core/engine', 'src/ui/', 'styles/'], True, False),
     'audio':                 ('Ambience and music per scene, sound effects',
                               ['src/audio/', 'assets/audio/', 'content/'], True, True),
+    'route_boundaries':      ('Route files: Outer Pelagic and Sherrard Sound each keep to their own content, art and recordings files (ids, Chinese mirror, nothing shared redefined); on a route-outer/… or route-inner/… branch no other file may change',
+                              [''], True, True),   # '' = runs whatever changed
     'voice':                 ('Recorded lines: decoding, order, subtitles wait for the recording',
                               ['src/audio/', 'assets/audio/voice', 'content/', 'src/core/engine'], False, True),
 }
