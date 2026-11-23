@@ -48,7 +48,8 @@
  *                        only says whether a move would be legal and would use the allowance. The Day 23 14:10 flow
  *                        (late assignment, displacement) stays in chart.js and is not re-modelled.
  *   Visibility           planningView() is the player-facing projection: no hidden world, and for a Hold 2 nobody has
- *                        inspected it offers the inspection only (as VoyageCampaign.playerViewOf).
+ *                        inspected it offers the inspection only (as VoyageCampaign.playerViewOf). `optional_stages`
+ *                        lists optional work apart from the owed stages, and only once its prerequisites hold.
  *
  * API (window.VoyageTasks)
  *   availableWork(state, ctx?)           -> { ok, reason, day, work[], unavailable[], commitments[], reassignment, rejected_definitions[] }
@@ -138,6 +139,16 @@
     return { can, cannot, needs: [...new Set(cannot.reduce((a, s) => a.concat(rule[s]), []))] };
   }
 
+  // The one feasibility check for a day's team on a task, used for a plan and for a reassignment alike: capacity,
+  // needs_one_of, and (Core Tasks) at least one available stage the team can do. null when the team is feasible.
+  function teamProblem(task, team) {
+    if (team.length > task.requirements.capacity) return { code: 'CAPACITY_EXCEEDED', detail: team.length + ' for ' + task.requirements.capacity };
+    const need = task.requirements.needs_one_of;
+    if (Array.isArray(need) && need.length && !team.some(c => need.includes(c))) return { code: 'NEEDS_ONE_OF_UNMET', detail: need.join(',') };
+    if (task.kind === 'CORE') { const st = stagesFor(task, team); if (!st.can.length) return { code: 'SPECIALIST_REQUIRED', detail: st.needs.join(',') }; }
+    return null;
+  }
+
   function availableWork(state, ctx) {
     const bad = entry(state); if (bad) return { ok: false, reason: bad.reason, errors: bad.errors, day: null, work: [], unavailable: [], commitments: [], reassignment: null, rejected_definitions: [] };
     const cat = catalog(state, ctx), day = cat.day, r = state.shared.reassignment;
@@ -188,10 +199,7 @@
     [...new Set(list.map(a => a.task))].forEach(t => {
       const task = cat.work[t], planned = list.filter(a => a.task === t).map(a => a.crew), already = onTaskToday(state, t).filter(c => !planned.includes(c)), team = already.concat(planned), st = stagesFor(task, team);
       teams[t] = { planned, already_dispatched: already, team, capacity: task.requirements.capacity, stages_team_can_do: st.can, stages_team_cannot_do: st.cannot };
-      if (team.length > task.requirements.capacity) errors.push({ code: 'CAPACITY_EXCEEDED', crew: null, task: t, detail: team.length + ' for ' + task.requirements.capacity });
-      const need = task.requirements.needs_one_of;
-      if (Array.isArray(need) && need.length && !team.some(c => need.includes(c))) errors.push({ code: 'NEEDS_ONE_OF_UNMET', crew: null, task: t, detail: need.join(',') });
-      else if (task.kind === 'CORE' && !st.can.length) errors.push({ code: 'SPECIALIST_REQUIRED', crew: null, task: t, detail: st.needs.join(',') });
+      const p = teamProblem(task, team); if (p) errors.push({ code: p.code, crew: null, task: t, detail: p.detail });
     });
     return out(!errors.length, errors, { day, assignments: list, teams,
       free: Object.keys(state.crew).filter(c => state.crew[c].assignable && !today(state, c).primary_used && !byCrew[c]) });
@@ -227,9 +235,11 @@
     if (day < r.first_day || day > r.last_day) return no('REASSIGNMENT_WINDOW_CLOSED');
     const task = cat.work[move.to];
     if (!own(task.requirements.qualified || {}, move.crew)) return no('NOT_QUALIFIED');
-    const team = onTaskToday(state, move.to).filter(c => c !== move.crew).concat([move.crew]);
-    if (team.length > task.requirements.capacity) return no('CAPACITY_EXCEEDED');
-    return { ok: true, reason: null, detail: null, from, to: move.to, uses_allowance: true };
+    // The team the target task would have today must be feasible by the same rules as a plan. The task being left may
+    // stay short-handed or unfinished: an interrupted task is a legitimate outcome.
+    const team = onTaskToday(state, move.to).filter(c => c !== move.crew).concat([move.crew]), p = teamProblem(task, team);
+    if (p) return no(p.code, p.detail);
+    return { ok: true, reason: null, detail: null, from, to: move.to, uses_allowance: true, target_team: team, stages_team_can_do: stagesFor(task, team).can };
   }
   // Player-facing: what the Captain can see from the records. No hidden world; an uninspected Hold 2 offers the inspection only.
   function planningView(state, ctx) {
@@ -237,7 +247,9 @@
     const pv = K.playerViewOf(state), q = qualifications(state, ctx), shown = Object.fromEntries((pv.cores || []).map(c => [c.id, c.open_work]));
     return { ok: true, reason: null, day: a.day, route: clone(pv.route),
       work: a.work.map(w => ({ task_id: w.task_id, kind: w.kind, source: w.source, core_id: w.core_id, due: w.due, mandatory_day: w.mandatory_day, first_available_day: w.first_available_day,
-        offered_stages: w.kind === 'CORE' ? (shown[w.task_id] || []).slice() : [], done_stages: w.done.slice(), requirements: clone(w.requirements) })),
+        offered_stages: w.kind === 'CORE' ? (shown[w.task_id] || []).slice() : [],
+        optional_stages: w.optional_available.slice(),   // optional work whose prerequisites already hold (observed, earlier stages done); never owed
+        done_stages: w.done.slice(), requirements: clone(w.requirements) })),
       closed: a.unavailable.filter(u => u.reason !== 'LEGACY_EXCLUDED'),
       commitments: a.commitments, reassignment: a.reassignment,
       crew: Object.keys(state.crew).map(c => ({ id: c, assignable: state.crew[c].assignable, primary_used_today: !!today(state, c).primary_used, current_task: today(state, c).current_task || null, draft_task: today(state, c).draft_task || null, qualified_for: q[c] })) };

@@ -397,6 +397,8 @@
     Object.values(st.crew).forEach(c => Object.keys(c.days).forEach(d => {
       const x = c.days[d];
       if (!c.assignable && (x.primary_used || x.current_task || x.confirmed_task)) bad(c.id + ': assigned but not assignable');
+      // [4.1] Being on a task today means today's primary assignment is used. (Used with no current task is fine: interrupted.)
+      if (x.current_task && x.primary_used !== true) bad(c.id + ': on ' + x.current_task + ' on day ' + d + ' without the primary assignment used');
       if (x.current_task && !x.qualified_for.includes(x.current_task)) bad(c.id + ': on a task without the qualification');
       // [4.1] A day's qualification list is derived from the approved task requirements: it cannot claim more than they grant.
       (x.qualified_for || []).forEach(t => { if (!Object.prototype.hasOwnProperty.call(all, t) || !Object.prototype.hasOwnProperty.call(all[t].requirements.qualified || {}, c.id)) bad(c.id + ': listed as qualified for ' + t + ' without the requirement'); });
