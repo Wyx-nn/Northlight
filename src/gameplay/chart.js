@@ -735,21 +735,15 @@
       // Decision board: what the player commits to, and what stays unresolved if not. The finding itself is in the dialogue and card. [v0.8 C]
       const extra = extraKind();
       const capt = (D.assign[D.revision.target] || []).includes('CAPTAIN') && D.assign[D.revision.target].length >= taskById[D.revision.target].cap;
-      const cost = extra ? revText('extra', 'consequence') : revText('consequence', D.revision.from);
-      const disp = ' ' + revText('consequence', 'displaceCaptain');
       const how = extra ? revText('extra', capt ? 'how_capt' : 'how') : t(capt ? 'how_capt' : 'how_free');
-      const cons = B.move ? cost + (B.move.displaced ? disp : '')
-        : (B.sel === 'MAREK' ? cost + (capt ? disp : '') : B.msg ? msgText(B.msg) : how);
-      const keepTxt = extra ? revText('extra', 'keep') : revText('keep');
       const qk = B.move ? quotaKey(moveEffects(D.assign, B.draft)) : null, blocked = qk === 'quota_used';
       // [UX 11-23] Both choices side by side, with the same weight, before and after a card is placed. What each one
       // leaves done and undone (content: revision.cons); the allowance is a rule cost and stands on its own line, where
-      // it also says when the Captain is replaced. consequence.* and extra.consequence / extra.keep are no longer shown
-      // on this page [11-23, Xi Hu]; they stay in content.
-      const K = X.revision.cons;   // approved wording for all four kinds [11-23]; without it, the texts used before
+      // it also says when the Captain is replaced. The earlier texts (consequence.*, keep, extra.consequence, extra.keep)
+      // were removed from content [11-23, Xi Hu].
       const needs = !extra || capt, pk = needs ? (quotaUsed() ? 'quota_used' : extra ? 'quota_d' : capt ? 'quota_b' : 'quota_a') : null, rk = qk || pk;
-      const moveTxt = K ? revText('cons', extra ? (capt ? 'extra_capt_move' : 'extra_move') : 'move') : cost, keepTxt2 = K ? revText('cons', extra ? 'extra_keep' : 'keep') : keepTxt;
-      const moveH = extra ? revText('extra', 'confirm') : X.revision.cons ? revText('cons', 'move_h') : t('confirm'), keepH = extra ? revText('extra', 'not') : X.revision.cons ? revText('cons', 'keep_h') : t('keep');
+      const moveTxt = revText('cons', extra ? (capt ? 'extra_capt_move' : 'extra_move') : 'move'), keepTxt2 = revText('cons', extra ? 'extra_keep' : 'keep');
+      const moveH = extra ? revText('extra', 'confirm') : revText('cons', 'move_h'), keepH = extra ? revText('extra', 'not') : revText('cons', 'keep_h');
       const guide = B.move ? '' : (B.msg ? msgText(B.msg) : how);
       return `<div class="cb-msgs"><p class="cb-msg rp-how" aria-live="polite">${esc(guide)}</p><div class="rp-cons"><h3>${esc(t('cons_h'))}</h3><div class="rp-cons-2"><div data-con="move"><b>${esc(moveH)}</b><p>${esc(moveTxt)}</p></div><div data-con="keep"><b>${esc(keepH)}</b><p class="cb-msg-keep">${esc(keepTxt2)}</p></div></div>${rk ? `<p class="cb-msg cb-msg-quota rp-rule"${qk ? ` data-quota="${qk}"` : ''}>${esc(t(rk))}</p>` : ''}</div></div><div class="cb-foot-btns">${B.move ? `<button type="button" class="cb-btn ghost" data-act="undo">${esc(t('undo'))}</button>` : ''}<button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move && !blocked ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
     }

@@ -1258,17 +1258,10 @@ window.VOYAGE_CONTENT = {
       prompt: 'One reassignment is possible. You can also keep the current plan.',
       // [11-20] Shown once on the 14:10 page, in the crew column, in place of `prompt` (chart.js revNow). Only while the allowance is unused.
       now: 'You can make one reassignment or keep the current plan. Work already completed will be kept.',
-      consequence: {
-        SEA_CHEST: 'Moving Marek interrupts the sea-chest work. What he has finished is kept: the seawater filter is cleaned and refitted. The cooling-flow check will not be done today.',
-        displaceCaptain: 'Marek takes your place in Hold 2. You return to routine bridge duties.'
-      },
-      keep: 'Keeping the plan: Marek finishes the engine work. The support stays not fully secured.',
       // Extra-work kind: Marek had no primary task, so nothing is interrupted and the sea-chest stays not started. [v0.8 A3]
       extra: {
         header: 'Assign Marek to Hold 2?',
         prompt: 'Marek has not been given a task today. He is on routine duties.',
-        consequence: 'Marek works with Sam in Hold 2 this afternoon to secure the support. This is his one task for today; his routine rounds run late.',
-        keep: 'Not sending Marek: he stays on routine duties. The support stays not fully secured.',
         how: 'Drag Marek to Hold 2 to assign him (or tap Marek, then the place), or leave him on routine duties.',
         how_capt: 'Drag Marek onto your place in Hold 2 to assign him (or tap Marek, then that place), or leave him on routine duties.',
         confirm: 'Assign Marek to Hold 2', not: 'Don’t Send Marek'

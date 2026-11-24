@@ -649,16 +649,9 @@ window.VOYAGE_I18N.zh = {
       },
       prompt: '可以改派一次。也可以保持原计划。',
       now: '可以改派一次，也可以保持原计划。已经完成的工作会保留。',
-      consequence: {
-        SEA_CHEST: '调走 Marek 会中断海底门的工作。已完成的部分会保留：海水滤网已清洗装回。冷却水流量今天不会再检查。',
-        displaceCaptain: 'Marek 接替你在 2 号货舱的位置。你回到驾驶台做日常值班。'
-      },
-      keep: '保持原计划：Marek 把主机的活儿做完。那个支架仍然没有完全固定。',
       extra: {
         header: '派 Marek 去 2 号货舱吗？',
         prompt: 'Marek 今天还没有安排任务，在做日常值班。',
-        consequence: '今天下午 Marek 和 Sam 一起去 2 号货舱固定那个支架。这是他今天的那一次任务；日常巡检往后延。',
-        keep: '不派 Marek：他继续日常值班。那个支架仍然没有完全固定。',
         how: '把 Marek 拖到 2 号货舱来派他去（或先点 Marek，再点那个位置），也可以让他继续日常值班。',
         how_capt: '把 Marek 拖到你在 2 号货舱的位置上来派他去（或先点 Marek，再点那个位置），也可以让他继续日常值班。',
         confirm: '派 Marek 去 2 号货舱', not: '不派 Marek'
