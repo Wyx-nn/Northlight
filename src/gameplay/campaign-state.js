@@ -549,6 +549,37 @@
   const bootSave = () => { const B = window.VoyageBoot; return B && B.mode === 'resume' && B.save ? B.save : null; };
   let restoreTried = false, restoreDone = false;
   const restorePending = () => { const sv = bootSave(); return !!sv && sv.authority === 'CAMPAIGN' && !restoreDone; };
+  /* Everything that must hold of the RECORD before it may become the active state, in one place. Read-only: it looks at
+     the frozen boot record and at nothing else, changes nothing, and is what both the resume preflight (engine.js,
+     before anything is applied) and restoreAtBoot() (at activation) call, so the two cannot drift apart. Returns null
+     when the record is sound, else { reason, errors }. */
+  function restoreProblem() {
+    const no = (reason, errors) => ({ reason, errors: (errors || []).slice(0, 8) });
+    try {
+      const sv = bootSave();
+      if (!sv) return no('NOT_RESUMING');
+      if (sv.authority !== 'CAMPAIGN') return no('NOT_CAMPAIGN_AUTHORITY');
+      if (!isObj(sv.campaign)) return no('NO_CAMPAIGN_STATE');
+      const st = clone(sv.campaign);
+      const missing = ['schema', 'version', 'source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'transition'].filter(k => st[k] == null);
+      if (missing.length) return no('INCOMPLETE', missing.map(k => 'missing ' + k));
+      if (st.schema !== SCHEMA || st.version !== VERSION) return no('INCOMPATIBLE', ['schema ' + String(st.schema) + ' version ' + String(st.version)]);
+      const b = liveBounds(); if (!okBounds(b)) return no('NO_MORALE_BOUNDS');
+      const v = validate(st, { bounds: b }); if (!v.ok) return no('INVALID_STATE', v.errors);
+      if (!isObj(st.voyage) || !Number.isInteger(st.voyage.day) || st.voyage.day < 24) return no('NOT_AFTER_HANDOFF');
+      if (!isObj(st.transition) || st.transition.kind !== 'DAY_HANDOFF') return no('NO_HANDOFF_RECORD', ['transition.kind is not DAY_HANDOFF']);
+      // the recorded Day 23: ended, settled without contradictions, one route and one hidden Hold 2 state everywhere
+      const D = isObj(sv.days) ? sv.days.d23 : null, P = isObj(sv.persistent) ? sv.persistent : null;
+      if (!isObj(D) || !P) return no('NO_DAY23_RECORD');
+      if (D.ended !== true || !D.end) return no('DAY23_NOT_ENDED');
+      const sp = settlementProblems(clone(D)); if (sp) return no('DAY23_' + sp.reason, sp.errors);
+      const route = isObj(D.route) ? D.route.id : null;
+      if (!route || P.route_id !== route || !isObj(st.voyage.route) || st.voyage.route.id !== route || st.voyage.route.committed !== true) return no('ROUTE_MISMATCH', ['route differs between Day 23, persistent and the Campaign State']);
+      const h = isObj(st.world) && isObj(st.world.hidden) ? st.world.hidden.hold2 : undefined;
+      if (h == null || !isObj(D.hidden) || D.hidden.hold2 !== h || !isObj(sv.world) || sv.world.hold2 !== h) return no('WORLD_MISMATCH', ['hidden world differs between the record\'s world, Day 23 and the Campaign State']);
+      return null;
+    } catch (x) { return no('ERROR', [String(x && x.message || x)]); }
+  }
   function restoreAtBoot() {
     const no = (reason, errors) => { lastRefusal = { reason, errors: (errors || []).slice(0, 8) }; return { ok: false, activated: false, reason, errors: (errors || []).slice(0, 8), day: null }; };
     if (arguments.length) return no('NO_ARGUMENTS_ACCEPTED');
@@ -559,25 +590,12 @@
     restoreTried = true;
     try {
       if (!V || !V.state || V.state.started) return no('SESSION_STARTED');
-      if (sv.authority !== 'CAMPAIGN') return no('NOT_CAMPAIGN_AUTHORITY');
-      if (!isObj(sv.campaign)) return no('NO_CAMPAIGN_STATE');
-      const st = clone(sv.campaign);
-      const missing = ['schema', 'version', 'source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'transition'].filter(k => st[k] == null);
-      if (missing.length) return no('INCOMPLETE', missing.map(k => 'missing ' + k));
-      if (st.schema !== SCHEMA || st.version !== VERSION) return no('INCOMPATIBLE', ['schema ' + String(st.schema) + ' version ' + String(st.version)]);
-      const b = liveBounds(); if (!okBounds(b)) return no('NO_MORALE_BOUNDS');
-      const v = validate(st, { bounds: b }); if (!v.ok) return no('INVALID_STATE', v.errors);
-      if (!isObj(st.voyage) || !Number.isInteger(st.voyage.day) || st.voyage.day < 24) return no('NOT_AFTER_HANDOFF');
-      if (!isObj(st.transition) || st.transition.kind !== 'DAY_HANDOFF') return no('NO_HANDOFF_RECORD');
-      // the Day 23 history this page now holds must be the recorded one, ended, settled and consistent
+      const rp = restoreProblem(); if (rp) return no(rp.reason, rp.errors);
+      // and of the PAGE: the Day 23 history it now holds is the recorded one, and it was initialized with that world
       const D = VD && VD.S ? VD.S.d23 : null, P = (V && V.persistent) || {};
-      if (!isObj(D) || !same(D, sv.days && sv.days.d23) || !same(P, sv.persistent)) return no('DAY23_NOT_RESTORED');
-      if (D.ended !== true || !D.end) return no('DAY23_NOT_ENDED');
-      const sp = settlementProblems(D); if (sp) return no('DAY23_' + sp.reason, sp.errors);
-      const route = isObj(D.route) ? D.route.id : null;
-      if (!route || P.route_id !== route || !isObj(st.voyage.route) || st.voyage.route.id !== route || st.voyage.route.committed !== true) return no('ROUTE_MISMATCH');
-      const h = isObj(st.world) && isObj(st.world.hidden) ? st.world.hidden.hold2 : undefined;
-      if (h == null || !isObj(D.hidden) || D.hidden.hold2 !== h || !W || W.hold2 !== h || !isObj(sv.world) || sv.world.hold2 !== h) return no('WORLD_MISMATCH');
+      if (!isObj(D) || !same(D, sv.days.d23) || !same(P, sv.persistent)) return no('DAY23_NOT_RESTORED');
+      if (!W || W.hold2 !== sv.world.hold2) return no('WORLD_MISMATCH');
+      const st = clone(sv.campaign);
       ACTIVE = st; restoreDone = true; lastRefusal = null;
       return { ok: true, activated: true, reason: null, errors: [], day: st.voyage.day };
     } catch (x) { return no('ERROR', [String(x && x.message || x)]); }
@@ -804,5 +822,5 @@
   }
 
   window.VoyageCampaign = { commitIncident, morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
-    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot };
+    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem() };
 })();

@@ -198,6 +198,25 @@
      list be resumed (`from`: the index to start at). `goto` ends its list: the lists of the scenes before it are
      still on the stack when the next scene runs, and on a resume they no longer exist, so nothing may follow it. */
   const Frames = { open: [], sink: null };
+  /* ── Fail closed [Save/Load stage 1 review] ────────────────────────────────────────────────────────────
+     A page that src/core/boot.js initialized from a record holds that record's hidden world. Such a page may resume
+     that voyage and do nothing else: it never starts a new one (the Start control is off from the first frame), and if
+     the resume is refused, at whatever step, the page halts: no scene can be entered, nothing can be restored, and the
+     start card says so. Only a reload gets out of it. Decided here, not left to whoever called resumeFromBoot(). */
+  const RESUME_PAGE = !!(window.VoyageBoot && window.VoyageBoot.mode === 'resume');
+  const Halt = { reason: null,
+    now(reason) {
+      if (this.reason) return; this.reason = reason || 'HALTED';
+      try {
+        document.documentElement.dataset.halted = this.reason;
+        dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true');
+        dom.start.hidden = false; dom.start.classList.remove('is-gone');
+        const card = dom.start.querySelector('.start-card') || dom.start, n = document.createElement('p');
+        n.id = 'resume-halt'; n.setAttribute('role', 'alert'); n.style.cssText = 'margin:14px 0 0;padding:10px 12px;border:2px solid currentColor;border-radius:4px;font-weight:700';
+        n.textContent = Settings.lang === 'en' ? 'This page could not resume the recorded voyage. Reload the page to start again.' : '本页无法继续已记录的航程。请重新加载页面后再开始。';
+        card.appendChild(n);
+      } catch (_) { /* the flag above is what matters */ }
+    } };
   async function run(list, ctx, frame) {
     const f = { kind: (frame && frame.kind) || 'list', scene: (frame && frame.scene) || null, list: (frame && frame.list) || null };
     Frames.open.push(f);
@@ -226,15 +245,22 @@
   // top level of a scene entry list (hotspots, dialogue lines). Read-only; used by the tests and, later, by the loader.
   function checkpoints() {
     const found = [], problems = [], seen = {};
-    const scan = (list, where, ok) => (list || []).forEach((a, i) => { if (!a || !('checkpoint' in a)) return; const id = a.checkpoint;
-      if (!ok) return problems.push({ id, where, problem: 'NOT_IN_ENTRY_LIST' });
-      if (typeof id !== 'string' || !id) return problems.push({ id, where, problem: 'NO_ID' });
-      if (seen[id]) problems.push({ id, where, problem: 'DUPLICATE_ID' }); seen[id] = true; found.push({ id, scene: where.scene, list: where.list, index: i }); });
-    Object.keys(C.scenes || {}).forEach(sid => { const sc = C.scenes[sid];
-      ['onFirstEnter', 'onEnter'].forEach(n => scan(sc[n], { scene: sid, list: n }, true));
-      (sc.hotspots || []).forEach(h => scan(h.onClick, { scene: sid, hotspot: h.id }, false)); });
-    Object.keys(C.dialogues || {}).forEach(did => { const d = C.dialogues[did], lines = Array.isArray(d) ? d : (d && d.lines) || [];
-      lines.forEach((ln, i) => { if (ln && ln.do) scan(ln.do, { dialogue: did, line: i }, false); (ln && ln.choices || []).forEach(c => { if (c && c.do) scan(c.do, { dialogue: did, line: i }, false); }); }); });
+    // Anything that carries a `checkpoint` key anywhere inside `v` is a marker in the wrong place: inside a hotspot, a
+    // dialogue line, or a list handed to another action ({ someAction: [ … { checkpoint } … ] }). Plain data is walked
+    // as it is; no action is interpreted.
+    const deep = (v, where, depth) => { if (!v || typeof v !== 'object' || depth > 12) return;
+      if (!Array.isArray(v) && 'checkpoint' in v) problems.push({ id: v.checkpoint, where, problem: 'NOT_IN_ENTRY_LIST' });
+      (Array.isArray(v) ? v : Object.keys(v).map(k => v[k])).forEach(x => deep(x, where, depth + 1)); };
+    Object.keys(C.scenes || {}).forEach(sid => { const sc = C.scenes[sid] || {};
+      Object.keys(sc).forEach(n => {
+        if (n !== 'onFirstEnter' && n !== 'onEnter') return deep(sc[n], n === 'hotspots' ? { scene: sid, hotspots: true } : { scene: sid, field: n }, 0);
+        const where = { scene: sid, list: n };
+        (Array.isArray(sc[n]) ? sc[n] : []).forEach((a, i) => { if (!a || typeof a !== 'object') return;
+          if ('checkpoint' in a) { const id = a.checkpoint;
+            if (typeof id !== 'string' || !id) problems.push({ id, where, problem: 'NO_ID' });
+            else { if (seen[id]) problems.push({ id, where, problem: 'DUPLICATE_ID' }); seen[id] = true; found.push({ id, scene: sid, list: n, index: i }); } }
+          Object.keys(a).forEach(k => { if (k !== 'checkpoint') deep(a[k], { scene: sid, list: n, index: i, inside: k }, 0); }); }); }); });
+    Object.keys(C.dialogues || {}).forEach(did => deep(C.dialogues[did], { dialogue: did }, 0));
     return { found, problems };
   }
 
@@ -1412,6 +1438,8 @@
     async go(id, transition) {
       const sc = C.scenes[id];
       if (!sc) { console.error('[voyage] missing scene', id); return; }
+      if (Halt.reason) { console.warn('[voyage] page halted: scene not entered', id, Halt.reason); return; }
+      if (RESUME_PAGE && !State.started) { console.warn('[voyage] resume page: no scene is entered before the resume', id); return; }
       this.entered = true;
       State.busy = true; Hotspots.clear(); Nudge.stop();
       await Ambient.stop('scene_change');       // [V2] ambient lines belong to their scene; their state actions stay there
@@ -1431,9 +1459,17 @@
       Sound.scene(sc.audio);
       Log.log('scene_enter', { first, period: sc.period || 'present', transition: transition || 'fade' });
       await tr.in(sc);
-      if (first && sc.onFirstEnter) await run(sc.onFirstEnter, null, { kind: 'entry', scene: id, list: 'onFirstEnter' });
-      if (sc.onEnter) await run(sc.onEnter, null, { kind: 'entry', scene: id, list: 'onEnter' });
+      await this.continueEntry(id, first && sc.onFirstEnter ? 'onFirstEnter' : 'onEnter', 0);
       State.busy = false; Hotspots.render(); Nudge.start();
+    },
+    // The entry lists of scene `id`, from position `from` of `list`. ONE definition for an ordinary entry (go: from the
+    // top) and for a resume at a checkpoint (restore: from the action after it), so the two cannot differ: the rest of
+    // onFirstEnter, then onEnter. onEnter runs after onFirstEnter even when that list ended in a goto and another scene
+    // is on screen by then: that is how an entry has always continued (the list is the entered scene's own).
+    async continueEntry(id, list, from) {
+      const sc = C.scenes[id];
+      if (list === 'onFirstEnter') await run(sc.onFirstEnter || [], null, { kind: 'entry', scene: id, list: 'onFirstEnter', from });
+      if (sc.onEnter) await run(sc.onEnter, null, { kind: 'entry', scene: id, list: 'onEnter', from: list === 'onEnter' ? from : 0 });
     },
     /* Bring a scene back from a save, without entering it [Save/Load stage 1 · §5.6]. Once per page, after the session
        has started and before any scene has been entered. A refused cursor changes nothing.
@@ -1459,6 +1495,7 @@
     },
     async restore(cur) {
       const no = reason => ({ ok: false, reason });
+      if (Halt.reason) return no('PAGE_HALTED');
       if (!State.started) return no('SESSION_NOT_STARTED');
       if (this.restored) return no('ALREADY_RESTORED');
       if (this.entered || State.ended) return no('SCENE_ALREADY_ENTERED');
@@ -1470,12 +1507,15 @@
       this.paint(id);
       Sound.scene(sc.audio);
       Log.log('scene_restore', { kind: cur.kind, list: cur.kind === 'marker' ? cur.list : null, checkpoint: cur.kind === 'marker' ? cur.checkpoint : null, period: sc.period || 'present' });
-      if (cur.kind === 'marker') {
-        const at = sc[cur.list].findIndex(a => a && a.checkpoint === cur.checkpoint);
-        await run(sc[cur.list], null, { kind: 'entry', scene: id, list: cur.list, from: at + 1 });
-        if (cur.list === 'onFirstEnter' && sc.onEnter && State.scene === id) await run(sc.onEnter, null, { kind: 'entry', scene: id, list: 'onEnter' });
-      }
-      State.busy = false; Hotspots.render(); Nudge.start();
+      // An action that throws must not leave the engine busy for good or reject into nothing: the error is reported in
+      // the answer, the frames are already closed (run), and the busy flag is always cleared.
+      let failed = null;
+      try {
+        if (cur.kind === 'marker') await this.continueEntry(id, cur.list, sc[cur.list].findIndex(a => a && a.checkpoint === cur.checkpoint) + 1);
+      } catch (err) { failed = err; console.error('[voyage] scene restore failed', err); }
+      State.busy = false;
+      if (failed) return { ok: false, reason: 'ERROR', error: String(failed && failed.message || failed) };
+      Hotspots.render(); Nudge.start();
       return { ok: true, reason: null, scene: State.scene };
     }
   };
@@ -2053,6 +2093,7 @@
   dom.btnStart.addEventListener('click', async e => {
     e.stopPropagation();
     if (State.started) return;
+    if (RESUME_PAGE || Halt.reason) return;   // a page initialized from a record never starts a new voyage (see Halt)
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
     Log.log('session_start', {
@@ -2110,27 +2151,21 @@
     if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
     if (sv.authority === 'CAMPAIGN') {
       const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
-      if (!K || typeof K.restoreAtBoot !== 'function') bad('campaign: no reader');
-      else if (!plain(c)) bad('campaign: missing');
-      else {
-        if (c.schema !== K.SCHEMA || c.version !== K.VERSION) bad('campaign: schema or version not supported');
-        let v = null; try { v = K.validate(JSON.parse(JSON.stringify(c)), { bounds: { min: m.min, max: m.max } }); } catch (_) { v = { ok: false, errors: ['campaign: could not be checked'] }; }
-        if (!v.ok) (v.errors || ['campaign: invalid']).slice(0, 8).forEach(e => bad('campaign: ' + e));
-        const d23 = plain(sv.days) ? sv.days.d23 : null, route = plain(d23) && plain(d23.route) ? d23.route.id : null;
-        if (!plain(d23) || d23.ended !== true || !d23.end) bad('campaign: Day 23 has not ended in this record');
-        if (!route || !plain(c.voyage) || !plain(c.voyage.route) || c.voyage.route.id !== route || (plain(sv.persistent) ? sv.persistent.route_id : null) !== route) bad('campaign: route differs from Day 23');
-        if (!plain(c.voyage) || !Number.isInteger(c.voyage.day) || c.voyage.day < 24) bad('campaign: day');
-        if (!plain(c.world) || !plain(c.world.hidden) || !plain(sv.world) || c.world.hidden.hold2 !== sv.world.hold2) bad('campaign: hidden world differs');
-      }
+      // Every invariant the Campaign State's activation demands of the record is asked of the module itself, here,
+      // before anything is applied: the same read-only list restoreAtBoot() runs (VoyageCampaign.bootProblem).
+      if (!K || typeof K.restoreAtBoot !== 'function' || typeof K.bootProblem !== 'function') bad('campaign: no reader');
+      else { const cp = K.bootProblem(); if (cp) bad('campaign: ' + cp.reason + (cp.errors && cp.errors.length ? ' (' + cp.errors.slice(0, 4).join('; ') + ')' : '')); }
     }
     return errs;
   }
   let resumeUsed = false;
   async function resumeFromBoot() {
-    const B = window.VoyageBoot, no = (reason, errors, discard) => ({ ok: false, reason, errors: (errors || []).slice(0, 24), discard: !!discard });
-    if (arguments.length) return no('NO_ARGUMENTS_ACCEPTED');
-    if (!B || B.mode !== 'resume' || !B.save) return no('NOT_RESUMING');
-    if (State.started) return no('SESSION_STARTED');
+    // `applied`: something of the record has been put into the page. Any refusal on a resume page halts it (Halt).
+    const B = window.VoyageBoot, no = (reason, errors, applied) => { if (RESUME_PAGE) Halt.now(reason); return { ok: false, reason, errors: (errors || []).slice(0, 24), discard: !!applied, halted: !!Halt.reason }; };
+    if (arguments.length) return { ok: false, reason: 'NO_ARGUMENTS_ACCEPTED', errors: [], discard: false, halted: !!Halt.reason };
+    if (!B || B.mode !== 'resume' || !B.save) return { ok: false, reason: 'NOT_RESUMING', errors: [], discard: false, halted: !!Halt.reason };
+    if (Halt.reason) return { ok: false, reason: 'PAGE_HALTED', errors: [], discard: false, halted: true };
+    if (State.started) return { ok: false, reason: 'SESSION_STARTED', errors: [], discard: false, halted: false };
     if (resumeUsed) return no('ALREADY_USED');
     resumeUsed = true;
     const sv = B.save;
@@ -2160,9 +2195,11 @@
     dom.start.classList.add('is-gone'); dom.start.hidden = true;
     // 4 · the scene
     const sr = await Scene.restore(copy(sv.cursor));
-    if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, [], true);
-    return { ok: true, reason: null, errors: [], discard: false, authority: sv.authority, scene: sr.scene };
+    if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
+    return { ok: true, reason: null, errors: [], discard: false, halted: false, authority: sv.authority, scene: sr.scene };
   }
+
+  if (RESUME_PAGE) { dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true'); }   // this page resumes or nothing (see Halt)
 
   // First frame: the opening scene sits behind the start card.
   applyStaticText();
@@ -2179,7 +2216,8 @@
     checkpoints,
     onCheckpoint: fn => { Frames.sink = typeof fn === 'function' ? fn : null; return () => { if (Frames.sink === fn) Frames.sink = null; }; },
     restoreScene: cur => Scene.restore(cur),
-    resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); }, ambient: Ambient, voice: Voice, readMs, title: Title,
+    resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); },
+    halted: () => Halt.reason, ambient: Ambient, voice: Voice, readMs, title: Title,
     go: (id, transition) => Scene.go(id, transition),
     onEvent: fn => Log.on(fn),
     summary: summaryData,
