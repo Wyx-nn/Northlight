@@ -2068,6 +2068,102 @@
     await Scene.go(first, 'fade');
   });
 
+  /* ── Resume from the boot record [Save/Load stage 1 · docs/save-load-architecture.md §6.2] ──────────────────
+     Takes nothing from its caller: the record is the one src/core/boot.js read and froze (window.VoyageBoot.save). Once
+     per page, before the session starts. Order:
+       1  check everything that can be checked without changing anything (envelope, authority, cursor, engine block,
+          the days, the Campaign State). Any problem: stop, nothing has been touched;
+       2  put back the engine block, then the day states and Voyage.persistent (chart.js), then the Campaign State
+          (campaign-state.js). Silently: the session that would hold a log does not exist yet;
+       3  start the play session and record the restore IN it: session_start (resumed), session_resume,
+          campaign_restore; then the two window events that make the top bar redraw without animation;
+       4  Scene.restore(cursor), which logs scene_restore.
+     A restore is not a decision: it produces no scene_enter, no handoff and no gameplay event.
+     STAGE 1 accepts the test fixture only (origin 'test-fixture', authority 'CAMPAIGN'); there is no player save yet.
+     If step 2 is refused part-way the page is no longer usable and says so (`discard`); step 1 exists so that this
+     does not happen for a record that is merely wrong. */
+  const ENGINE_KEYS = ['flags', 'visited', 'clock', 'artPatch', 'actorPatch', 'availSeen', 'docs', 'onboarding'];
+  const plain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const dayOfScene = id => { const m = /(\d+)/.exec(String((C.scenes[id] || {}).day || '')); return m ? Number(m[1]) : null; };
+  function resumeProblems(B) {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = B.save;
+    if (sv.format !== 'northlight.save' || sv.save_version !== 1) bad('envelope');
+    if (!(sv.origin === 'test-fixture' && B.fixture === true)) bad('origin: only the test fixture can be resumed at this stage');
+    if (sv.authority !== 'CAMPAIGN') bad('authority: ' + String(sv.authority) + ' is not supported at this stage');
+    if (B.checkWorld(sv.world)) bad('world');
+    const W = window.VoyageWorld || {};
+    if (plain(sv.world) && ['seed', 'seedFixed', 'roll', 'hold2', 'source'].some(k => W[k] !== sv.world[k])) bad('world: not the world this page was initialized with');
+    if (!plain(sv.engine)) bad('engine: not an object');
+    else { ENGINE_KEYS.forEach(k => { if (!plain(sv.engine[k])) bad('engine.' + k + ': not an object'); });
+      const g = sv.engine.guide; if (g != null && !(plain(g) && typeof g.id === 'string' && C.prompts && C.prompts[g.id] != null && typeof g.scene === 'string' && C.scenes[g.scene])) bad('engine.guide'); }
+    const cur = sv.cursor;
+    if (!plain(cur) || (cur.kind !== 'rest' && cur.kind !== 'marker')) bad('cursor: kind');
+    else if (typeof cur.scene !== 'string' || !C.scenes[cur.scene]) bad('cursor: unknown scene');
+    else {
+      if (!plain(sv.engine) || !plain(sv.engine.visited) || sv.engine.visited[cur.scene] !== true) bad('cursor: scene not visited');
+      const day = dayOfScene(cur.scene);
+      if (sv.authority === 'CAMPAIGN' && !(day != null && day >= 24)) bad('cursor: a prologue or Day 23 scene cannot be resumed under the Campaign State');
+      if (cur.kind === 'marker') { const l = (cur.list === 'onFirstEnter' || cur.list === 'onEnter') ? (C.scenes[cur.scene][cur.list] || []) : null;
+        if (!l || l.filter(a => a && a.checkpoint === cur.checkpoint).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
+    }
+    const VD = window.VoyageDays, K = window.VoyageCampaign;
+    if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
+    if (sv.authority === 'CAMPAIGN') {
+      const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
+      if (!K || typeof K.restoreAtBoot !== 'function') bad('campaign: no reader');
+      else if (!plain(c)) bad('campaign: missing');
+      else {
+        if (c.schema !== K.SCHEMA || c.version !== K.VERSION) bad('campaign: schema or version not supported');
+        let v = null; try { v = K.validate(JSON.parse(JSON.stringify(c)), { bounds: { min: m.min, max: m.max } }); } catch (_) { v = { ok: false, errors: ['campaign: could not be checked'] }; }
+        if (!v.ok) (v.errors || ['campaign: invalid']).slice(0, 8).forEach(e => bad('campaign: ' + e));
+        const d23 = plain(sv.days) ? sv.days.d23 : null, route = plain(d23) && plain(d23.route) ? d23.route.id : null;
+        if (!plain(d23) || d23.ended !== true || !d23.end) bad('campaign: Day 23 has not ended in this record');
+        if (!route || !plain(c.voyage) || !plain(c.voyage.route) || c.voyage.route.id !== route || (plain(sv.persistent) ? sv.persistent.route_id : null) !== route) bad('campaign: route differs from Day 23');
+        if (!plain(c.voyage) || !Number.isInteger(c.voyage.day) || c.voyage.day < 24) bad('campaign: day');
+        if (!plain(c.world) || !plain(c.world.hidden) || !plain(sv.world) || c.world.hidden.hold2 !== sv.world.hold2) bad('campaign: hidden world differs');
+      }
+    }
+    return errs;
+  }
+  let resumeUsed = false;
+  async function resumeFromBoot() {
+    const B = window.VoyageBoot, no = (reason, errors, discard) => ({ ok: false, reason, errors: (errors || []).slice(0, 24), discard: !!discard });
+    if (arguments.length) return no('NO_ARGUMENTS_ACCEPTED');
+    if (!B || B.mode !== 'resume' || !B.save) return no('NOT_RESUMING');
+    if (State.started) return no('SESSION_STARTED');
+    if (resumeUsed) return no('ALREADY_USED');
+    resumeUsed = true;
+    const sv = B.save;
+    let errs; try { errs = resumeProblems(B); } catch (x) { errs = ['could not be checked: ' + String(x && x.message || x)]; }
+    if (errs.length) return no('INVALID_RECORD', errs);
+    // 2 · put back (in place: other modules hold these objects through Voyage.state)
+    const copy = o => JSON.parse(JSON.stringify(o));
+    ENGINE_KEYS.forEach(k => { const into = State[k]; Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, copy(sv.engine[k])); });
+    State.guide = sv.engine.guide ? copy(sv.engine.guide) : null; State.guideNext = null;
+    const dr = window.VoyageDays.bootRestore(); if (!dr.ok) return no('DAYS_REFUSED: ' + dr.reason, dr.errors, true);
+    let cr = null;
+    if (sv.authority === 'CAMPAIGN') { cr = window.VoyageCampaign.restoreAtBoot(); if (!cr.ok) return no('CAMPAIGN_REFUSED: ' + cr.reason, cr.errors, true); }
+    // 3 · the new play session, and the restore recorded in it
+    Log.start(); State.stats = newStats(); State.started = true;
+    if (Settings.sound) Sound.start();
+    Log.log('session_start', {
+      build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
+      touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
+      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg, resumed: true
+    });
+    Log.log('session_resume', { origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } });
+    if (cr) Log.log('campaign_restore', { day: cr.day, status: 'restored', reason: null });
+    try {
+      if (cr) window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'RESTORE', day: cr.day, morale_changed: false } }));
+      window.dispatchEvent(new CustomEvent('voyage:restored', { detail: { authority: sv.authority } }));
+    } catch (_) { /* a listener's error never stops the resume */ }
+    dom.start.classList.add('is-gone'); dom.start.hidden = true;
+    // 4 · the scene
+    const sr = await Scene.restore(copy(sv.cursor));
+    if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, [], true);
+    return { ok: true, reason: null, errors: [], discard: false, authority: sv.authority, scene: sr.scene };
+  }
+
   // First frame: the opening scene sits behind the start card.
   applyStaticText();
   Scene.paint(startScene());
@@ -2082,7 +2178,8 @@
     frames: () => Frames.open.map(f => ({ kind: f.kind, scene: f.scene, list: f.list })),
     checkpoints,
     onCheckpoint: fn => { Frames.sink = typeof fn === 'function' ? fn : null; return () => { if (Frames.sink === fn) Frames.sink = null; }; },
-    restoreScene: cur => Scene.restore(cur), ambient: Ambient, voice: Voice, readMs, title: Title,
+    restoreScene: cur => Scene.restore(cur),
+    resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); }, ambient: Ambient, voice: Voice, readMs, title: Title,
     go: (id, transition) => Scene.go(id, transition),
     onEvent: fn => Log.on(fn),
     summary: summaryData,

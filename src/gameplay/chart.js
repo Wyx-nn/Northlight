@@ -186,6 +186,9 @@
     return st;
   }
   Object.keys(DAYS).forEach(k => { S[k] = newDayState(k, DAYS[k]); });
+  // The shape of a freshly built day, for checking a recorded one against it (bootProblems). Builds a throwaway state
+  // and puts back anything newDayState wrote to Voyage.persistent meanwhile: looking must not change anything.
+  function newDayStateShape(k, x) { const keep = JSON.stringify(V.persistent), st = newDayState(k, x), now = JSON.parse(keep); Object.keys(V.persistent).forEach(p => { if (!(p in now)) delete V.persistent[p]; }); return st; }
   useDay(X23 ? 'd23' : Object.keys(DAYS)[0]);
   const phaseOf = d => (d.committed ? 'turn' : d.briefingDone ? 'explore' : 'briefing');
   const phase = () => phaseOf(D);
@@ -1913,5 +1916,59 @@
   });
 
   window.Day23 = { get D() { return S.d23; }, world, X: X23, openTrace, openJournal, t };
-  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; } };
+  /* ── Reading side of a resume: the day states and Voyage.persistent [Save/Load stage 1 · §8.4 MRF-3] ──────────
+     Neither function takes anything from its caller: what is restored is the record src/core/boot.js read and froze
+     (window.VoyageBoot.save.days / .persistent). bootProblems() only looks; bootRestore() applies, once, before the
+     session starts, and only if bootProblems() found nothing. The day objects are filled IN PLACE: `D`, the board and
+     every listener hold the object in S[k], so replacing it would leave them on the freshly built day. No rule is run,
+     nothing is logged, no card is revealed, and the hidden Hold 2 state must be the one this page was initialized with.
+     Not restored here: cards, the Journal's own view state and every board (stage 2). */
+  let bootRestored = false;
+  const isPlain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  function bootProblems() {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = BOOT;
+    if (!sv) return ['no boot record'];
+    if (!isPlain(sv.days)) return ['days: not an object'];
+    if (!isPlain(sv.persistent)) return ['persistent: not an object'];
+    const have = Object.keys(sv.days).sort(), want = Object.keys(S).sort();
+    if (JSON.stringify(have) !== JSON.stringify(want)) bad('days: expected ' + want.join(', ') + ', found ' + have.join(', '));
+    want.forEach(k => {
+      const d = sv.days[k], x = DAYS[k]; if (!isPlain(d)) return bad(k + ': not an object');
+      // every field a freshly built day has, with the same kind of value (a null in the template may hold anything)
+      const tpl = newDayStateShape(k, x);
+      Object.keys(tpl).forEach(f => { const a = tpl[f], b = d[f];
+        if (!(f in d)) return bad(k + '.' + f + ': missing');
+        if (a === null) return;
+        if (Array.isArray(a) ? !Array.isArray(b) : isPlain(a) ? !isPlain(b) : typeof a !== typeof b) bad(k + '.' + f + ': wrong kind'); });
+      if (d.key !== k) bad(k + '.key');
+      const tasks = x.tasks.map(t => t.id), crew = x.crew.map(c => c.id), evs = Object.keys(x.evidence || {});
+      const all = (list, ok, what) => (Array.isArray(list) ? list : []).forEach(v => { if (!ok.includes(v)) bad(k + ': unknown ' + what + ' ' + String(v)); });
+      if (isPlain(d.assign)) { all(Object.keys(d.assign), tasks, 'task'); if (JSON.stringify(Object.keys(d.assign).sort()) !== JSON.stringify(tasks.slice().sort())) bad(k + '.assign: tasks'); Object.values(d.assign).forEach(l => all(l, crew, 'crew')); }
+      if (isPlain(d.status)) all(Object.keys(d.status), tasks, 'task');
+      all(d.dispatched, crew, 'crew'); all(d.usedToday, crew, 'crew');
+      (Array.isArray(d.evidence) ? d.evidence : []).forEach(e => { if (!isPlain(e) || !evs.includes(e.id) || !C.notes[e.id]) bad(k + ': unknown evidence ' + String(e && e.id)); });
+      if (isPlain(d.opened)) Object.keys(d.opened).forEach(id => { if (!evs.includes(id)) bad(k + ': opened unknown evidence ' + id); });
+    });
+    const d23 = sv.days.d23;
+    if (isPlain(d23)) {
+      if (!isPlain(d23.hidden) || d23.hidden.hold2 !== world.hold2) bad('d23.hidden.hold2 differs from the world this page was initialized with');
+      if (d23.route != null && (!isPlain(d23.route) || !X23.route || !(X23.route.options || []).some(o => o.id === d23.route.id))) bad('d23.route: unknown route');
+      if ((sv.persistent.route_id || null) !== ((d23.route && d23.route.id) || null)) bad('persistent.route_id differs from d23.route');
+    }
+    return errs;
+  }
+  function bootRestore() {
+    const no = (reason, errors) => ({ ok: false, reason, errors: errors || [] });
+    if (!BOOT) return no('NO_BOOT_RECORD');
+    if (V.state.started) return no('SESSION_STARTED');
+    if (bootRestored) return no('ALREADY_RESTORED');
+    const errs = bootProblems(); if (errs.length) return no('INVALID_DAYS', errs);
+    bootRestored = true;
+    const fill = (into, from) => { Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, JSON.parse(JSON.stringify(from))); };
+    Object.keys(S).forEach(k => fill(S[k], BOOT.days[k]));
+    fill(V.persistent, BOOT.persistent);
+    syncHud();
+    return { ok: true, reason: null, errors: [] };
+  }
+  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore };
 })();

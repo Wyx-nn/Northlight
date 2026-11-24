@@ -517,6 +517,8 @@
   function handoffToDay24(src) {
     attempts++;
     if (ACTIVE) return { ok: true, activated: false, reason: 'ALREADY_ACTIVE', state: clone(ACTIVE) };   // exactly once
+    // A page that resumes a recorded Campaign State never hands off: the state is restored (restoreAtBoot), not rebuilt.
+    if (restorePending()) { lastRefusal = { reason: 'RESTORE_IN_PROGRESS', errors: [] }; return { ok: false, activated: false, reason: 'RESTORE_IN_PROGRESS', state: null }; }
     let reason = null, st = null;
     try {
       src = src || liveSrc();
@@ -531,6 +533,55 @@
     return { ok: true, activated: true, reason: null, state: clone(ACTIVE) };
   }
   const isActive = () => !!ACTIVE;
+
+  /* ── Restore at boot [Save/Load stage 1 · docs/save-load-architecture.md §3.4] ─────────────────────────────
+     The one way a recorded Campaign State becomes the active one. It is NOT a setter:
+       · it takes no argument. The state is read here from the record src/core/boot.js read and froze before any
+         gameplay script ran (window.VoyageBoot.save.campaign); a caller can ask, it cannot supply;
+       · startup only: the page must be resuming, the session must not have started, nothing may be active yet;
+       · one shot: the first call decides, whatever its result;
+       · all or nothing: every check runs on a private copy, and ACTIVE is assigned once, after the last check.
+     Checks: complete; schema 3; validate() with the real morale bounds; and agreement with the Day 23 history that has
+     already been put back (chart.js bootRestore): the same record, Day 23 ended and settled without contradictions,
+     one route everywhere, one hidden Hold 2 state everywhere. Nothing is recomputed: fromDay23(), day24From() and the
+     handoff are not called. It announces and logs nothing: the play session has not started yet (the caller records
+     the restore afterwards, in the new session). */
+  const bootSave = () => { const B = window.VoyageBoot; return B && B.mode === 'resume' && B.save ? B.save : null; };
+  let restoreTried = false, restoreDone = false;
+  const restorePending = () => { const sv = bootSave(); return !!sv && sv.authority === 'CAMPAIGN' && !restoreDone; };
+  function restoreAtBoot() {
+    const no = (reason, errors) => { lastRefusal = { reason, errors: (errors || []).slice(0, 8) }; return { ok: false, activated: false, reason, errors: (errors || []).slice(0, 8), day: null }; };
+    if (arguments.length) return no('NO_ARGUMENTS_ACCEPTED');
+    const sv = bootSave(), V = window.Voyage, VD = window.VoyageDays, W = window.VoyageWorld;
+    if (!sv) return no('NOT_RESUMING');
+    if (ACTIVE) return no('ALREADY_ACTIVE');
+    if (restoreTried) return no('ALREADY_TRIED');
+    restoreTried = true;
+    try {
+      if (!V || !V.state || V.state.started) return no('SESSION_STARTED');
+      if (sv.authority !== 'CAMPAIGN') return no('NOT_CAMPAIGN_AUTHORITY');
+      if (!isObj(sv.campaign)) return no('NO_CAMPAIGN_STATE');
+      const st = clone(sv.campaign);
+      const missing = ['schema', 'version', 'source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'transition'].filter(k => st[k] == null);
+      if (missing.length) return no('INCOMPLETE', missing.map(k => 'missing ' + k));
+      if (st.schema !== SCHEMA || st.version !== VERSION) return no('INCOMPATIBLE', ['schema ' + String(st.schema) + ' version ' + String(st.version)]);
+      const b = liveBounds(); if (!okBounds(b)) return no('NO_MORALE_BOUNDS');
+      const v = validate(st, { bounds: b }); if (!v.ok) return no('INVALID_STATE', v.errors);
+      if (!isObj(st.voyage) || !Number.isInteger(st.voyage.day) || st.voyage.day < 24) return no('NOT_AFTER_HANDOFF');
+      if (!isObj(st.transition) || st.transition.kind !== 'DAY_HANDOFF') return no('NO_HANDOFF_RECORD');
+      // the Day 23 history this page now holds must be the recorded one, ended, settled and consistent
+      const D = VD && VD.S ? VD.S.d23 : null, P = (V && V.persistent) || {};
+      if (!isObj(D) || !same(D, sv.days && sv.days.d23) || !same(P, sv.persistent)) return no('DAY23_NOT_RESTORED');
+      if (D.ended !== true || !D.end) return no('DAY23_NOT_ENDED');
+      const sp = settlementProblems(D); if (sp) return no('DAY23_' + sp.reason, sp.errors);
+      const route = isObj(D.route) ? D.route.id : null;
+      if (!route || P.route_id !== route || !isObj(st.voyage.route) || st.voyage.route.id !== route || st.voyage.route.committed !== true) return no('ROUTE_MISMATCH');
+      const h = isObj(st.world) && isObj(st.world.hidden) ? st.world.hidden.hold2 : undefined;
+      if (h == null || !isObj(D.hidden) || D.hidden.hold2 !== h || !W || W.hold2 !== h || !isObj(sv.world) || sv.world.hold2 !== h) return no('WORLD_MISMATCH');
+      ACTIVE = st; restoreDone = true; lastRefusal = null;
+      return { ok: true, activated: true, reason: null, errors: [], day: st.voyage.day };
+    } catch (x) { return no('ERROR', [String(x && x.message || x)]); }
+  }
   const active = () => clone(ACTIVE);
   const handoffStatus = () => ({ active: !!ACTIVE, attempts, last_refusal: clone(lastRefusal), day: ACTIVE ? ACTIVE.voyage.day : null });
   // Internal scheduling view: Cores still open, with their remaining stages (approved work requirements).
@@ -753,5 +804,5 @@
   }
 
   window.VoyageCampaign = { commitIncident, morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
-    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay };
+    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot };
 })();
