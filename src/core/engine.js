@@ -161,6 +161,17 @@
     export() { return { session: this.session, started_at: this.startedAt, build: C.meta.build, script: C.meta.script, config: cfg, settings: Object.assign({}, Settings), summary: summaryData(), events: this.events }; }
   };
 
+  /* ── The voyage clock [Save/Load stage 2 · §2.4, §10.8] ────────────────────────────────────────────────────
+     Log.now() restarts with every play session. A time that is STORED in the game state (when a card was found, when
+     the plan was confirmed, when a read was saved) must stay comparable after the page has been closed and opened
+     again, so those are taken from voyageNow(): the active play time of the voyage. It is the play time carried in the
+     recorded state (`base`, 0 in a fresh voyage) plus the time of this session. Time with the page closed is never in
+     it, it never runs backwards across a resume, and in a fresh voyage it equals Log.now() exactly. The log's own clock
+     is not touched: an event's `t` stays relative to its session. voyageAt(t) puts a log time of THIS session on it. */
+  const VClock = { base: 0 };
+  const voyageNow = () => VClock.base + Log.now();
+  const voyageAt = t => VClock.base + t;
+
   /* ── Generic "advance" input: click/tap on the stage, Space, Enter, → ── */
   const Input = {
     stack: [],
@@ -2180,7 +2191,7 @@
       const engine = {}; ENGINE_KEYS.forEach(k => { engine[k] = copy(State[k]); });
       engine.guide = rest && State.guide ? copy(State.guide) : null;            // a guidance step that is showing: rest only (§5.6)
       engine.guideNext = rest && State.guideNext ? copy(State.guideNext) : null;
-      return { ok: true, state: Object.assign({ authority: active ? 'CAMPAIGN' : 'DAY23', cursor, engine }, d, { cards: VC.serialize(), campaign: active ? copy(K.serialize(K.active())) : null }) };
+      return { ok: true, state: Object.assign({ authority: active ? 'CAMPAIGN' : 'DAY23', cursor, engine }, d, { cards: VC.serialize(), campaign: active ? copy(K.serialize(K.active())) : null, clock: { active_play_ms: voyageNow() } }) };
     } catch (x) { return no('ERROR', String(x && x.message || x)); }
   }
   function resumeProblems(B) {
@@ -2219,6 +2230,8 @@
     }
     const VD = window.VoyageDays, K = window.VoyageCampaign;
     if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
+    // the voyage clock to carry on from (absent in the stage 1 fixture: 0)
+    if (sv.clock !== undefined && !(plain(sv.clock) && Number.isInteger(sv.clock.active_play_ms) && sv.clock.active_play_ms >= 0)) bad('clock');
     // cards: present in every record the game's own serializer wrote (the stage 1 fixture has none: nothing is restored then)
     const VC = window.VoyageCards;
     if (sv.cards !== undefined) { if (!VC || typeof VC.bootProblems !== 'function') bad('cards: no reader'); else VC.bootProblems().forEach(bad); }
@@ -2248,6 +2261,7 @@
     const copy = o => JSON.parse(JSON.stringify(o));
     ENGINE_KEYS.forEach(k => { const into = State[k]; Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, copy(sv.engine[k])); });
     State.guide = sv.engine.guide ? copy(sv.engine.guide) : null; State.guideNext = sv.engine.guideNext ? copy(sv.engine.guideNext) : null;
+    VClock.base = sv.clock ? sv.clock.active_play_ms : 0;   // stored times carry on from here once Log.start() has run (step 3)
     const dr = window.VoyageDays.bootRestore(); if (!dr.ok) return no('DAYS_REFUSED: ' + dr.reason, dr.errors, true);
     if (sv.cards !== undefined) { const kr = window.VoyageCards.bootRestore(); if (!kr.ok) return no('CARDS_REFUSED: ' + kr.reason, kr.errors, true); }
     let cr = null;
@@ -2295,6 +2309,7 @@
     // [Save/Load stage 2] The game state at a checkpoint (no arguments; refuses anywhere else), and a way for a module
     // to say that something of its own is open (the function returns a reason, or nothing).
     saveState: function () { return saveState.apply(null, arguments); },
+    voyageNow, voyageAt,
     addSaveBlocker: fn => { if (typeof fn === 'function') SaveBlockers.push(fn); },
     resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); },
     halted: () => Halt.reason, ambient: Ambient, voice: Voice, readMs, title: Title,

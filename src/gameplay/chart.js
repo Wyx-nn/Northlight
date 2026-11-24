@@ -45,7 +45,16 @@
   // tutorial_<type> with guided: true and the day, so tutorial input never mixes with Day 23 decision data.
   let guided = false;
   const log = (type, data) => (guided ? V.log.log('tutorial_' + type, Object.assign({ guided: true, day: curDay }, data)) : V.log.log(type, data));
-  const now = () => V.log.now();
+  /* [Save/Load stage 2 · voyage clock] Every time this file STORES in a day state or the ledger is voyage time
+     (Voyage.voyageNow(): active play time of the voyage, the same as the session time in a voyage that was never
+     resumed): evidence[].t, opened[][].t, talk[].t, rulesT, rpOpenedAt, plan.openedAt / visitStart / committedAt /
+     lastAssign / attempts[].t, midT, revision.shownAt, changes[].t, route.t, reads[].t, transactions[].at_ms. Durations
+     taken between two of them (planning_ms, decide_ms, chart_time_ms, board_ms) are therefore active play time and
+     cannot go negative after a reload. Only where a time is compared with the log's own event times is the session
+     clock used (snow, B.routeAtS). */
+  const now = () => (V.voyageNow ? V.voyageNow() : V.log.now());
+  const snow = () => V.log.now();
+  const atVoyage = t => (V.voyageAt ? V.voyageAt(t) : t);
 
   /* ── Interface text (English) → src/gameplay/chart.text.js ── */
   const UI = window.VOYAGE_CHART_TEXT;
@@ -235,8 +244,8 @@
     const d = S[k];
     if (d.committed) return;
     if (e.type === 'scene_enter' && e.scene && !d.areas.includes(e.scene)) d.areas.push(e.scene);
-    if (e.type === 'dialogue_start' && e.dialogue && !String(e.dialogue).startsWith('inspect:')) d.talk.push({ key: e.dialogue, t: e.t });
-    if (e.type === 'choice_selected' && e.choice) d.talk.push({ key: e.choice + ':' + e.option, t: e.t });
+    if (e.type === 'dialogue_start' && e.dialogue && !String(e.dialogue).startsWith('inspect:')) d.talk.push({ key: e.dialogue, t: atVoyage(e.t) });
+    if (e.type === 'choice_selected' && e.choice) d.talk.push({ key: e.choice + ':' + e.option, t: atVoyage(e.t) });
     if (e.type === 'note_shown' && e.id) d.docs.push(e.id);
     if (e.type === 'briefing_topic' && e.topic) d.briefingTopics.push(e.topic);
   });
@@ -870,7 +879,7 @@
       guided = replay() && (mode === 'plan' || mode === 'report_end');
       if (guided && mode === 'plan' && D.rpOpenedAt == null) D.rpOpenedAt = now();
       B.draft = mode === 'revise' ? JSON.parse(JSON.stringify(D.assign)) : null;
-      if (mode === 'route') { B.route = null; B.routeSel = []; B.routeAt = now(); B.preview = null; B.routeFocus = []; B.ptrHome = lastPtr && lastPtr.slice(); B.ptrStill = true; }
+      if (mode === 'route') { B.route = null; B.routeSel = []; B.routeAt = now(); B.routeAtS = snow(); B.preview = null; B.routeFocus = []; B.ptrHome = lastPtr && lastPtr.slice(); B.ptrStill = true; }
       if (mode === 'plan') { if (D.plan.openedAt == null) D.plan.openedAt = now(); D.plan.visits++; D.plan.visitStart = now(); }
       render(); board.hidden = false; board.scrollTop = 0; B.openedAt = performance.now();
       if (Cards) Cards.seenAll();
@@ -1300,9 +1309,9 @@
       hidden_world_for_analysis: Object.assign({}, D.hidden),
       // [telemetry v2] added fields
       evidence_opened_by_player: openedByPlayer(D), my_read: readCopy(),
-      confirm_cancelled: V.log.events.filter(x => x.type === 'route_confirm_cancel' && x.t >= (B.routeAt || 0)).length,
-      journal_opens_during_route: V.log.events.filter(x => x.type === 'journal_open' && x.t >= (B.routeAt || 0)).length,
-      schematic_opens_during_route: V.log.events.filter(x => x.type === 'schematic_open' && x.t >= (B.routeAt || 0)).length
+      confirm_cancelled: V.log.events.filter(x => x.type === 'route_confirm_cancel' && x.t >= (B.routeAtS || 0)).length,
+      journal_opens_during_route: V.log.events.filter(x => x.type === 'journal_open' && x.t >= (B.routeAtS || 0)).length,
+      schematic_opens_during_route: V.log.events.filter(x => x.type === 'schematic_open' && x.t >= (B.routeAtS || 0)).length
     };
     D.route = { id, decide_ms: snapshot.decide_ms, selections: snapshot.selections, t: now(), read: readCopy() };
     record(TXN.route(curDay));

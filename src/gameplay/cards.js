@@ -56,6 +56,9 @@
     availableAt: null, availableShip: null, obtainedAt: null, obtainedShip: null, obtainedScene: null, obtainedPeriod: null,
     firstViewedAt: null, firstViewedWhere: null, views: 0, stampPlayed: false });
   // Where the player was when it happened. In a memory scene the ship time is the remembered day's time, not the present.
+  // [Save/Load stage 2 · voyage clock] The three stored card times (availableAt, obtainedAt, firstViewedAt) are voyage
+  // time, so they stay in order across a reload. Equal to the session time in a voyage that was never resumed.
+  const vnow = () => (V.voyageNow ? V.voyageNow() : V.log.now());
   const here = () => { const id = V.state.scene, sc = (id && C.scenes[id]) || {}; return { scene: id || null, period: sc.period || 'present' }; };
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (_) { /* never stop the game */ } });
 
@@ -65,7 +68,7 @@
   function available(id, data) {
     const r = rec(id);
     if (r.availableAt != null) return;
-    r.availableAt = V.log.now(); r.availableShip = V.shipTime();
+    r.availableAt = vnow(); r.availableShip = V.shipTime();
     V.log.log('card_available', Object.assign({ card_id: id, ship_time: r.availableShip, period: here().period }, data || {}));
   }
 
@@ -74,8 +77,8 @@
     const r = rec(id);
     if (r.obtainedAt != null) return Promise.resolve(false);
     r.type = o.type || 'EVIDENCE'; r.day = o.day || null; r.via = o.via || null;
-    if (r.availableAt == null) { r.availableAt = V.log.now(); r.availableShip = V.shipTime(); }
-    r.obtainedAt = V.log.now(); r.obtainedShip = V.shipTime();
+    if (r.availableAt == null) { r.availableAt = vnow(); r.availableShip = V.shipTime(); }
+    r.obtainedAt = vnow(); r.obtainedShip = V.shipTime();
     const h = here(); r.obtainedScene = h.scene; r.obtainedPeriod = h.period;
     order.push(id);
     V.log.log('card_obtained', { card_id: id, card_type: r.type, day: r.day, via: r.via, auto_recorded: true, ship_time: r.obtainedShip, period: h.period, available_ms: r.availableAt });
@@ -88,7 +91,7 @@
     const r = cards[id]; if (!r || r.obtainedAt == null) return;
     r.views++;
     if (r.firstViewedAt != null) return;
-    r.firstViewedAt = V.log.now(); r.firstViewedWhere = where;
+    r.firstViewedAt = vnow(); r.firstViewedWhere = where;
     V.log.log('card_first_viewed', { card_id: id, card_type: r.type, where, after_obtained_ms: r.firstViewedAt - r.obtainedAt });
     notify();
   }
