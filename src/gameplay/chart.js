@@ -241,6 +241,9 @@
     if (e.type === 'briefing_topic' && e.topic) d.briefingTopics.push(e.topic);
   });
   V.onEvent(e => { if (e.type === 'setting_changed' || e.type === 'session_start') syncHud(); });
+  // [Save/Load stage 2] A recorded voyage was put back: the Journal count and any open board or Journal are drawn from
+  // the restored days and cards. Drawing only: no record is opened, no card is granted, nothing is logged.
+  window.addEventListener('voyage:restored', () => { syncHud(); if (!board.hidden) render(); if (!el('cb-journal').hidden) renderJournal(); });
 
   /* ── Evidence and Memory Cards ─────────────────────────────────────── */
   const hasEv = id => D.evidence.some(e => e.id === id);

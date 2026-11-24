@@ -143,6 +143,8 @@
   }, true);
   new MutationObserver(() => { if (!box.hidden) draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   window.addEventListener('resize', () => { if (!box.hidden) draw(); });
+  // [Save/Load stage 2] A recorded voyage was put back: an open map is drawn from it (route, cards, position). Reads only.
+  window.addEventListener('voyage:restored', () => { if (!box.hidden) draw(); });
   // { map: 'via' } in content: a scene object (the chart on the desk) opens the same read-only Map as the top-bar button.
   V.registerAction('map', via => { open(typeof via === 'string' ? via : 'scene'); });
   window.VoyageMap = { open, close, get isOpen() { return !box.hidden; }, get selected() { return sel; }, status };
