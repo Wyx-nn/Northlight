@@ -153,5 +153,7 @@
   new MutationObserver(() => { drawCargo(); if (open) draw[open](); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
   // [3C.1] The Campaign State changed or took over: the open panel shows the same morale as the top bar.
   window.addEventListener('voyage:campaign', () => { if (open) draw[open](); });
+  // [Save/Load stage 2] A recorded voyage was put back: the cargo status and an open panel are drawn from it. Reads only.
+  window.addEventListener('voyage:restored', () => { drawCargo(); if (open) draw[open](); });
   window.VoyageHud = { show, close, get open() { return open; } };
 })();

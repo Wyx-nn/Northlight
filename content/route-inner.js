@@ -28,6 +28,8 @@ window.VOYAGE_CONTENT = {
       audio: { engine: 0.25, sea: 0.15, wind: 0.1 },
       actors: [], hotspots: [],
       onFirstEnter: [
+        // [Save/Load stage 2] Checkpoint: the Day 24 handoff has happened (on entering this scene). Everything below is presentation.
+        { checkpoint: 'd24_inner_open' },
         { title: { kicker: 'Day 24 · Morning', text: 'SHERRARD SOUND', ms: 2300, pass: true } },
         { linger: { id: 'd24_inner', caption: 'The coastline comes into view on either side as the Cormorant follows the inner passage.', auto: 3800, i18n: ['scenes', 'd24_inner', 'linger'] } },
         { title: { persist: true, prompt: false, fade: true, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_inner', 'end'] } }

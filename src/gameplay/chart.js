@@ -14,7 +14,7 @@
  *   { memory: 'MEMORY_ID' }                                    records a Memory Card (stamped automatically)
  *   { chart: 'plan' | 'report_mid' | 'revise' | 'report_end', day }  opens the board, resolves when the player is done
  *   { resolve: 'mid' | 'end' | <step>, day }                   runs the day's resolution (Day 23: mid / end; other days: X.resolve(step))
- *   { endSlice: { kicker, text, sub } }                        end card; saves the run for comparison
+ *   { endDay: 'd23' } · { endCard: { kicker, text, sub } }      the end of the day (its record), then its card; endSlice does both
  * `day` defaults to the current scene's day (scene.dayKey, or a d23_ scene id).
  *
  * Assignment validation is the same every day [CONFIRMED rules]: a card must be assignable (Jonas
@@ -45,7 +45,16 @@
   // tutorial_<type> with guided: true and the day, so tutorial input never mixes with Day 23 decision data.
   let guided = false;
   const log = (type, data) => (guided ? V.log.log('tutorial_' + type, Object.assign({ guided: true, day: curDay }, data)) : V.log.log(type, data));
-  const now = () => V.log.now();
+  /* [Save/Load stage 2 · voyage clock] Every time this file STORES in a day state or the ledger is voyage time
+     (Voyage.voyageNow(): active play time of the voyage, the same as the session time in a voyage that was never
+     resumed): evidence[].t, opened[][].t, talk[].t, rulesT, rpOpenedAt, plan.openedAt / visitStart / committedAt /
+     lastAssign / attempts[].t, midT, revision.shownAt, changes[].t, route.t, reads[].t, transactions[].at_ms. Durations
+     taken between two of them (planning_ms, decide_ms, chart_time_ms, board_ms) are therefore active play time and
+     cannot go negative after a reload. Only where a time is compared with the log's own event times is the session
+     clock used (snow, B.routeAtS). */
+  const now = () => (V.voyageNow ? V.voyageNow() : V.log.now());
+  const snow = () => V.log.now();
+  const atVoyage = t => (V.voyageAt ? V.voyageAt(t) : t);
 
   /* ── Interface text (English) → src/gameplay/chart.text.js ── */
   const UI = window.VOYAGE_CHART_TEXT;
@@ -190,6 +199,50 @@
   // and puts back anything newDayState wrote to Voyage.persistent meanwhile: looking must not change anything.
   function newDayStateShape(k, x) { const keep = JSON.stringify(V.persistent), st = newDayState(k, x), now = JSON.parse(keep); Object.keys(V.persistent).forEach(p => { if (!(p in now)) delete V.persistent[p]; }); return st; }
   useDay(X23 ? 'd23' : Object.keys(DAYS)[0]);
+  /* ── Transaction ledger [Save/Load stage 2 · §8.1, G2] ─────────────────────────────────────────────────────
+     One entry per committing action that has been applied, named after its decision opportunity, never after a count,
+     a click or a moment:  <day>:plan_commit · <day>:settle:<step> · <day>:revision:1410 · <day>:route_commit · <day>:end.
+     The results in the day state are the record of WHAT was decided; the ledger says THAT it was, so a second click, a
+     second call or a list entered twice can be refused, and so a recorded state can be cross-checked when it is read
+     back (bootProblems). Private: nothing outside this file can add to it. */
+  const LEDGER = [];
+  const TXN = { plan: k => k + ':plan_commit', settle: (k, step) => k + ':settle:' + step, revision: k => k + ':revision:1410', route: k => k + ':route_commit', end: k => k + ':end' };
+  const applied = id => LEDGER.some(e => e.id === id);
+  const record = id => { if (!applied(id)) LEDGER.push({ id, at_ms: now() }); };
+  /* Every committing action asks gate(id) before it does anything [K8, §3.8, G2 / G5]:
+       CAMPAIGN_AUTHORITY  the Day 24 handoff has happened: the Campaign State is the authority and the Day 23 block is
+                           history. No Day 23 mutator may write to it, to Voyage.persistent or to the flags again;
+       ALREADY_APPLIED     this decision opportunity has been taken (second click, second call, a list entered twice).
+     A refusal changes nothing, uses nothing and repeats no decision event; it leaves one `transaction_refused` line. */
+  const campaignActive = () => { try { const K = window.VoyageCampaign; return !!(K && K.handoffStatus().active); } catch (_) { return false; } };
+  const txnRefused = (id, reason) => { V.log.log('transaction_refused', { txn: id, reason, day: curDay }); return { ok: false, reason, txn: id }; };
+  const gate = id => (campaignActive() ? txnRefused(id, 'CAMPAIGN_AUTHORITY') : applied(id) ? txnRefused(id, 'ALREADY_APPLIED') : null);
+  /* Records owed to other stores [§5.5]: state first, records second. A finished record waits here, inside the saved
+     state, until it has been written to its own store. Today: the Day 23 run record, written by flushOutbox() once the
+     checkpoint that follows the end of the day has been reported and the end card is up.
+     WHAT STAGE 2 GUARANTEES, AND WHAT IT DOES NOT. Guaranteed here: the record is built once (endDay is a transaction);
+     it is in the state the game serializes at d23_ended; it is written after that checkpoint was REPORTED; a record
+     already in storage under its id is never written again, whichever session or reload asks (the id is the play
+     session that ended the day, `run_id`); a resume that fails writes nothing. NOT guaranteed until stage 3: that the
+     state holding the outbox entry was durably PUBLISHED before the record is written. Stage 2 has no storage and no
+     commit coordinator: "reported" means the checkpoint sink was called, nothing more. The rule "published state
+     precedes the external write" (K9) becomes real only when the stage 3 coordinator publishes at the marker and
+     flushes the outbox after the head pointer is written; and the idempotence key becomes the voyage id then. */
+  const OUTBOX = [];
+  // What a day state proves has been applied (Day 23 in full; another day only its confirmed plan: its settlement steps
+  // are named by its own content and cannot be read back from the result).
+  function provenLedger(days) {
+    const out = [];
+    Object.keys(days).forEach(k => { const d = days[k] || {};
+      if (d.committed) out.push(TXN.plan(k));
+      if (k !== 'd23') return;
+      if (d.mid) out.push(TXN.settle(k, 'mid'));
+      if (d.revisionDecision) out.push(TXN.revision(k));
+      if (d.end) out.push(TXN.settle(k, 'end'));
+      if (d.route) out.push(TXN.route(k));
+      if (d.ended) out.push(TXN.end(k)); });
+    return out;
+  }
   const phaseOf = d => (d.committed ? 'turn' : d.briefingDone ? 'explore' : 'briefing');
   const phase = () => phaseOf(D);
 
@@ -199,12 +252,15 @@
     const d = S[k];
     if (d.committed) return;
     if (e.type === 'scene_enter' && e.scene && !d.areas.includes(e.scene)) d.areas.push(e.scene);
-    if (e.type === 'dialogue_start' && e.dialogue && !String(e.dialogue).startsWith('inspect:')) d.talk.push({ key: e.dialogue, t: e.t });
-    if (e.type === 'choice_selected' && e.choice) d.talk.push({ key: e.choice + ':' + e.option, t: e.t });
+    if (e.type === 'dialogue_start' && e.dialogue && !String(e.dialogue).startsWith('inspect:')) d.talk.push({ key: e.dialogue, t: atVoyage(e.t) });
+    if (e.type === 'choice_selected' && e.choice) d.talk.push({ key: e.choice + ':' + e.option, t: atVoyage(e.t) });
     if (e.type === 'note_shown' && e.id) d.docs.push(e.id);
     if (e.type === 'briefing_topic' && e.topic) d.briefingTopics.push(e.topic);
   });
   V.onEvent(e => { if (e.type === 'setting_changed' || e.type === 'session_start') syncHud(); });
+  // [Save/Load stage 2] A recorded voyage was put back: the Journal count and any open board or Journal are drawn from
+  // the restored days and cards. Drawing only: no record is opened, no card is granted, nothing is logged.
+  window.addEventListener('voyage:restored', () => { syncHud(); if (!board.hidden) render(); if (!el('cb-journal').hidden) renderJournal(); });
 
   /* ── Evidence and Memory Cards ─────────────────────────────────────── */
   const hasEv = id => D.evidence.some(e => e.id === id);
@@ -244,6 +300,7 @@
   // Records a card for the current day. New cards return a promise for the end of their presentation.
   function discover(id, via) {
     if (hasEv(id)) return false;
+    if (campaignActive()) { V.log.log('transaction_refused', { txn: curDay + ':evidence:' + id, reason: 'CAMPAIGN_AUTHORITY', day: curDay }); return false; }
     const def = X.evidence[id] || {};
     const scene = V.state.scene, place = (C.scenes[scene] || {}).place || '';
     const type = def.type === 'MEMORY' ? 'MEMORY' : 'EVIDENCE';
@@ -830,7 +887,7 @@
       guided = replay() && (mode === 'plan' || mode === 'report_end');
       if (guided && mode === 'plan' && D.rpOpenedAt == null) D.rpOpenedAt = now();
       B.draft = mode === 'revise' ? JSON.parse(JSON.stringify(D.assign)) : null;
-      if (mode === 'route') { B.route = null; B.routeSel = []; B.routeAt = now(); B.preview = null; B.routeFocus = []; B.ptrHome = lastPtr && lastPtr.slice(); B.ptrStill = true; }
+      if (mode === 'route') { B.route = null; B.routeSel = []; B.routeAt = now(); B.routeAtS = snow(); B.preview = null; B.routeFocus = []; B.ptrHome = lastPtr && lastPtr.slice(); B.ptrStill = true; }
       if (mode === 'plan') { if (D.plan.openedAt == null) D.plan.openedAt = now(); D.plan.visits++; D.plan.visitStart = now(); }
       render(); board.hidden = false; board.scrollTop = 0; B.openedAt = performance.now();
       if (Cards) Cards.seenAll();
@@ -1242,6 +1299,8 @@
   }
   // Decision-time snapshot [SPEC §11, §12.2]: what the Captain knew and had looked at, kept apart from the hidden world.
   function commitRoute() {
+    const txn = TXN.route(curDay), g = gate(txn); if (g) return g;
+    if (B.mode !== 'route' || !((X.route || {}).options || []).some(o => o.id === B.route)) return txnRefused(txn, 'NO_OPEN_DECISION');
     const id = B.route, ctx = typeof X.routeContext === 'function' ? X.routeContext(D) : [];
     const M = window.VoyageMorale;
     const snapshot = {
@@ -1258,16 +1317,18 @@
       hidden_world_for_analysis: Object.assign({}, D.hidden),
       // [telemetry v2] added fields
       evidence_opened_by_player: openedByPlayer(D), my_read: readCopy(),
-      confirm_cancelled: V.log.events.filter(x => x.type === 'route_confirm_cancel' && x.t >= (B.routeAt || 0)).length,
-      journal_opens_during_route: V.log.events.filter(x => x.type === 'journal_open' && x.t >= (B.routeAt || 0)).length,
-      schematic_opens_during_route: V.log.events.filter(x => x.type === 'schematic_open' && x.t >= (B.routeAt || 0)).length
+      confirm_cancelled: V.log.events.filter(x => x.type === 'route_confirm_cancel' && x.t >= (B.routeAtS || 0)).length,
+      journal_opens_during_route: V.log.events.filter(x => x.type === 'journal_open' && x.t >= (B.routeAtS || 0)).length,
+      schematic_opens_during_route: V.log.events.filter(x => x.type === 'schematic_open' && x.t >= (B.routeAtS || 0)).length
     };
     D.route = { id, decide_ms: snapshot.decide_ms, selections: snapshot.selections, t: now(), read: readCopy() };
+    record(TXN.route(curDay));
     D.recap = typeof X.recap === 'function' ? X.recap(D) : null;
     V.persistent.route_id = id;
     Object.assign(V.state.flags, { route_outer: id === 'OUTER_PELAGIC', route_inner: id === 'SHERRARD_SOUND' });
     log('route_commit', snapshot);
     closeBoard('route');
+    return { ok: true, reason: null, txn };
   }
 
   /* ── RUN TURN: confirm, then commit ────────────────────────────────── */
@@ -1343,19 +1404,21 @@
   }
 
   function commit() {
+    const txn = TXN.plan(curDay), g = gate(txn); if (g) return g;
+    if (B.mode !== 'plan' || D.committed) return txnRefused(txn, 'NO_OPEN_DECISION');
     if (replay()) {
-      D.plan.committedAt = now(); D.committed = true;
+      D.plan.committedAt = now(); D.committed = true; record(TXN.plan(curDay));
       V.state.flags[X.committedFlag || 'plan_committed'] = true;
       openTasks().forEach(task => { if (D.assign[task.id].length) D.status[task.id] = 'IN_PROGRESS'; });
       D.rpDone = { ms: now() - (D.rpOpenedAt || now()), redirects: D.rpRedirects || 0 };
       log('run_turn', { assignments: JSON.parse(JSON.stringify(D.assign)), board_ms: D.rpDone.ms, redirects: D.rpDone.redirects });
       closeBoard('run');
-      return;
+      return { ok: true, reason: null, txn };
     }
     D.plan.committedAt = now();
     D.plan.chartMs += now() - (D.plan.visitStart || now());
     const facts = exploreFacts();
-    D.committed = true;
+    D.committed = true; record(TXN.plan(curDay));
     V.state.flags[X.committedFlag || 'plan_committed'] = true;
     // Decision-time snapshot: what was assigned, what else was possible, and what the player had seen.
     const alternatives = Object.fromEntries(openTasks().map(task => [task.id, Object.keys(task.roles).filter(id => crewById[id] && crewById[id].assignable && !usedToday(id))]));
@@ -1371,6 +1434,7 @@
     D.plan.snapshot.evidence_opened_by_player = openedByPlayer(D); D.plan.snapshot.evidence_auto_displayed_only = openedAny(D).filter(id => !openedByPlayer(D).includes(id));
     log('run_turn', D.plan.snapshot);
     closeBoard('run');
+    return { ok: true, reason: null, txn };
   }
 
   // [V2.3 · confirmed 2026-11-16] One Reassignment across Days 23–24. An action uses it when anyone leaves, interrupts or
@@ -1389,6 +1453,8 @@
     return marek ? (other ? 'quota_b' : 'quota_a') : 'quota_d';
   }
   function decideRevision(changed) {
+    const txn = TXN.revision(curDay), g = gate(txn); if (g) return g;
+    if (B.mode !== 'revise' || !D.revision || D.revision.available !== true) return txnRefused(txn, 'NO_OPEN_DECISION');
     const R = D.revision, decide_ms = now() - (R.shownAt || now());
     // v0.8: the decision keeps its v0.7 shape (kept / moved / from / to / displaced) and adds the revision kind.
     // EXTRA_WORK starts from an unassigned Marek, so `from` is null there; nothing below looks up a task for it.
@@ -1409,6 +1475,7 @@
       if (rkind === 'EXTRA_WORK') D.revisionDecision.extra_work_requested = false;
       D.changes.push({ kind: 'kept', rkind, t: now(), read: readCopy() });
     }
+    record(TXN.revision(curDay));
     log('revision_decision', Object.assign({ decide_ms }, D.revisionDecision));
     // [telemetry v2] What stood at the 14:10 decision, in one place (linked to revision_decision by decide_ms and seq order).
     // Player-visible information only; the hidden world is not in here. Accepting is not treated as the "right" answer.
@@ -1421,6 +1488,7 @@
     Object.assign(V.state.flags, { revision_kept: !!D.revisionDecision.kept, revision_moved: !D.revisionDecision.kept,
       revision_displaced: !!D.revisionDecision.displaced, extra_work_requested: rkind === 'EXTRA_WORK' && !D.revisionDecision.kept });
     closeBoard();
+    return { ok: true, reason: null, txn };
   }
   const changeText = c => (c.rkind === 'EXTRA_WORK' ? t(c.kind === 'kept' ? 'change_extra_kept' : c.displaced ? 'change_extra_capt' : 'change_extra')
     : c.kind === 'kept' ? t('change_kept')
@@ -1468,11 +1536,14 @@
   V.registerAction('chart', async (mode, a) => {
     useDay((a && a.day) || sceneDay());
     if (mode === 'report_end' && a && a.view === 'debrief' && X.debrief) return openDebrief();
+    const txn = mode === 'plan' ? TXN.plan(curDay) : mode === 'revise' ? TXN.revision(curDay) : mode === 'route' ? TXN.route(curDay) : null;
+    if (txn && gate(txn)) return;
     if (mode === 'revise') { D.revision.shownAt = now(); }
     await openBoard(mode);
   });
   V.registerAction('resolve', async (which, a) => {
     useDay((a && a.day) || sceneDay());
+    if (gate(TXN.settle(curDay, String(which)))) return;   // a settlement runs once
     if (curDay === 'd23' && which === 'mid') {
       const r = X.resolveMid(D);
       D.midT = now();
@@ -1482,6 +1553,7 @@
       D.commitments.push(...r.commitments);
       Object.assign(V.state.flags, r.flags);
       D.revision = r.revision;
+      record(TXN.settle(curDay, 'mid'));
       D.mid = { status: D.midStatus, evidence_new: r.evidence, knowledge: Object.assign({}, D.knowledge), cargo: D.cargo, revision: { available: r.revision.available, reason: r.revision.reason || null, conditions: r.revision.conditions } };
       log('resolution', Object.assign({ phase: '14:00' }, D.mid));
       if (!r.revision.available) { log('revision_not_offered', { reason: r.revision.reason, conditions: r.revision.conditions });
@@ -1495,6 +1567,7 @@
       D.status = r.status; D.results = r.results; D.cargo = r.cargo;
       if (r.flags) Object.assign(V.state.flags, r.flags);   // dialogue gating at 17:30 and 18:00
       D.end = { status: Object.assign({}, r.status), cargo: D.cargo, results: r.results, commitments: D.commitments.slice() };
+      record(TXN.settle(curDay, 'end'));
       log('outcome', Object.assign({ phase: '17:30' }, D.end));
       return;
     }
@@ -1502,6 +1575,7 @@
     // knowledge are updated separately, so a card can only report what someone actually established.
     if (typeof X.resolve !== 'function') return;
     const r = X.resolve(which, D) || {};
+    record(TXN.settle(curDay, String(which)));
     const lg = X.replay ? (ty, d) => V.log.log('tutorial_' + ty, Object.assign({ guided: true }, d)) : log;
     if (r.commitments) D.commitments.push(...r.commitments);
     if (r.status) Object.assign(D.status, r.status);
@@ -1517,16 +1591,47 @@
     }
     await Promise.all((r.evidence || []).map(id => discover(id, 'task')));
   });
-  V.registerAction('endSlice', async o => {
+  /* The end of Day 23, in two halves [§5.9, G2]:
+       endDay   the transaction `d23:end`: the day is over, slice_end is logged and the finished run record is put in
+                the outbox. No presentation. Refused when it has been applied.
+       endCard  presentation only: writes what the outbox owes, then the persistent end card with its two buttons and
+                the recap. Changes no result and repeats no record, so it can be shown again after a resume.
+     Content runs  endDay → checkpoint → endCard . `endSlice` stays registered for anything that still calls it and
+     does both in that order. */
+  function flushOutbox() {
+    for (let i = OUTBOX.length - 1; i >= 0; i--) { const e = OUTBOX[i]; if (e.kind !== 'd23_run_record') continue;
+      let there = false; try { there = localStorage.getItem(RUN_PREFIX + e.record.run_id) != null; } catch (_) { there = false; }
+      if (there && !memoryRuns.some(r => r.run_id === e.record.run_id)) memoryRuns.push(e.record);   // already written (by this voyage, before a reload): listed, never rewritten
+      const ok = there || (memoryRuns.some(r => r.run_id === e.record.run_id) ? save(RUN_PREFIX + e.record.run_id, e.record) : addRun(e.record));
+      S.d23.saved = !!ok;
+      if (ok) OUTBOX.splice(i, 1); }   // a record that could not be written stays owed
+  }
+  function endDay() {
     useDay('d23');
-    await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
-    V.state.ended = true; D.ended = true;
+    const txn = TXN.end('d23'), g = gate(txn); if (g) return g;
+    if (!D.route || !D.end) return txnRefused(txn, 'NO_OPEN_DECISION');
+    D.ended = true; record(txn);
     const rec = runRecord();
     log('slice_end', rec);
-    D.saved = addRun(rec);
+    OUTBOX.push({ kind: 'd23_run_record', txn, record: rec });
+    return { ok: true, reason: null, txn };
+  }
+  async function endCard(o) {
+    useDay('d23');
+    if (!D.ended || campaignActive()) { V.log.log('transaction_refused', { txn: 'd23:end_card', reason: campaignActive() ? 'CAMPAIGN_AUTHORITY' : 'DAY_NOT_ENDED', day: 'd23' }); return; }   // the card of a day that has ended, and only until the next day has begun
+    await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
+    V.state.ended = true;
+    // The owed run record is written here, once the card is up, in an ordinary game (the order it was always written
+    // in). NOT while a recorded voyage is being brought back: the recap below can still fail, and a resume that fails
+    // must have written nothing outside the page. Then the resume driver writes it, after the whole scene is back
+    // (Voyage.resumeFromBoot → VoyageDays.flushOutbox(), which also ends this hold).
+    if (!resumeUnsettled) flushOutbox();
     if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); }
     if (D.recap) openRecap('end');
-  });
+  }
+  V.registerAction('endDay', async () => { endDay(); });
+  V.registerAction('endCard', async o => { await endCard(o); });
+  V.registerAction('endSlice', async o => { endDay(); await endCard(o); });
 
   /* ── 18:00 recap (v0.8 D4): what stood when the route was chosen. A record, not a verdict; no Day 24 outcome. ── */
   function openRecap(from, silent) {
@@ -1924,12 +2029,128 @@
      nothing is logged, no card is revealed, and the hidden Hold 2 state must be the one this page was initialized with.
      Not restored here: cards, the Journal's own view state and every board (stage 2). */
   let bootRestored = false;
+  let resumeUnsettled = false;   // true from bootRestore() until the resume driver reports the scene restored (flushOutbox below)
   const isPlain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  /* ── Writing side [Save/Load stage 2 · §4, G1] ─────────────────────────────────────────────────────────────
+     serialize() takes nothing and returns copies of what this file owns: Voyage.persistent, the hidden world in its
+     canonical five fields (`hidden` and `key` are derived and never stored), every day state, and the ledger.
+     A plan that has not been confirmed is a draft and is not written: such a day goes out with nobody placed (the
+     counters that describe the planning so far stay, they are a record of what the player did). Nothing here is text
+     in a language, a picture, a board, a timer or the log. */
+  const copyOf = o => JSON.parse(JSON.stringify(o));
+  const initialAssign = k => Object.fromEntries(DAYS[k].tasks.map(task => [task.id, task.pre ? task.pre.crew.slice() : (task.fixed || []).slice()]));
+  function serialize() {
+    const days = copyOf(S);
+    Object.keys(days).forEach(k => { const d = days[k]; if (!d.committed) { d.assign = initialAssign(k); d.plan.order = []; d.plan.lastAssign = {}; d.barks = {}; } });
+    return { persistent: copyOf(V.persistent), world: { seed: world.seed, seedFixed: world.seedFixed, roll: world.roll, hold2: world.hold2, source: world.source }, days, transactions: copyOf(LEDGER), outbox: copyOf(OUTBOX) };
+  }
+  if (V.addSaveBlocker) V.addSaveBlocker(() => (!board.hidden ? 'BOARD_OPEN' : SHEETS.some(id => !el(id).hidden) ? 'SHEET_OPEN' : guided ? 'GUIDED_REPLAY' : null));
+  /* Structural checks of a recorded Day 23 and prologue [G1]: the order in which things can have happened, the ids
+     the record names, agreement with the flags, the ledger and the cards recorded beside it, and (once the 17:30
+     settlement is in it) the same consistency the handoff demands. Reads only. */
+  function structureProblems(sv, bad) {
+    const flags = isPlain(sv.engine) && isPlain(sv.engine.flags) ? sv.engine.flags : {}, P = sv.persistent;
+    const allEv = {}; Object.keys(DAYS).forEach(k => Object.keys(DAYS[k].evidence || {}).forEach(id => { allEv[id] = k; }));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    Object.keys(S).forEach(k => {
+      const d = sv.days[k], x = DAYS[k]; if (!isPlain(d)) return;
+      const tasks = x.tasks.map(t => t.id), crew = x.crew.map(c => c.id), isTask = v => tasks.includes(v), isCrew = v => crew.includes(v);
+      const keys = (o, ok, what) => { if (isPlain(o)) Object.keys(o).forEach(v => { if (!ok(v)) bad(k + ': unknown ' + what + ' ' + v); }); };
+      keys(d.lines, isTask, 'task in lines'); keys(d.results, isTask, 'task in results'); keys(d.midStatus, isTask, 'task in midStatus'); keys(d.barks, isTask, 'task in barks');
+      if (isPlain(d.barks)) Object.values(d.barks).forEach(v => { if (!isCrew(v)) bad(k + ': unknown crew in barks ' + String(v)); });
+      (Array.isArray(d.areas) ? d.areas : []).forEach(v => { if (!C.scenes[v]) bad(k + ': unknown scene ' + String(v)); });
+      (Array.isArray(d.commitments) ? d.commitments : []).forEach(v => { if (typeof v !== 'string') bad(k + ': commitment is not an id'); });
+      const ids = (Array.isArray(d.evidence) ? d.evidence : []).map(e => e && e.id);
+      if (new Set(ids).size !== ids.length) bad(k + ': evidence listed twice');
+      (Array.isArray(d.evidence) ? d.evidence : []).forEach(e => { if (isPlain(e) && (typeof e.t !== 'number' || !(e.type === 'EVIDENCE' || e.type === 'MEMORY'))) bad(k + ': evidence record ' + String(e.id)); if (isPlain(e) && flags['seen_' + e.id] !== true) bad(k + ': evidence ' + e.id + ' without its flag'); });
+      if (isPlain(d.opened)) Object.keys(d.opened).forEach(id => { if (!Array.isArray(d.opened[id]) || d.opened[id].some(o => !isPlain(o) || typeof o.t !== 'number')) bad(k + ': opened record of ' + id); });
+      (Array.isArray(d.reads) ? d.reads : []).forEach(r => { if (!isPlain(r) || typeof r.words !== 'string' || !Array.isArray(r.based)) return bad(k + ': read record'); r.based.forEach(id => { if (!allEv[id]) bad(k + ': read names unknown evidence ' + String(id)); }); });
+      if (!!flags[x.committedFlag || 'plan_committed'] !== !!d.committed) bad(k + ': committed and its flag disagree');
+      if (!d.committed) { if (isPlain(d.assign) && !same(d.assign, initialAssign(k))) bad(k + ': an unconfirmed plan is in the record'); if (d.mid || d.end || d.revisionDecision || d.route || d.ended) bad(k + ': results without a confirmed plan'); }
+      const snap = isPlain(d.plan) ? d.plan.snapshot : null;
+      if (d.committed && !x.replay && !(isPlain(snap) && isPlain(snap.assignments))) bad(k + ': confirmed plan without its snapshot');
+      if (isPlain(snap) && isPlain(snap.assignments)) { keys(snap.assignments, isTask, 'task in the plan snapshot'); Object.values(snap.assignments).forEach(l => (Array.isArray(l) ? l : []).forEach(v => { if (!isCrew(v)) bad(k + ': unknown crew in the plan snapshot ' + String(v)); })); }
+    });
+    const d = sv.days.d23;
+    if (isPlain(d) && X23) {
+      const tasks = X23.tasks.map(t => t.id), crew = X23.crew.map(c => c.id);
+      if (d.end && !d.mid) bad('d23: final settlement without the 14:00 settlement');
+      if (d.revisionDecision && !d.mid) bad('d23: a 14:10 decision without the 14:00 settlement');
+      if (d.route && !d.end) bad('d23: a route without the final settlement');
+      if (d.ended && !d.route) bad('d23: ended without a route');
+      if (d.mid) { if (!isPlain(d.mid) || !isPlain(d.mid.status) || !isPlain(d.midStatus) || !isPlain(d.revision) || !Array.isArray(d.mid.evidence_new)) bad('d23: 14:00 settlement record');
+        else { d.mid.evidence_new.forEach(id => { if (!(X23.evidence || {})[id]) bad('d23: unknown evidence in the 14:00 settlement ' + String(id)); }); tasks.forEach(t => { if (typeof d.midStatus[t] !== 'string') bad('d23: 14:00 status of ' + t); }); } }
+      const R = d.revisionDecision;
+      if (R) { if (!isPlain(R) || typeof R.kept !== 'boolean') bad('d23: 14:10 decision record');
+        else {
+          if (!isPlain(d.revision) || d.revision.available !== true) bad('d23: a 14:10 decision that was never offered');
+          if (!R.kept && (!crew.includes(R.moved) || !tasks.includes(R.to) || (R.from != null && !tasks.includes(R.from)) || (R.displaced != null && !crew.includes(R.displaced)))) bad('d23: 14:10 decision names an unknown crew member or task');
+          if (!!flags.revision_kept !== R.kept || !!flags.revision_moved !== !R.kept) bad('d23: 14:10 decision and its flags disagree');
+          if (!!R.reassignment_quota_used !== !!P.reassignment_used) bad('d23: reassignment allowance and the 14:10 decision disagree');
+          if (!Array.isArray(d.changes) || d.changes.length !== 1) bad('d23: 14:10 decision without exactly one change record'); } }
+      else { if (flags.revision_kept || flags.revision_moved) bad('d23: revision flags without a decision'); if (P.reassignment_used) bad('d23: reassignment allowance used without a decision'); if (Array.isArray(d.changes) && d.changes.length) bad('d23: change records without a decision'); }
+      if (!!flags.reassignment_used !== !!P.reassignment_used) bad('d23: reassignment allowance and its flag disagree');
+      const rid = d.route && d.route.id;
+      if (!!flags.route_outer !== (rid === 'OUTER_PELAGIC') || !!flags.route_inner !== (rid === 'SHERRARD_SOUND')) bad('d23: route and its flags disagree');
+      // the recap shown on the end card: { done, open, missing }, each a list of this day's text keys, nothing else.
+      // Checked here so that a wrong one is refused, not met as an exception while the card is being rebuilt.
+      if (!d.route) { if (d.recap != null) bad('d23: a recap without a committed route'); }
+      else if (typeof X23.recap === 'function') { const RC = d.recap, parts = ['done', 'open', 'missing'];
+        if (!isPlain(RC) || Object.keys(RC).sort().join() !== parts.slice().sort().join() || parts.some(p => !Array.isArray(RC[p]))) bad('d23: recap is not { done, open, missing }');
+        else parts.forEach(p => { if (RC[p].some(k => typeof k !== 'string' || !k || !(X23.text && X23.text[k] != null))) bad('d23: recap.' + p + ' names something that is not a text key of the day'); if (new Set(RC[p]).size !== RC[p].length) bad('d23: recap.' + p + ' lists an entry twice'); }); }
+      if (d.end) { const E = d.end;
+        if (!isPlain(E) || !isPlain(E.status) || !isPlain(E.results) || !Array.isArray(E.commitments) || typeof E.cargo !== 'string') bad('d23: final settlement record');
+        else { tasks.forEach(t => { if (typeof E.status[t] !== 'string' || E.status[t] !== (d.status || {})[t]) bad('d23: final status of ' + t + ' differs from the live status'); if (E.results[t] == null) bad('d23: no final result for ' + t); });
+          if (E.cargo !== d.cargo) bad('d23: final cargo differs from the reported state');
+          if (!same(E.results, d.results) || !same(E.commitments, d.commitments) || new Set(d.commitments).size !== d.commitments.length) bad('d23: final results or commitments differ from the live ones'); } }
+    }
+    // the ledger: only known entries, each once, and exactly what the results prove (Day 23) / allow (another day)
+    const proven = provenLedger(sv.days), T = sv.transactions;
+    {
+      if (!Array.isArray(T) || T.some(e => !isPlain(e) || typeof e.id !== 'string' || typeof e.at_ms !== 'number' || !Number.isFinite(e.at_ms) || e.at_ms < 0)) bad('transactions: not a ledger');
+      else { const got = T.map(e => e.id);
+        if (new Set(got).size !== got.length) bad('transactions: an entry twice');
+        proven.forEach(id => { if (!got.includes(id)) bad('transactions: ' + id + ' is in the results but not in the ledger'); });
+        got.forEach(id => { if (proven.includes(id)) return; const m = /^([a-z0-9]+):settle:([A-Za-z0-9_]+)$/.exec(id);
+          if (!m || m[1] === 'd23' || !sv.days[m[1]] || !sv.days[m[1]].committed) bad('transactions: ' + id + ' is in the ledger but not in the results'); });
+        Object.keys(sv.days).forEach(k => { if (k !== 'd23' && isPlain(sv.days[k]) && sv.days[k].end && !got.some(id => id.indexOf(k + ':settle:') === 0)) bad('transactions: ' + k + ' is settled but no settlement is in the ledger'); }); }
+    }
+    // records still owed: only the Day 23 run record, only once the day has ended, at most one
+    // and each owed record must be the record OF the saved Day 23: same outcome, decisions, route and world, with its
+    // transaction in the ledger. Day 23 is `saved` exactly when it has ended and nothing is owed any more.
+    const O = sv.outbox, d23 = sv.days.d23;
+    if (!Array.isArray(O) || O.length > 1 || O.some(e => !isPlain(e) || e.kind !== 'd23_run_record' || e.txn !== TXN.end('d23') || !isPlain(e.record) || typeof e.record.run_id !== 'string' || !/^vg-[a-z0-9]+-[a-z0-9]+$/.test(e.record.run_id))) bad('outbox: not a list of owed records');
+    else if (isPlain(d23)) {
+      if (O.length && d23.ended !== true) bad('outbox: a run record is owed but Day 23 has not ended');
+      if (!!d23.saved !== (d23.ended === true && O.length === 0)) bad('outbox: Day 23 is marked ' + (d23.saved ? 'saved' : 'not saved') + ' but ' + (O.length ? 'its run record is still owed' : 'no run record is owed'));
+      if (O.length && d23.ended === true) { const r = O[0].record, W = isPlain(sv.world) ? sv.world : {};
+        if (!Array.isArray(T) || !T.some(e => e && e.id === O[0].txn)) bad('outbox: the run record\'s transaction is not in the ledger');
+        if (!same(r.end, d23.end)) bad('outbox: the run record\'s final settlement differs from Day 23');
+        if (!same(r.mid, d23.mid)) bad('outbox: the run record\'s 14:00 settlement differs from Day 23');
+        if (!same(r.revision, d23.revisionDecision)) bad('outbox: the run record\'s 14:10 decision differs from Day 23');
+        if (!isPlain(r.route) || !isPlain(d23.route) || r.route.id !== d23.route.id || r.route.id !== sv.persistent.route_id) bad('outbox: the run record\'s route differs from Day 23');
+        if (r.reassignment_used !== !!sv.persistent.reassignment_used) bad('outbox: the run record\'s reassignment allowance differs from the saved one');
+        if (!isPlain(r.world) || r.world.hold2 !== W.hold2 || r.world.seed !== W.seed || r.world.source !== W.source) bad('outbox: the run record\'s world differs from the saved world');
+        if (!same(r.assignments, ((d23.plan || {}).snapshot || {}).assignments)) bad('outbox: the run record\'s assignments differ from the confirmed plan');
+        if (!same(r.recap, d23.recap)) bad('outbox: the run record\'s recap differs from the Day 23 recap'); }
+    }
+    // the cards recorded beside the days: the same cards, in the same order within each day
+    const K = sv.cards;
+    if (isPlain(K) && Array.isArray(K.order)) {
+      const listed = [].concat(...Object.keys(sv.days).map(k => (Array.isArray((sv.days[k] || {}).evidence) ? sv.days[k].evidence : []).map(e => e && e.id)));
+      if (listed.slice().sort().join() !== K.order.slice().sort().join()) bad('cards: not the cards the days list');
+      else Object.keys(sv.days).forEach(k => { const mine = sv.days[k].evidence.map(e => e.id); if (!same(mine, K.order.filter(id => mine.includes(id)))) bad('cards: order differs from ' + k); });
+    }
+  }
   function bootProblems() {
     const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = BOOT;
     if (!sv) return ['no boot record'];
     if (!isPlain(sv.days)) return ['days: not an object'];
     if (!isPlain(sv.persistent)) return ['persistent: not an object'];
+    // required owner blocks [stage 2 review, fix 1]: the ledger and the outbox are part of every record. A missing one
+    // is refused; the ledger is never rebuilt from the results and a missing outbox is never read as "nothing owed".
+    if (!Array.isArray(sv.transactions)) bad('transactions: missing');
+    if (!Array.isArray(sv.outbox)) bad('outbox: missing');
     const have = Object.keys(sv.days).sort(), want = Object.keys(S).sort();
     if (JSON.stringify(have) !== JSON.stringify(want)) bad('days: expected ' + want.join(', ') + ', found ' + have.join(', '));
     want.forEach(k => {
@@ -1955,6 +2176,7 @@
       if (d23.route != null && (!isPlain(d23.route) || !X23.route || !(X23.route.options || []).some(o => o.id === d23.route.id))) bad('d23.route: unknown route');
       if ((sv.persistent.route_id || null) !== ((d23.route && d23.route.id) || null)) bad('persistent.route_id differs from d23.route');
     }
+    if (!errs.length) { try { structureProblems(sv, bad); } catch (x) { bad('days: could not be checked (' + String(x && x.message || x) + ')'); } }
     return errs;
   }
   function bootRestore() {
@@ -1967,8 +2189,18 @@
     const fill = (into, from) => { Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, JSON.parse(JSON.stringify(from))); };
     Object.keys(S).forEach(k => fill(S[k], BOOT.days[k]));
     fill(V.persistent, BOOT.persistent);
+    // the ledger and the outbox exactly as recorded (bootProblems has refused a record without them)
+    LEDGER.length = 0; copyOf(BOOT.transactions).forEach(e => LEDGER.push({ id: e.id, at_ms: e.at_ms }));
+    OUTBOX.length = 0; copyOf(BOOT.outbox).forEach(e => OUTBOX.push(e));
+    resumeUnsettled = true;
     syncHud();
     return { ok: true, reason: null, errors: [] };
   }
-  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore };
+  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore,
+    serialize: function () { return arguments.length ? null : serialize(); }, ledger: () => copyOf(LEDGER), outbox: () => copyOf(OUTBOX),
+    // Writes what the outbox owes (the resume driver calls it once the restored session has started). Takes nothing.
+    flushOutbox: function () { if (arguments.length) return; resumeUnsettled = false; flushOutbox(); },
+    // The committing actions as the boards call them. Each needs its own decision to be open and not yet taken, so a
+    // call from anywhere else can do no more than a click could: it is refused (and says why) or it is that click.
+    commands: Object.freeze({ commit: () => commit(), decideRevision: changed => decideRevision(changed === true), commitRoute: () => commitRoute(), endDay: () => endDay() }) };
 })();

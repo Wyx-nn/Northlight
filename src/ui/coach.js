@@ -12,7 +12,11 @@
    - map      after the Day 23 briefing, once the overview has been dismissed ({ hint: 'map' }). Goes when the Map is
               opened or the player leaves the wheelhouse.
    - The opening help ribbon is gone. { coach: { seq: 'hud', then } } still runs its `then` actions.
-   - State: Voyage.state.onboarding 'hint:<id>' = 'pending' | 'done', 'hint:look:n' (times shown), 'hint:look:used'.
+   - State: Voyage.state.onboarding 'hint:<id>' = 'pending' | 'done', 'hint:look:n' (times shown), 'hint:look:used',
+            'hint:<id>:up' = the scene a hint is showing in (only while it is up).
+   - [Save/Load stage 2] A hint that was up when the game state was recorded comes back up after a resume in the same
+     scene. That is the same presentation, not a new one: it is not counted again ('hint:look:n') and no hint_shown is
+     logged. In a voyage that is not resumed this path is never taken.
    - Telemetry: hint_requested, hint_shown { id }, hint_done { id, how }, coach_reset. */
 (function () {
   'use strict';
@@ -39,7 +43,7 @@
   // a dimming spotlight or an overview owns the screen; a softly lit target does not
   const sceneBusy = () => { const g = V.state.guide; return !!(g && g.scene === V.state.scene && (g.tour || !g.soft)); };
   function hide() { tip.hidden = true; const a = cur && $(ANCHOR[cur]); if (a) a.classList.remove('has-hint'); }
-  function end(how) { if (!cur) return; const id = cur; ob()['hint:' + id] = 'done'; hide(); cur = null; home = null; V.log.log('hint_done', { id, how }); }
+  function end(how) { if (!cur) return; const id = cur; ob()['hint:' + id] = 'done'; delete ob()['hint:' + id + ':up']; hide(); cur = null; home = null; V.log.log('hint_done', { id, how }); }
   function request(id) {
     if (!ANCHOR[id] || ob()['hint:' + id] === 'pending' || cur === id) return;
     if (id !== 'look' && ob()['hint:' + id] === 'done') return;
@@ -62,11 +66,16 @@
       elT.textContent = tx(cur); if (!place()) hide();
       return;
     }
+    // A pending hint the recorded state says is already up (this module's own `cur` was lost with the page): take it
+    // up again where it was, or let it end as it would have when the player has since moved on. Not a new presentation.
+    const was = ORDER.find(k => ob()['hint:' + k] === 'pending' && ob()['hint:' + k + ':up']);
+    if (was) { cur = was; home = ob()['hint:' + was + ':up']; return tick(); }
     if (blocked() || quiet() || sceneBusy() || !document.querySelector('#scene-motion button[data-id]:not([hidden])')) return;
     const id = ORDER.find(k => ob()['hint:' + k] === 'pending'); if (!id) return;
     cur = id; home = V.state.scene; elT.textContent = tx(id);
     if (!place()) { cur = null; home = null; return; }
     if (id === 'look') ob()['hint:look:n'] = (ob()['hint:look:n'] || 0) + 1;
+    ob()['hint:' + id + ':up'] = home;
     V.log.log('hint_shown', { id, scene: home });
   }
   V.onEvent(e => {

@@ -57,7 +57,9 @@ FIXTURE = """() => { const W = VoyageWorld, c = o => JSON.parse(JSON.stringify(o
     cursor: { kind: 'rest', scene: S.scene },
     engine: { flags: c(S.flags), visited: c(S.visited), clock: c(S.clock), artPatch: c(S.artPatch), actorPatch: c(S.actorPatch), availSeen: c(S.availSeen), docs: c(S.docs), onboarding: c(S.onboarding), guide: null, guideNext: null },
     world: { seed: W.seed, seedFixed: W.seedFixed, roll: W.roll, hold2: W.hold2, source: W.source },
-    persistent: c(Voyage.persistent), days: c(VoyageDays.S), campaign: JSON.parse(JSON.stringify(K.serialize(K.active()))) }; }"""
+    persistent: c(Voyage.persistent), days: c(VoyageDays.S), campaign: JSON.parse(JSON.stringify(K.serialize(K.active()))),
+    // [stage 2 contract] the four owner blocks every record must carry, each from its owner's own serializer
+    cards: VoyageCards.serialize(), transactions: VoyageDays.ledger(), outbox: VoyageDays.outbox(), clock: { active_play_ms: Voyage.voyageNow() } }; }"""
 LIVE = """() => { const K = VoyageCampaign; return { world: JSON.stringify(VoyageWorld), day23world: JSON.stringify(Day23.world), hidden: VoyageDays.S.d23.hidden.hold2, days: JSON.stringify(VoyageDays.S), persistent: JSON.stringify(Voyage.persistent),
   campaign: K.handoffStatus().active ? K.serialize(K.active()) : null, status: K.handoffStatus(), scene: Voyage.state.scene, started: Voyage.state.started, busy: Voyage.state.busy, ended: Voyage.state.ended, frames: Voyage.frames().length,
   session: Voyage.log.session, events: Voyage.log.events.map(e => [e.seq, e.type]), boot: { mode: VoyageBoot.mode, reason: VoyageBoot.reason, fixture: VoyageBoot.fixture }, morale: [VoyageMorale.value, VoyageMorale.band, VoyageMorale.authority || null],
@@ -81,7 +83,10 @@ with sync_playwright() as p:
     cx, pg = fresh(br, URL + '?start=t_a#en'); names = pg.evaluate(SCENES)
     cps = pg.evaluate("Voyage.checkpoints()")
     cx2, pg2 = fresh(br, URL + '#en'); prod = pg2.evaluate("Voyage.checkpoints()"); cx2.close()
-    ck('E1 no production scene, hotspot or dialogue carries a checkpoint at this stage', prod == {'found': [], 'problems': []}, prod)
+    # [stage 2] the production content now carries the ten approved markers (architecture §5.10) and nothing else
+    APPROVED = [('p_replay_done', 'd22_wheelhouse_return'), ('d23_brief_open', 'd23_brief'), ('d23_1400_report', 'd23_1400'), ('d23_1410_decided', 'd23_1400'), ('d23_1730_results', 'd23_1730'), ('d23_1800_meridian', 'd23_1800'), ('d23_route_committed', 'd23_1800'), ('d23_ended', 'd23_1800'), ('d24_outer_open', 'd24_outer'), ('d24_inner_open', 'd24_inner')]
+    AS = lambda r: sorted((x['id'], x['scene']) for x in r['found'] if x['list'] == 'onFirstEnter')
+    ck('E1 the production content carries exactly the ten approved checkpoints, each a top-level marker of a scene entry list, and no problem is reported', AS(prod) == sorted(APPROVED) and len(prod['found']) == 10 and prod['problems'] == [], prod)
     ck('E2 checkpoint ids are checked for the whole content: a reused id and a marker inside a hotspot are both reported', sorted(x['problem'] + ':' + str(x['id']) for x in cps['problems']) == ['DUPLICATE_ID:cp_m', 'DUPLICATE_ID:cp_x', 'NOT_IN_ENTRY_LIST:cp_hotspot', 'NOT_IN_ENTRY_LIST:cp_in_hotspot', 'NOT_IN_ENTRY_LIST:cp_nested'] and {'id': 'cp_b', 'scene': 't_b', 'list': 'onFirstEnter', 'index': 1} in cps['found'], cps)
     pg.reload(); pg.wait_for_timeout(350); pg.evaluate(SCENES); pg.evaluate("delete Voyage.content.scenes.t_dup"); pg.click('#start button')
     pg.wait_for_function("Voyage.state.scene === 't_b' && !Voyage.state.busy", timeout=30000); pg.wait_for_timeout(200)
@@ -337,7 +342,7 @@ with sync_playwright() as p:
     ck('G5 depth: a marker nested within the supported depth is reported where it is (NOT_IN_ENTRY_LIST); one nested beyond it is not passed over in silence: that subtree is reported as TOO_DEEP at its entry-list position, so the content cannot validate as clean; the top-level marker next to them is still accepted',
        d == {'found': ['cp_top'], 'problems': [['cp_shallow', 'NOT_IN_ENTRY_LIST', 0, 'run2'], [None, 'TOO_DEEP', 1, 'run2']]} and not pg.errs, d)
     prod = pg.evaluate("(() => { delete Voyage.content.scenes.t_deep; return Voyage.checkpoints(); })()")
-    ck('G6 the production content still validates clean under the stricter scan: no marker, no problem (nothing in it is deeper than the scan follows)', prod == {'found': [], 'problems': []}, prod); cxg.close(); br.close()
+    ck('G6 the production content still validates clean under the stricter scan: the ten approved markers and no problem (nothing in it is deeper than the scan follows)', AS(prod) == sorted(APPROVED) and len(prod['found']) == 10 and prod['problems'] == [], prod); cxg.close(); br.close()
     NEW = R[N0:N1]; FIN = R[N1:]
 print(f'\nmarker-shape checks (G): {sum(FIN)} passed, {len(FIN) - sum(FIN)} failed   ·   review-fix checks (F): {sum(NEW)} passed, {len(NEW) - sum(NEW)} failed   ·   original checks (E, R, V): {sum(R[:N0])} passed, {N0 - sum(R[:N0])} failed')
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

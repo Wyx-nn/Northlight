@@ -161,6 +161,17 @@
     export() { return { session: this.session, started_at: this.startedAt, build: C.meta.build, script: C.meta.script, config: cfg, settings: Object.assign({}, Settings), summary: summaryData(), events: this.events }; }
   };
 
+  /* ── The voyage clock [Save/Load stage 2 · §2.4, §10.8] ────────────────────────────────────────────────────
+     Log.now() restarts with every play session. A time that is STORED in the game state (when a card was found, when
+     the plan was confirmed, when a read was saved) must stay comparable after the page has been closed and opened
+     again, so those are taken from voyageNow(): the active play time of the voyage. It is the play time carried in the
+     recorded state (`base`, 0 in a fresh voyage) plus the time of this session. Time with the page closed is never in
+     it, it never runs backwards across a resume, and in a fresh voyage it equals Log.now() exactly. The log's own clock
+     is not touched: an event's `t` stays relative to its session. voyageAt(t) puts a log time of THIS session on it. */
+  const VClock = { base: 0 };
+  const voyageNow = () => VClock.base + Log.now();
+  const voyageAt = t => VClock.base + t;
+
   /* ── Generic "advance" input: click/tap on the stage, Space, Enter, → ── */
   const Input = {
     stack: [],
@@ -197,7 +208,7 @@
      survives a reload (scene id + list name), so only there may a { checkpoint } stand, and only from there can a
      list be resumed (`from`: the index to start at). `goto` ends its list: the lists of the scenes before it are
      still on the stack when the next scene runs, and on a resume they no longer exist, so nothing may follow it. */
-  const Frames = { open: [], sink: null };
+  const Frames = { open: [], sink: null, marking: null };   // marking: the cursor of the marker being reported right now (saveState reads it)
   /* ── Fail closed [Save/Load stage 1 review] ────────────────────────────────────────────────────────────
      A page that src/core/boot.js initialized from a record holds that record's hidden world. Such a page may resume
      that voyage and do nothing else: it never starts a new one (the Start control is off from the first frame), and if
@@ -246,7 +257,7 @@
     if (why) { console.warn('[voyage] checkpoint ignored', id, why); Log.log('checkpoint_ignored', { id: typeof id === 'string' ? id : null, reason: why }); return; }
     const cursor = { kind: 'marker', scene: f.scene, list: f.list, checkpoint: id };
     Log.log('checkpoint_reached', { id, list: f.list });
-    if (Frames.sink) { try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } }
+    if (Frames.sink) { Frames.marking = cursor; try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } finally { Frames.marking = null; } }
   });
   // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice, markers outside the
   // top level of a scene entry list (hotspots, dialogue lines, nested lists), objects that mix a checkpoint with another
@@ -1525,6 +1536,7 @@
       } catch (err) { failed = err; console.error('[voyage] scene restore failed', err); }
       State.busy = false;
       if (failed) return { ok: false, reason: 'ERROR', error: String(failed && failed.message || failed) };
+      if (cur.kind === 'rest' && State.guide && State.guide.scene === id) Tut.show(State.guide.id);   // its banner; the target is lit by render below
       Hotspots.render(); Nudge.start();
       return { ok: true, reason: null, scene: State.scene };
     }
@@ -2136,17 +2148,75 @@
   const ENGINE_KEYS = ['flags', 'visited', 'clock', 'artPatch', 'actorPatch', 'availSeen', 'docs', 'onboarding'];
   const plain = o => !!o && typeof o === 'object' && !Array.isArray(o);
   const dayOfScene = id => { const m = /(\d+)/.exec(String((C.scenes[id] || {}).day || '')); return m ? Number(m[1]) : null; };
+
+  /* ── The writing side: the game state at a checkpoint [Save/Load stage 2 · §4, §5.1, G1] ─────────────────────
+     Voyage.saveState() takes nothing and returns { ok, state } or { ok: false, reason, why }. It answers only AT a
+     checkpoint, and decides which one by itself:
+       marker  while the checkpoint action is reporting a marker to its sink (Frames.marking);
+       rest    when nothing at all is going on: session started, not busy, no end card, no list running, no ambient
+               conversation, no title up, and nothing another module says is open (addSaveBlocker: a board, a sheet, a
+               card reveal).
+     Never in a memory scene: an unfinished Guided Replay is not saved. Each owner writes its own part (engine block
+     here; VoyageDays.serialize(); VoyageCards.serialize(); VoyageCampaign.serialize()). The result is the game-state
+     half of a SaveGame V1 record: no envelope, no checksum, no storage. Nothing here writes anywhere, and there is
+     still no player save. What is NOT in it: the log, stats, busy / started / ended, the current prompt and dialogue,
+     open panels and boards, plan drafts, timers, sound, language, texts and pictures. */
+  const SaveBlockers = [];
+  function restProblem() {
+    if (!State.started) return 'NOT_STARTED';
+    if (State.busy) return 'BUSY';
+    if (State.ended) return 'END_CARD';
+    if (Frames.open.length) return 'LIST_RUNNING';
+    if (Ambient.run) return 'CONVERSATION';
+    if (Title.cur) return 'TITLE';
+    for (const fn of SaveBlockers) { let w = null; try { w = fn(); } catch (_) { w = 'BLOCKER_ERROR'; } if (w) return String(w); }
+    return null;
+  }
+  function saveState() {
+    const no = (reason, why) => ({ ok: false, reason, why: why || null });
+    if (arguments.length) return no('NO_ARGUMENTS_ACCEPTED');
+    if (Halt.reason) return no('PAGE_HALTED');
+    if (!State.started || !State.scene || !C.scenes[State.scene]) return no('NOT_AT_CHECKPOINT', 'NOT_STARTED');
+    let cursor;
+    if (Frames.marking) cursor = { kind: 'marker', scene: Frames.marking.scene, list: Frames.marking.list, checkpoint: Frames.marking.checkpoint };
+    else { const why = restProblem(); if (why) return no('NOT_AT_CHECKPOINT', why); cursor = { kind: 'rest', scene: State.scene }; }
+    if ((C.scenes[cursor.scene].period || 'present') !== 'present') return no('NOT_AT_CHECKPOINT', 'MEMORY_SCENE');
+    const VD = window.VoyageDays, VC = window.VoyageCards, K = window.VoyageCampaign;
+    if (!VD || typeof VD.serialize !== 'function' || !VC || typeof VC.serialize !== 'function') return no('NO_SERIALIZER');
+    try {
+      const copy = o => JSON.parse(JSON.stringify(o)), active = !!(K && K.handoffStatus().active), day = dayOfScene(cursor.scene);
+      // the authority is what the game says it is; a cursor on the wrong side of the handoff is never written
+      if (day == null || (active ? day < 24 : day >= 24)) return no('AUTHORITY_CURSOR_MISMATCH', (active ? 'CAMPAIGN' : 'DAY23') + ' at ' + cursor.scene);
+      const d = VD.serialize(), rest = cursor.kind === 'rest';
+      const engine = {}; ENGINE_KEYS.forEach(k => { engine[k] = copy(State[k]); });
+      engine.guide = rest && State.guide ? copy(State.guide) : null;            // a guidance step that is showing: rest only (§5.6)
+      engine.guideNext = rest && State.guideNext ? copy(State.guideNext) : null;
+      return { ok: true, state: Object.assign({ authority: active ? 'CAMPAIGN' : 'DAY23', cursor, engine }, d, { cards: VC.serialize(), campaign: active ? copy(K.serialize(K.active())) : null, clock: { active_play_ms: voyageNow() } }) };
+    } catch (x) { return no('ERROR', String(x && x.message || x)); }
+  }
   function resumeProblems(B) {
     const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = B.save;
     if (sv.format !== 'northlight.save' || sv.save_version !== 1) bad('envelope');
     if (!(sv.origin === 'test-fixture' && B.fixture === true)) bad('origin: only the test fixture can be resumed at this stage');
-    if (sv.authority !== 'CAMPAIGN') bad('authority: ' + String(sv.authority) + ' is not supported at this stage');
+    if (sv.authority !== 'CAMPAIGN' && sv.authority !== 'DAY23') bad('authority: ' + String(sv.authority));
+    if (sv.authority === 'DAY23' && sv.campaign != null) bad('authority: DAY23 with a Campaign State');
     if (B.checkWorld(sv.world)) bad('world');
     const W = window.VoyageWorld || {};
     if (plain(sv.world) && ['seed', 'seedFixed', 'roll', 'hold2', 'source'].some(k => W[k] !== sv.world[k])) bad('world: not the world this page was initialized with');
     if (!plain(sv.engine)) bad('engine: not an object');
     else { ENGINE_KEYS.forEach(k => { if (!plain(sv.engine[k])) bad('engine.' + k + ': not an object'); });
-      const g = sv.engine.guide; if (g != null && !(plain(g) && typeof g.id === 'string' && C.prompts && C.prompts[g.id] != null && typeof g.scene === 'string' && C.scenes[g.scene])) bad('engine.guide'); }
+      // a guidance step comes back only with a rest cursor, in the scene it was showing in, naming things that exist
+      const hot = (scene, id) => id == null || ((C.scenes[scene] || {}).hotspots || []).some(h => h.id === id) || ((C.scenes[scene] || {}).actors || []).some(a => a.id === id || a.hotspot === id);
+      const okGuide = g => plain(g) && typeof g.id === 'string' && C.prompts && C.prompts[g.id] != null && (g.target == null || typeof g.target === 'string') && (g.tour == null || (Array.isArray(g.tour) && g.tour.every(x => typeof x === 'string')));
+      const okTour = g => g.tour == null || g.tour.every(x => hot(g.scene, x));
+      const g = sv.engine.guide, gn = sv.engine.guideNext, cs = plain(sv.cursor) ? sv.cursor : {};
+      if (g != null && !(okGuide(g) && typeof g.scene === 'string' && C.scenes[g.scene] && hot(g.scene, g.target) && okTour(g))) bad('engine.guide');
+      if (gn != null && !(plain(gn) && okGuide(gn.o) && typeof gn.scene === 'string' && C.scenes[gn.scene] && typeof gn.armed === 'boolean')) bad('engine.guideNext');
+      if ((g != null || gn != null) && cs.kind !== 'rest') bad('engine.guide: only with a rest cursor');
+      if (g != null && g.scene !== cs.scene) bad('engine.guide: another scene than the cursor');
+      // ids the engine block names must exist: unknown scenes are refused, never dropped
+      if (plain(sv.engine.visited)) Object.keys(sv.engine.visited).forEach(id => { if (!C.scenes[id]) bad('engine.visited: unknown scene ' + id); });
+      ['clock', 'artPatch', 'actorPatch'].forEach(k => { if (plain(sv.engine[k])) Object.keys(sv.engine[k]).forEach(id => { if (!C.scenes[id]) bad('engine.' + k + ': unknown scene ' + id); }); }); }
     const cur = sv.cursor;
     if (!plain(cur) || (cur.kind !== 'rest' && cur.kind !== 'marker')) bad('cursor: kind');
     else if (typeof cur.scene !== 'string' || !C.scenes[cur.scene]) bad('cursor: unknown scene');
@@ -2154,11 +2224,21 @@
       if (!plain(sv.engine) || !plain(sv.engine.visited) || sv.engine.visited[cur.scene] !== true) bad('cursor: scene not visited');
       const day = dayOfScene(cur.scene);
       if (sv.authority === 'CAMPAIGN' && !(day != null && day >= 24)) bad('cursor: a prologue or Day 23 scene cannot be resumed under the Campaign State');
+      if (sv.authority === 'DAY23' && !(day != null && day < 24)) bad('cursor: a later-day scene cannot be resumed under the Day 23 authority');
+      if ((C.scenes[cur.scene].period || 'present') !== 'present') bad('cursor: a memory scene is never a checkpoint');
       if (cur.kind === 'marker') { const l = (cur.list === 'onFirstEnter' || cur.list === 'onEnter') ? (C.scenes[cur.scene][cur.list] || []) : null;
         if (!l || l.filter(a => markerIs(a, cur.checkpoint)).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
     }
     const VD = window.VoyageDays, K = window.VoyageCampaign;
     if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
+    // Every owner block is REQUIRED [stage 2 review, fix 1]: a record without its cards, its ledger, its outbox or its
+    // play clock is incomplete and is refused. Nothing is rebuilt, assumed empty or reset to zero for a missing block.
+    // (The ledger and the outbox are checked with the days, in VoyageDays.bootProblems above.)
+    if (sv.clock === undefined || sv.clock === null) bad('clock: missing');
+    else if (!(plain(sv.clock) && Number.isInteger(sv.clock.active_play_ms) && sv.clock.active_play_ms >= 0)) bad('clock');
+    const VC = window.VoyageCards;
+    if (sv.cards === undefined || sv.cards === null) bad('cards: missing');
+    else if (!VC || typeof VC.bootProblems !== 'function') bad('cards: no reader'); else VC.bootProblems().forEach(bad);
     if (sv.authority === 'CAMPAIGN') {
       const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
       // Every invariant the Campaign State's activation demands of the record is asked of the module itself, here,
@@ -2184,8 +2264,10 @@
     // 2 · put back (in place: other modules hold these objects through Voyage.state)
     const copy = o => JSON.parse(JSON.stringify(o));
     ENGINE_KEYS.forEach(k => { const into = State[k]; Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, copy(sv.engine[k])); });
-    State.guide = sv.engine.guide ? copy(sv.engine.guide) : null; State.guideNext = null;
+    State.guide = sv.engine.guide ? copy(sv.engine.guide) : null; State.guideNext = sv.engine.guideNext ? copy(sv.engine.guideNext) : null;
+    VClock.base = sv.clock.active_play_ms;   // stored times carry on from here once Log.start() has run (step 3)
     const dr = window.VoyageDays.bootRestore(); if (!dr.ok) return no('DAYS_REFUSED: ' + dr.reason, dr.errors, true);
+    { const kr = window.VoyageCards.bootRestore(); if (!kr.ok) return no('CARDS_REFUSED: ' + kr.reason, kr.errors, true); }
     let cr = null;
     if (sv.authority === 'CAMPAIGN') { cr = window.VoyageCampaign.restoreAtBoot(); if (!cr.ok) return no('CAMPAIGN_REFUSED: ' + cr.reason, cr.errors, true); }
     // 3 · the new play session, and the restore recorded in it
@@ -2206,6 +2288,10 @@
     // 4 · the scene
     const sr = await Scene.restore(copy(sv.cursor));
     if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
+    // 5 · records the restored state still owes to other stores (the Day 23 run record, §5.5). Only now: a resume that
+    // failed at any earlier step, the scene included, has written nothing outside the page. (At d23_ended the end card
+    // writes it itself, after it is up; this covers a record that could not be written then and is still owed.)
+    try { if (typeof window.VoyageDays.flushOutbox === 'function') window.VoyageDays.flushOutbox(); } catch (_) { /* never undoes a resume that succeeded */ }
     return { ok: true, reason: null, errors: [], discard: false, halted: false, authority: sv.authority, scene: sr.scene };
   }
 
@@ -2226,6 +2312,11 @@
     checkpoints,
     onCheckpoint: fn => { Frames.sink = typeof fn === 'function' ? fn : null; return () => { if (Frames.sink === fn) Frames.sink = null; }; },
     restoreScene: cur => Scene.restore(cur),
+    // [Save/Load stage 2] The game state at a checkpoint (no arguments; refuses anywhere else), and a way for a module
+    // to say that something of its own is open (the function returns a reason, or nothing).
+    saveState: function () { return saveState.apply(null, arguments); },
+    voyageNow, voyageAt,
+    addSaveBlocker: fn => { if (typeof fn === 'function') SaveBlockers.push(fn); },
     resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); },
     halted: () => Halt.reason, ambient: Ambient, voice: Voice, readMs, title: Title,
     go: (id, transition) => Scene.go(id, transition),

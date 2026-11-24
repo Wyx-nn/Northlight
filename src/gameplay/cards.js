@@ -56,6 +56,18 @@
     availableAt: null, availableShip: null, obtainedAt: null, obtainedShip: null, obtainedScene: null, obtainedPeriod: null,
     firstViewedAt: null, firstViewedWhere: null, views: 0, stampPlayed: false });
   // Where the player was when it happened. In a memory scene the ship time is the remembered day's time, not the present.
+  // [Save/Load stage 2 · voyage clock] The three stored card times (availableAt, obtainedAt, firstViewedAt) are voyage
+  // time, so they stay in order across a reload. Equal to the session time in a voyage that was never resumed.
+  const vnow = () => (V.voyageNow ? V.voyageNow() : V.log.now());
+  // The log's card fields (card_obtained.available_ms, and available_ms / obtained_ms / first_viewed_ms in snapshot(),
+  // which run_turn, route_commit and the run record carry) have always been ms from the start of the play session. They
+  // keep that meaning [stage 2 review, fix 4]: a stored voyage time is put back on this session's clock for the log. A
+  // time from an EARLIER play session has no place on it: it is logged as null and the record says `prior_session`
+  // (never a negative or a voyage-clock number under a session-clock name). In a voyage that was never resumed nothing
+  // changes: same numbers, no extra field.
+  const sessionBase = () => vnow() - V.log.now();
+  const sessionMs = v => (v == null ? null : v - sessionBase() >= 0 ? v - sessionBase() : null);
+  const prior = v => v != null && v - sessionBase() < 0;
   const here = () => { const id = V.state.scene, sc = (id && C.scenes[id]) || {}; return { scene: id || null, period: sc.period || 'present' }; };
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (_) { /* never stop the game */ } });
 
@@ -65,7 +77,7 @@
   function available(id, data) {
     const r = rec(id);
     if (r.availableAt != null) return;
-    r.availableAt = V.log.now(); r.availableShip = V.shipTime();
+    r.availableAt = vnow(); r.availableShip = V.shipTime();
     V.log.log('card_available', Object.assign({ card_id: id, ship_time: r.availableShip, period: here().period }, data || {}));
   }
 
@@ -74,11 +86,11 @@
     const r = rec(id);
     if (r.obtainedAt != null) return Promise.resolve(false);
     r.type = o.type || 'EVIDENCE'; r.day = o.day || null; r.via = o.via || null;
-    if (r.availableAt == null) { r.availableAt = V.log.now(); r.availableShip = V.shipTime(); }
-    r.obtainedAt = V.log.now(); r.obtainedShip = V.shipTime();
+    if (r.availableAt == null) { r.availableAt = vnow(); r.availableShip = V.shipTime(); }
+    r.obtainedAt = vnow(); r.obtainedShip = V.shipTime();
     const h = here(); r.obtainedScene = h.scene; r.obtainedPeriod = h.period;
     order.push(id);
-    V.log.log('card_obtained', { card_id: id, card_type: r.type, day: r.day, via: r.via, auto_recorded: true, ship_time: r.obtainedShip, period: h.period, available_ms: r.availableAt });
+    V.log.log('card_obtained', Object.assign({ card_id: id, card_type: r.type, day: r.day, via: r.via, auto_recorded: true, ship_time: r.obtainedShip, period: h.period, available_ms: sessionMs(r.availableAt) }, prior(r.availableAt) ? { available_prior_session: true } : {}));
     notify();
     const title = typeof o.title === 'function' ? o.title() : (o.title || id);
     return r.type === 'EVIDENCE' ? revealEvidence(r, title) : stamp(r, title);
@@ -88,7 +100,7 @@
     const r = cards[id]; if (!r || r.obtainedAt == null) return;
     r.views++;
     if (r.firstViewedAt != null) return;
-    r.firstViewedAt = V.log.now(); r.firstViewedWhere = where;
+    r.firstViewedAt = vnow(); r.firstViewedWhere = where;
     V.log.log('card_first_viewed', { card_id: id, card_type: r.type, where, after_obtained_ms: r.firstViewedAt - r.obtainedAt });
     notify();
   }
@@ -97,10 +109,63 @@
   const unseen = () => Math.max(0, order.length - seenUpTo);
   function seenAll() { if (seenUpTo !== order.length) { seenUpTo = order.length; notify(); } }
 
+  /* ── The full record, out and back [Save/Load stage 2 · §4 `cards`, G1 / G4] ─────────────────────────────────
+     serialize() is everything this module keeps: the order cards went into the Journal, how far the player has seen
+     (`seen_up_to`), and every record with every field (snapshot() above is a summary for the log and leaves two out).
+     bootProblems() / bootRestore() take nothing: they read the record src/core/boot.js froze (VoyageBoot.save.cards).
+     Restoring puts the records back directly. It does not go through obtain(): no reveal, no stamp, no card_obtained,
+     no view counted. Once per page, before the session starts. */
+  const FIELDS = ['type', 'day', 'via', 'availableAt', 'availableShip', 'obtainedAt', 'obtainedShip', 'obtainedScene', 'obtainedPeriod', 'firstViewedAt', 'firstViewedWhere', 'views', 'stampPlayed'];
+  const BOOT = window.VoyageBoot && window.VoyageBoot.mode === 'resume' && window.VoyageBoot.save ? window.VoyageBoot.save : null;
+  const isPlain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const serialize = () => JSON.parse(JSON.stringify({ order, seen_up_to: seenUpTo,
+    records: Object.fromEntries(Object.keys(cards).map(id => [id, Object.fromEntries(FIELDS.map(f => [f, cards[id][f]]))])) }));
+  function bootProblems() {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push('cards: ' + m); }, b = BOOT && BOOT.cards;
+    if (!BOOT) return ['cards: no boot record'];
+    if (!isPlain(b) || !Array.isArray(b.order) || !isPlain(b.records)) return ['cards: not a card block'];
+    const days = C.days || {}, known = {}; Object.keys(days).forEach(k => Object.keys(days[k].evidence || {}).forEach(id => { known[id] = k; }));
+    const ms = v => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0), str = v => v === null || typeof v === 'string';
+    if (new Set(b.order).size !== b.order.length) bad('an id twice in the order');
+    if (!Number.isInteger(b.seen_up_to) || b.seen_up_to < 0 || b.seen_up_to > b.order.length) bad('seen_up_to');
+    b.order.forEach(id => { if (typeof id !== 'string' || !isPlain(b.records[id])) bad('order names a card with no record: ' + String(id)); });
+    Object.keys(b.records).forEach(id => {
+      const r = b.records[id];
+      if (!known[id]) return bad('unknown card ' + id);
+      if (!isPlain(r) || Object.keys(r).sort().join() !== FIELDS.slice().sort().join()) return bad(id + ': fields');
+      const got = r.obtainedAt !== null;
+      if (got !== b.order.includes(id)) bad(id + ': obtained and order disagree');
+      if (![r.availableAt, r.obtainedAt, r.firstViewedAt].every(ms)) bad(id + ': a time');
+      if (![r.availableShip, r.obtainedShip, r.obtainedPeriod, r.firstViewedWhere, r.via].every(str)) bad(id + ': a text field');
+      if (got ? (r.type !== 'EVIDENCE' && r.type !== 'MEMORY') || !days[r.day] || known[id] !== r.day && !(days[r.day].evidence || {})[id] : r.type !== null) bad(id + ': type or day');
+      if (r.obtainedScene !== null && !C.scenes[r.obtainedScene]) bad(id + ': unknown scene ' + String(r.obtainedScene));
+      if (!Number.isInteger(r.views) || r.views < 0 || (r.views > 0) !== (r.firstViewedAt !== null) || (r.firstViewedAt !== null && !got)) bad(id + ': views');
+      if (typeof r.stampPlayed !== 'boolean' || (r.stampPlayed && !got)) bad(id + ': stampPlayed');
+      if (got && (r.availableAt === null || r.availableAt > r.obtainedAt || (r.firstViewedAt !== null && r.firstViewedAt < r.obtainedAt))) bad(id + ': times out of order');
+    });
+    return errs;
+  }
+  let bootRestored = false;
+  function bootRestore() {
+    const no = (reason, errors) => ({ ok: false, reason, errors: errors || [] });
+    if (!BOOT) return no('NO_BOOT_RECORD');
+    if (V.state.started) return no('SESSION_STARTED');
+    if (bootRestored) return no('ALREADY_RESTORED');
+    const errs = bootProblems(); if (errs.length) return no('INVALID_CARDS', errs);
+    bootRestored = true;
+    const b = JSON.parse(JSON.stringify(BOOT.cards));
+    Object.keys(cards).forEach(id => { delete cards[id]; }); order.length = 0;
+    Object.keys(b.records).forEach(id => { cards[id] = Object.assign({ id }, b.records[id]); });
+    b.order.forEach(id => order.push(id)); seenUpTo = b.seen_up_to;
+    notify();   // the Journal count redraws; nothing is revealed or logged
+    return { ok: true, reason: null, errors: [] };
+  }
+
   const snapshot = () => order.concat(Object.keys(cards).filter(id => !order.includes(id))).map(id => {
     const r = cards[id];
-    return { id, type: r.type, day: r.day, via: r.via, available_ms: r.availableAt, available_ship: r.availableShip,
-      obtained_ms: r.obtainedAt, obtained_ship: r.obtainedShip, obtained_scene: r.obtainedScene, obtained_period: r.obtainedPeriod, first_viewed_ms: r.firstViewedAt, first_viewed_where: r.firstViewedWhere, views: r.views };
+    return Object.assign({ id, type: r.type, day: r.day, via: r.via, available_ms: sessionMs(r.availableAt), available_ship: r.availableShip,
+      obtained_ms: sessionMs(r.obtainedAt), obtained_ship: r.obtainedShip, obtained_scene: r.obtainedScene, obtained_period: r.obtainedPeriod, first_viewed_ms: sessionMs(r.firstViewedAt), first_viewed_where: r.firstViewedWhere, views: r.views },
+      [r.availableAt, r.obtainedAt, r.firstViewedAt].some(prior) ? { prior_session: true } : {});
   });
 
   const reveal = document.createElement('dialog');
@@ -280,5 +345,5 @@
     }));
   });
 
-  window.VoyageCards = { art, zoom, unzoom, get zoomOpen() { return !zoomBox.hidden; }, artMap: ARTMAP, label: ui, obtain, viewed, available, snapshot, unseen, seenAll, onChange: fn => listeners.push(fn), get: id => cards[id] || null };
+  window.VoyageCards = { art, zoom, unzoom, get zoomOpen() { return !zoomBox.hidden; }, artMap: ARTMAP, label: ui, obtain, viewed, available, snapshot, serialize, bootProblems, bootRestore, unseen, seenAll, onChange: fn => listeners.push(fn), get: id => cards[id] || null };
 })();

@@ -89,6 +89,8 @@ window.VOYAGE_CONTENT = {
       // The briefing is mandatory. It names every operational concern the crew already knows about;
       // exploration afterwards only adds detail. The Captain's notes go into the Journal automatically.
       onFirstEnter: [
+        // [Save/Load stage 2] Checkpoint (§5.10): the prologue is over and recorded. Nothing of this list has run.
+        { checkpoint: 'd23_brief_open' },
         { title: { kicker: 'M/S Cormorant · five days to Northlight', text: 'DAY 23', sub: '08:00 ST · Morning briefing', ms: 2600 } },
         { dialogue: 'briefing' },   // [Playtest build] three lines, one speaker at a time, each advanced by the player
         { briefingNotes: 'EV_BRIEFING' },
@@ -262,6 +264,8 @@ window.VOYAGE_CONTENT = {
       // v0.8: two kinds of revision. INTERRUPT (Marek on the sea-chest) is unchanged; EXTRA_WORK (Marek had no
       // primary task) has its own report, board text and answers. Both need Sam's confirmed finding (hold2_slack_found).
       onFirstEnter: [
+        // [Save/Load stage 2] Checkpoint (§5.10): the plan is confirmed and the 14:00 settlement is done (d23_chart). Nothing of this list has run.
+        { checkpoint: 'd23_1400_report' },
         // [11-20] Passing titles (engine.js Title): no cover, no input. `wait` holds the report back just long enough to read the title.
         { title: { text: '14:00 ST', sub: 'Report', size: 'small', ms: 1000, pass: true, wait: 1100 } },
         // [opening redesign 2026-11-15] The 14:00 summary in the Journal (report_mid) carries the routine findings. The
@@ -275,6 +279,8 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'mid_extra_slack_capt', if: ['revision_available', 'revision_extra', 'captain_in_hold2'] },
         { dialogue: 'mid_marek_cost', if: 'revision_interrupt' },
         { chart: 'revise', if: 'revision_available' },
+        // [Save/Load stage 2] Checkpoint (§5.10): the 14:10 decision is made (or was never offered). The lines below are chosen by its flags.
+        { checkpoint: 'd23_1410_decided' },
         { dialogue: 'rev_moved', if: ['revision_moved', '!revision_displaced', 'revision_interrupt'] },
         { dialogue: 'rev_moved_capt', if: ['revision_moved', 'revision_displaced', 'revision_interrupt'] },
         { dialogue: 'rev_kept', if: ['revision_kept', 'revision_interrupt'] },
@@ -299,6 +305,8 @@ window.VOYAGE_CONTENT = {
         { id: 'marek', x: 74, bottom: 0, h: 64, prop: 'thermos', hidden: true }
       ],
       onFirstEnter: [
+        // [Save/Load stage 2] Checkpoint (§5.10): the 17:30 settlement is done (end of the 14:00 list). Nothing of this list has run.
+        { checkpoint: 'd23_1730_results' },
         { title: { text: '17:30 ST', sub: 'Results', size: 'small', ms: 1000, pass: true, wait: 1100 } },
         // [opening redesign 2026-11-15] The 17:30 outcomes are summarised in the Journal (report_end: status, confirmed
         // result and risk per task). The spoken readouts that repeated it (end_extra_done, end_extra_declined, end_sc_done,
@@ -336,6 +344,8 @@ window.VOYAGE_CONTENT = {
         { id: 'marek', x: 76, bottom: 0, h: 64, prop: 'thermos' }
       ],
       onFirstEnter: [
+        // [Save/Load stage 2] Checkpoint (§5.10): nothing new is committed here; a place to resume before the route is chosen.
+        { checkpoint: 'd23_1800_meridian' },
         // [11-20] A new stage of the day: the place is the large word, the time the small line above it.
         { title: { kicker: '18:00 ST', text: 'POINT MERIDIAN', sub: 'Choose the route', ms: 1900, pass: true, wait: 600 } },
         { dialogue: 'route_base' },
@@ -351,10 +361,17 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'route_engine_open', if: '!sc_done' },
         { dialogue: 'route_radio', if: 'radio_checkin' },
         { chart: 'route' },
+        // [Save/Load stage 2] Checkpoint (§5.10): the route is committed. The line below is chosen by its flag.
+        { checkpoint: 'd23_route_committed' },
         { dialogue: 'route_go_outer', if: 'route_outer' },
         { dialogue: 'route_go_inner', if: 'route_inner' },
-        { endSlice: { kicker: '18:00 ST · Point Meridian', text: 'OUTER PELAGIC ROUTE', sub: 'Course set for the open sea · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_outer'] }, if: 'route_outer' },
-        { endSlice: { kicker: '18:00 ST · Point Meridian', text: 'SHERRARD SOUND', sub: 'Course set for the inner channel · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_inner'] }, if: 'route_inner' }
+        // [Save/Load stage 2] The end of the day is one transaction (endDay: the record of the day), then the card that
+        // shows it (endCard: presentation only, same texts as before). The checkpoint between them is added with the others.
+        { endDay: 'd23' },
+        // [Save/Load stage 2] Checkpoint (§5.10): Day 23 has ended and its record is made. What follows only shows it.
+        { checkpoint: 'd23_ended' },
+        { endCard: { kicker: '18:00 ST · Point Meridian', text: 'OUTER PELAGIC ROUTE', sub: 'Course set for the open sea · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_outer'] }, if: 'route_outer' },
+        { endCard: { kicker: '18:00 ST · Point Meridian', text: 'SHERRARD SOUND', sub: 'Course set for the inner channel · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_inner'] }, if: 'route_inner' }
       ],
       hotspots: []
     }
