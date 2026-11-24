@@ -294,12 +294,50 @@ with sync_playwright() as p:
     ck('F13 the checkpoint inside the run2 list of t_a (ignored at run time, E5) is now reported by Voyage.checkpoints(): NOT_IN_ENTRY_LIST, with the scene, the list, the position and the action it sits in; it is not among the accepted markers',
        nest == [{'id': 'cp_nested', 'where': {'scene': 't_a', 'list': 'onFirstEnter', 'index': 2, 'inside': 'run2'}, 'problem': 'NOT_IN_ENTRY_LIST'}] and not any(x['id'] == 'cp_nested' for x in c1['found']), c1)
     c2 = pn.evaluate("""() => { const C = Voyage.content, S = C.scenes, base = { period: 'present', day: 'Day 30', place: 'Test', time: '10:00 ST', art: S.d23_mess.art, audio: {}, actors: [] };
-      S.t_n = Object.assign({}, base, { onFirstEnter: [{ checkpoint: 'cp_ok1' }, { coach: { then: [{ wait: 1 }, { run2: [{ checkpoint: 'cp_deep' }] }] } }, { say: 'x', checkpoint: 'cp_ok2' }], onEnter: [{ checkpoint: 'cp_ok3' }, { choice: { options: [{ label: 'a', do: [{ checkpoint: 'cp_option' }] }] } }],
+      S.t_n = Object.assign({}, base, { onFirstEnter: [{ checkpoint: 'cp_ok1' }, { coach: { then: [{ wait: 1 }, { run2: [{ checkpoint: 'cp_deep' }] }] } }, { checkpoint: 'cp_ok2', if: 'x' }], onEnter: [{ checkpoint: 'cp_ok3' }, { choice: { options: [{ label: 'a', do: [{ checkpoint: 'cp_option' }] }] } }],
         onLeave: [{ checkpoint: 'cp_other_field' }], hotspots: [{ id: 'h', label: 'T', rect: [1, 1, 2, 2], onClick: [{ run2: [{ checkpoint: 'cp_hs_deep' }] }] }] });
       C.dialogues.t_dlg = { lines: [{ who: 'SAM', text: 'x', do: [{ checkpoint: 'cp_line' }], choices: [{ text: 'y', do: [{ run2: [{ checkpoint: 'cp_choice_deep' }] }] }] }] };
       const r = Voyage.checkpoints(); return { found: r.found.filter(x => x.scene === 't_n').map(x => x.id + '@' + x.list + '#' + x.index), bad: r.problems.filter(x => /^cp_(deep|option|other_field|hs_deep|line|choice_deep)$/.test(x.id)).map(x => x.id + ':' + x.problem).sort(), okAsBad: r.problems.filter(x => /^cp_ok/.test(x.id)).length }; }""")
     ck('F14 the rule is unchanged (only a direct item of onFirstEnter / onEnter is a marker) and everything else is reported wherever it sits: two levels down inside actions, in an option list of an action, in another scene field, nested in a hotspot list, in a dialogue line and nested under a dialogue choice',
        c2 == {'found': ['cp_ok1@onFirstEnter#0', 'cp_ok2@onFirstEnter#2', 'cp_ok3@onEnter#0'], 'bad': ['cp_choice_deep:NOT_IN_ENTRY_LIST', 'cp_deep:NOT_IN_ENTRY_LIST', 'cp_hs_deep:NOT_IN_ENTRY_LIST', 'cp_line:NOT_IN_ENTRY_LIST', 'cp_option:NOT_IN_ENTRY_LIST', 'cp_other_field:NOT_IN_ENTRY_LIST'], 'okAsBad': 0}, c2); ck('F no page errors (static)', not pn.errs, pn.errs); cxn.close(); br.close()
-    NEW = R[N0:]
-print(f'\nreview-fix checks (F): {sum(NEW)} passed, {len(NEW) - sum(NEW)} failed   ·   original checks (E, R, V): {sum(R[:N0])} passed, {N0 - sum(R[:N0])} failed')
+    # ══ G · the shape of a marker (final checkpoint validation correction; counted separately below) ══
+    N1 = len(R); br = p.chromium.launch()
+    SC3 = """() => { const S = Voyage.content.scenes, base = { period: 'present', day: 'Day 30', place: 'Test', time: '10:00 ST', art: S.d23_mess.art, audio: {}, actors: [], hotspots: [] }; window.__sink = [];
+      Voyage.onCheckpoint(c => window.__sink.push(c.checkpoint));
+      S.t_g = Object.assign({}, base, { onFirstEnter: [{ set: { inspected: true }, checkpoint: 'cp_inspected' }, { checkpoint: 'cp_first_key', set: { never_runs: true } }, { checkpoint: 'cp_plain' }, { set: { g_yes: true } },
+        { checkpoint: 'cp_cond', if: 'g_yes' }, { checkpoint: 'cp_cond_off', if: 'g_no' }, { set: { g_after: true } }], onEnter: [{ set: { g_enter: true } }] }); }"""
+    cxg, pg = fresh(br, URL + '?start=t_g#en'); pg.evaluate(SC3); c = pg.evaluate("Voyage.checkpoints()")
+    mine = lambda xs: [x for x in xs if x.get('scene') == 't_g' or (x.get('where') or {}).get('scene') == 't_g']
+    ck('G1 static: { set, checkpoint } is NOT a marker and is reported (MIXED_ACTION, with scene, list and position), whichever key comes first; a standalone { checkpoint } and one with only an `if` are the accepted markers',
+       [(x['id'], x['list'], x['index']) for x in mine(c['found'])] == [('cp_plain', 'onFirstEnter', 2), ('cp_cond', 'onFirstEnter', 4), ('cp_cond_off', 'onFirstEnter', 5)]
+       and [(x['id'], x['problem'], x['where']) for x in mine(c['problems'])] == [('cp_inspected', 'MIXED_ACTION', {'index': 0, 'scene': 't_g', 'list': 'onFirstEnter'}), ('cp_first_key', 'MIXED_ACTION', {'index': 1, 'scene': 't_g', 'list': 'onFirstEnter'})], (mine(c['found']), mine(c['problems'])))
+    pg.click('#start button'); pg.wait_for_function("Voyage.state.flags.g_enter === true && !Voyage.state.busy", timeout=30000); pg.wait_for_timeout(200)
+    o = pg.evaluate("({ sink: window.__sink, flags: Voyage.state.flags, reached: Voyage.log.events.filter(e => e.type === 'checkpoint_reached').map(e => e.id), ignored: Voyage.log.events.filter(e => e.type === 'checkpoint_ignored').map(e => [e.id, e.reason]) })")
+    ck('G2 at run time the same rule: the mixed object runs its `set` and reports no checkpoint; with `checkpoint` written first it is ignored and logged (MIXED_ACTION), never offered as a place to resume; the standalone marker and the conditional one whose condition holds reach the sink, the one whose condition fails does not; the list runs to its end',
+       o['sink'] == ['cp_plain', 'cp_cond'] and o['reached'] == ['cp_plain', 'cp_cond'] and o['ignored'] == [['cp_first_key', 'MIXED_ACTION']] and o['flags'] == {'inspected': True, 'g_yes': True, 'g_after': True, 'g_enter': True} and not pg.errs, (o, pg.errs)); cxg.close()
+    cxg, pg = fresh(br, URL + '#en'); pg.evaluate(SC3); pg.evaluate("Voyage.log.start(); Voyage.state.started = true; Voyage.state.visited.t_g = true; document.getElementById('start').hidden = true")
+    bad = pg.evaluate("""(async () => { const o = []; for (const id of ['cp_inspected', 'cp_first_key']) o.push((await Voyage.restoreScene({ kind: 'marker', scene: 't_g', list: 'onFirstEnter', checkpoint: id })).reason);
+      return [o, Voyage.state.scene, Voyage.log.events.length, Object.keys(Voyage.state.flags).length]; })()""")
+    r = pg.evaluate("Voyage.restoreScene({ kind: 'marker', scene: 't_g', list: 'onFirstEnter', checkpoint: 'cp_cond' })"); pg.wait_for_timeout(200); fl = pg.evaluate("Voyage.state.flags")
+    ck('G3 Scene.cursorProblem / Scene.restore: a cursor naming either mixed object is refused (UNKNOWN_CHECKPOINT) and changes nothing; a cursor at the conditional marker is accepted and continues with the action after it, then onEnter',
+       bad[0] == ['UNKNOWN_CHECKPOINT', 'UNKNOWN_CHECKPOINT'] and bad[2:] == [0, 0] and r['ok'] and fl == {'g_after': True, 'g_enter': True} and not pg.errs, (bad, r, fl, pg.errs)); cxg.close()
+    # boot preflight: the fixture's cursor names a mixed object / a real marker in the resumed scene
+    def boot_cursor(inject):
+        cxb, pg = fresh(br, URL + '#en'); fxc = json.loads(json.dumps(fx)); fxc['cursor'] = {'kind': 'marker', 'scene': 'd24_inner', 'list': 'onEnter', 'checkpoint': 'cp_boot_test'}; put(pg, fxc); pg.close()
+        pg = load(cxb); pg.evaluate("(a) => { const sc = Voyage.content.scenes.d24_inner; sc.onEnter = [a].concat(sc.onEnter || []); }", inject)
+        r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(400); s = pg.evaluate(LIVE); e = pg.errs; cxb.close(); return r, s, e
+    r1, s1, e1 = boot_cursor({'set': {'boot_mixed': True}, 'checkpoint': 'cp_boot_test'}); r2, s2, e2 = boot_cursor({'checkpoint': 'cp_boot_test', 'if': 'never_set'})
+    ck('G4 boot preflight: a record whose cursor names a mixed object is refused as INVALID_RECORD (cursor: unknown checkpoint) before anything is applied (no session, no event, nothing active); the same record with a real conditional marker there resumes',
+       r1['ok'] is False and r1['reason'] == 'INVALID_RECORD' and r1['discard'] is False and 'unknown checkpoint' in str(r1['errors']) and UNTOUCHED(s1) and not e1 and r2['ok'] is True and s2['status']['active'] and s2['scene'] == 'd24_inner' and not e2, (r1, r2, e1, e2))
+    cxg, pg = fresh(br, URL + '#en')
+    d = pg.evaluate("""() => { const S = Voyage.content.scenes, base = { period: 'present', day: 'Day 30', place: 'Test', time: '10:00 ST', art: S.d23_mess.art, audio: {}, actors: [], hotspots: [] };
+      const nest = (n, id) => { let v = [{ checkpoint: id }]; for (let i = 0; i < n; i++) v = [{ run2: v }]; return v[0]; };
+      S.t_deep = Object.assign({}, base, { onFirstEnter: [nest(3, 'cp_shallow'), nest(20, 'cp_abyss'), { checkpoint: 'cp_top' }] });
+      const r = Voyage.checkpoints(), at = x => (x.where || {}).scene === 't_deep'; return { found: r.found.filter(x => x.scene === 't_deep').map(x => x.id), problems: r.problems.filter(at).map(x => [x.id, x.problem, x.where.index, x.where.inside]) }; }""")
+    ck('G5 depth: a marker nested within the supported depth is reported where it is (NOT_IN_ENTRY_LIST); one nested beyond it is not passed over in silence: that subtree is reported as TOO_DEEP at its entry-list position, so the content cannot validate as clean; the top-level marker next to them is still accepted',
+       d == {'found': ['cp_top'], 'problems': [['cp_shallow', 'NOT_IN_ENTRY_LIST', 0, 'run2'], [None, 'TOO_DEEP', 1, 'run2']]} and not pg.errs, d)
+    prod = pg.evaluate("(() => { delete Voyage.content.scenes.t_deep; return Voyage.checkpoints(); })()")
+    ck('G6 the production content still validates clean under the stricter scan: no marker, no problem (nothing in it is deeper than the scan follows)', prod == {'found': [], 'problems': []}, prod); cxg.close(); br.close()
+    NEW = R[N0:N1]; FIN = R[N1:]
+print(f'\nmarker-shape checks (G): {sum(FIN)} passed, {len(FIN) - sum(FIN)} failed   ·   review-fix checks (F): {sum(NEW)} passed, {len(NEW) - sum(NEW)} failed   ·   original checks (E, R, V): {sum(R[:N0])} passed, {N0 - sum(R[:N0])} failed')
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

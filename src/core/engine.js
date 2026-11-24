@@ -234,21 +234,30 @@
   }
   // { checkpoint: '<id>' }: everything before it in this entry list is complete. Tells the injected sink where a save
   // could resume ({ kind: 'marker', scene, list, checkpoint }). Anywhere else it does nothing and says so in the log.
+  /* The ONE definition of a checkpoint marker: a plain action object that is nothing but the marker, { checkpoint: '<id>' }
+     with a nonempty string id, optionally with an `if`. run() executes one action key per object, so an object that also
+     carries another key ({ set: …, checkpoint: … }) is some other action or half of two, never a marker. Used by the
+     static scan, by the cursor checks (Scene.cursorProblem, the boot preflight), by Scene.restore and by the action. */
+  const isMarker = a => !!a && typeof a === 'object' && !Array.isArray(a) && typeof a.checkpoint === 'string' && a.checkpoint !== '' && Object.keys(a).every(k => k === 'checkpoint' || k === 'if');
+  const markerIs = (a, id) => isMarker(a) && a.checkpoint === id;
+  const SCAN_DEPTH = 12;   // how far the static scan follows nested data; anything deeper is reported, not skipped
   registerAction('checkpoint', (id, a, ctx, f) => {
-    const why = typeof id !== 'string' || !id ? 'NO_ID' : !f || f.kind !== 'entry' ? 'NOT_IN_ENTRY_LIST' : f.scene !== State.scene ? 'NOT_CURRENT_SCENE' : null;
+    const why = typeof id !== 'string' || !id ? 'NO_ID' : !isMarker(a) ? 'MIXED_ACTION' : !f || f.kind !== 'entry' ? 'NOT_IN_ENTRY_LIST' : f.scene !== State.scene ? 'NOT_CURRENT_SCENE' : null;
     if (why) { console.warn('[voyage] checkpoint ignored', id, why); Log.log('checkpoint_ignored', { id: typeof id === 'string' ? id : null, reason: why }); return; }
     const cursor = { kind: 'marker', scene: f.scene, list: f.list, checkpoint: id };
     Log.log('checkpoint_reached', { id, list: f.list });
     if (Frames.sink) { try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } }
   });
-  // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice and markers outside the
-  // top level of a scene entry list (hotspots, dialogue lines). Read-only; used by the tests and, later, by the loader.
+  // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice, markers outside the
+  // top level of a scene entry list (hotspots, dialogue lines, nested lists), objects that mix a checkpoint with another
+  // action (MIXED_ACTION) and data nested too deep to be checked (TOO_DEEP). Read-only; used by the tests and, later, by the loader.
   function checkpoints() {
     const found = [], problems = [], seen = {};
     // Anything that carries a `checkpoint` key anywhere inside `v` is a marker in the wrong place: inside a hotspot, a
     // dialogue line, or a list handed to another action ({ someAction: [ … { checkpoint } … ] }). Plain data is walked
     // as it is; no action is interpreted.
-    const deep = (v, where, depth) => { if (!v || typeof v !== 'object' || depth > 12) return;
+    const deep = (v, where, depth) => { if (!v || typeof v !== 'object') return;
+      if (depth > SCAN_DEPTH) { problems.push({ id: null, where, problem: 'TOO_DEEP' }); return; }   // not checked below here: say so
       if (!Array.isArray(v) && 'checkpoint' in v) problems.push({ id: v.checkpoint, where, problem: 'NOT_IN_ENTRY_LIST' });
       (Array.isArray(v) ? v : Object.keys(v).map(k => v[k])).forEach(x => deep(x, where, depth + 1)); };
     Object.keys(C.scenes || {}).forEach(sid => { const sc = C.scenes[sid] || {};
@@ -257,7 +266,8 @@
         const where = { scene: sid, list: n };
         (Array.isArray(sc[n]) ? sc[n] : []).forEach((a, i) => { if (!a || typeof a !== 'object') return;
           if ('checkpoint' in a) { const id = a.checkpoint;
-            if (typeof id !== 'string' || !id) problems.push({ id, where, problem: 'NO_ID' });
+            if (Object.keys(a).some(k => k !== 'checkpoint' && k !== 'if')) problems.push({ id, where: Object.assign({ index: i }, where), problem: 'MIXED_ACTION' });
+            else if (!isMarker(a)) problems.push({ id, where, problem: 'NO_ID' });
             else { if (seen[id]) problems.push({ id, where, problem: 'DUPLICATE_ID' }); seen[id] = true; found.push({ id, scene: sid, list: n, index: i }); } }
           Object.keys(a).forEach(k => { if (k !== 'checkpoint') deep(a[k], { scene: sid, list: n, index: i, inside: k }, 0); }); }); }); });
     Object.keys(C.dialogues || {}).forEach(did => deep(C.dialogues[did], { dialogue: did }, 0));
@@ -1487,7 +1497,7 @@
       if (State.visited[cur.scene] !== true) return 'SCENE_NOT_VISITED';
       if (cur.kind === 'marker') {
         if (cur.list !== 'onFirstEnter' && cur.list !== 'onEnter') return 'UNKNOWN_LIST';
-        const n = (sc[cur.list] || []).filter(a => a && a.checkpoint === cur.checkpoint).length;
+        const n = (sc[cur.list] || []).filter(a => markerIs(a, cur.checkpoint)).length;
         if (typeof cur.checkpoint !== 'string' || !cur.checkpoint || n === 0) return 'UNKNOWN_CHECKPOINT';
         if (n > 1) return 'DUPLICATE_CHECKPOINT';
       }
@@ -1511,7 +1521,7 @@
       // the answer, the frames are already closed (run), and the busy flag is always cleared.
       let failed = null;
       try {
-        if (cur.kind === 'marker') await this.continueEntry(id, cur.list, sc[cur.list].findIndex(a => a && a.checkpoint === cur.checkpoint) + 1);
+        if (cur.kind === 'marker') await this.continueEntry(id, cur.list, sc[cur.list].findIndex(a => markerIs(a, cur.checkpoint)) + 1);
       } catch (err) { failed = err; console.error('[voyage] scene restore failed', err); }
       State.busy = false;
       if (failed) return { ok: false, reason: 'ERROR', error: String(failed && failed.message || failed) };
@@ -2145,7 +2155,7 @@
       const day = dayOfScene(cur.scene);
       if (sv.authority === 'CAMPAIGN' && !(day != null && day >= 24)) bad('cursor: a prologue or Day 23 scene cannot be resumed under the Campaign State');
       if (cur.kind === 'marker') { const l = (cur.list === 'onFirstEnter' || cur.list === 'onEnter') ? (C.scenes[cur.scene][cur.list] || []) : null;
-        if (!l || l.filter(a => a && a.checkpoint === cur.checkpoint).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
+        if (!l || l.filter(a => markerIs(a, cur.checkpoint)).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
     }
     const VD = window.VoyageDays, K = window.VoyageCampaign;
     if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
