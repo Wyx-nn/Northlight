@@ -2208,8 +2208,9 @@
       // a guidance step comes back only with a rest cursor, in the scene it was showing in, naming things that exist
       const hot = (scene, id) => id == null || ((C.scenes[scene] || {}).hotspots || []).some(h => h.id === id) || ((C.scenes[scene] || {}).actors || []).some(a => a.id === id || a.hotspot === id);
       const okGuide = g => plain(g) && typeof g.id === 'string' && C.prompts && C.prompts[g.id] != null && (g.target == null || typeof g.target === 'string') && (g.tour == null || (Array.isArray(g.tour) && g.tour.every(x => typeof x === 'string')));
+      const okTour = g => g.tour == null || g.tour.every(x => hot(g.scene, x));
       const g = sv.engine.guide, gn = sv.engine.guideNext, cs = plain(sv.cursor) ? sv.cursor : {};
-      if (g != null && !(okGuide(g) && typeof g.scene === 'string' && C.scenes[g.scene] && hot(g.scene, g.target))) bad('engine.guide');
+      if (g != null && !(okGuide(g) && typeof g.scene === 'string' && C.scenes[g.scene] && hot(g.scene, g.target) && okTour(g))) bad('engine.guide');
       if (gn != null && !(plain(gn) && okGuide(gn.o) && typeof gn.scene === 'string' && C.scenes[gn.scene] && typeof gn.armed === 'boolean')) bad('engine.guideNext');
       if ((g != null || gn != null) && cs.kind !== 'rest') bad('engine.guide: only with a rest cursor');
       if (g != null && g.scene !== cs.scene) bad('engine.guide: another scene than the cursor');

@@ -1,0 +1,396 @@
+"""Save/Load stage 2: gameplay state out and back (docs/save-load-architecture.md, section 11, groups A and B).
+
+Every record here is written by the GAME'S OWN serializer (Voyage.saveState(), called at a checkpoint) and only wrapped
+by the test in the envelope the stage 1 boot path accepts (format, save_version, origin 'test-fixture'). "Reload" is
+always a real one: the page is closed and a new page is opened, so every module variable is lost and only storage
+survives. The last part closes the whole browser and starts it again on the same profile.
+
+This is not a player save: the game still cannot write one, and nothing here shows that Save / Continue works for a player.
+
+A  Day 23 and the prologue        B  the handoff and the Campaign State        X  wrong records        R  browser closed
+(A15, the nine settlement plans against the recorded baseline, is its own suite: save_load_settlement.)"""
+import json, pathlib, shutil, tempfile
+from playwright.sync_api import sync_playwright
+HERE = pathlib.Path(__file__).parent
+exec(open(HERE / '_helpers.py').read())
+KEY = 'northlight.test.fixture'
+RUNP = 'voyage.d23.run.'
+# The sink a checkpoint is reported to: the game's serializer is asked for the state, the test adds the envelope and
+# keeps it in storage under the checkpoint's id. Window events and morale pulses are counted from the first frame.
+SINK = """window.__saves = {}; window.__refused = []; window.__win = []; window.__pulse = 0; window.__rej = [];
+  ['voyage:campaign', 'voyage:restored'].forEach(n => window.addEventListener(n, e => window.__win.push([n, e.detail && e.detail.type || null])));
+  window.addEventListener('unhandledrejection', e => window.__rej.push(String(e.reason)));
+  window.__wrap = st => Object.assign({ format: 'northlight.save', save_version: 1, origin: 'test-fixture' }, st);
+  const arm = () => { if (!window.Voyage || !Voyage.onCheckpoint) return setTimeout(arm, 5);
+    Voyage.onCheckpoint(c => { const r = Voyage.saveState(); if (!r.ok) return window.__refused.push([c.checkpoint, r.reason, r.why]);
+      const rec = window.__wrap(r.state); window.__saves[c.checkpoint] = rec; try { localStorage.setItem('nl.t.' + c.checkpoint, JSON.stringify(rec)); } catch (e) {} }); };
+  document.addEventListener('DOMContentLoaded', () => { arm(); const b = document.getElementById('hud-morale'); if (b) new MutationObserver(() => { if (b.classList.contains('is-up') || b.classList.contains('is-down')) window.__pulse++; }).observe(b, { attributes: true, attributeFilter: ['class'] }); });"""
+SNAP = """() => { const K = VoyageCampaign, S = Voyage.state, sh = n => !!(n && !n.hidden && n.getClientRects().length), tl = document.getElementById('title');
+  return { days: JSON.parse(JSON.stringify(VoyageDays.S)), persistent: JSON.parse(JSON.stringify(Voyage.persistent)), cards: VoyageCards.serialize(), ledger: VoyageDays.ledger().map(e => e.id), outbox: VoyageDays.outbox(),
+    world: JSON.parse(JSON.stringify(VoyageWorld)), flags: JSON.parse(JSON.stringify(S.flags)), visited: Object.keys(S.visited).sort(), onboarding: JSON.parse(JSON.stringify(S.onboarding)), docs: JSON.parse(JSON.stringify(S.docs)),
+    guide: S.guide ? S.guide.id : null, guideNext: S.guideNext ? S.guideNext.o.id : null, lit: [...document.querySelectorAll('#scene-motion .is-guide, #scene-motion .is-tour')].map(n => n.dataset.id).sort(),
+    scene: S.scene, started: S.started, ended: S.ended, busy: S.busy, frames: Voyage.frames().length, halted: Voyage.halted(), session: Voyage.log.session, ev: Voyage.log.events.map(e => e.type),
+    campaign: K.handoffStatus().active ? JSON.stringify(K.serialize(K.active())) : null, active: K.handoffStatus().active, morale: [VoyageMorale.value, VoyageMorale.band], pulse: window.__pulse, win: window.__win.slice(),
+    reveal: document.getElementById('evidence-reveal').open, stamps: document.querySelectorAll('.stamp').length, count: ((document.querySelector('#btn-journal .cb-count') || {}).textContent || '0').trim(),
+    title: sh(tl) ? tl.innerText.replace(/\\s+/g, ' ').trim() : null, d24btn: !!document.querySelector('#title [data-d24]'), recapbtn: !!document.querySelector('#title [data-recap]'), recap: !document.getElementById('cb-recap').hidden,
+    runs: Object.keys(localStorage).filter(k => k.startsWith('voyage.d23.run.')).sort(), vnow: Voyage.voyageNow(), lnow: Voyage.log.now(), hs: [...document.querySelectorAll('#scene-motion [data-id]')].map(h => h.dataset.id), rej: window.__rej.slice(),
+    dlgs: Voyage.log.events.filter(e => e.type === 'dialogue_start').map(e => e.dialogue), boards: Voyage.log.events.filter(e => e.type === 'chart_open').map(e => e.mode), refused: Voyage.log.events.filter(e => e.type === 'transaction_refused').map(e => [e.txn, e.reason]) }; }"""
+GAMEPLAY = {'scene_enter', 'scene_exit', 'run_turn', 'resolution', 'outcome', 'revision_decision', 'revision_shown', 'route_commit', 'slice_end', 'card_obtained', 'evidence_discovered', 'campaign_transaction', 'assign', 'morale_event'}
+def newpage(cx, url, sink=True):
+    pg = cx.new_page(); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e)))
+    if sink: pg.add_init_script(SINK)
+    pg.goto(url); pg.wait_for_timeout(450); return pg
+def context(br, world='LATENT_SLACK'):
+    cx = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+    if world: cx.add_init_script("try { if (!localStorage.getItem('voyage.d23.world')) localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '12345', hold2: '%s' })); } catch (e) {}" % world)
+    return cx
+def start(cx, q='?start=d23_brief', lang='en'):
+    pg = newpage(cx, URL + q + '#' + lang); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button'); return pg
+def saved(pg, cp, wait=True):
+    if wait: pg.wait_for_function("k => !!window.__saves[k]", arg=cp, timeout=60000)
+    return pg.evaluate("k => window.__saves[k] || null", cp)
+def rest_save(pg):
+    try: pg.wait_for_function("!Voyage.ambient.run && !Voyage.title.cur", timeout=40000)   # spoken lines and passing titles end by themselves; a rest record waits for them
+    except Exception: pass
+    pg.wait_for_timeout(200); r = pg.evaluate("(() => { const r = Voyage.saveState(); return r.ok ? { ok: true, rec: window.__wrap(r.state) } : r; })()"); return r
+def resume(cx, rec, lang='en', call=True, settle=900):
+    """The page is closed already: write the record to the fixture key from a plain page, close that, open the resume page."""
+    pg = newpage(cx, URL + '#' + lang, sink=False); pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, json.dumps(rec)]); pg.close()
+    pg = newpage(cx, URL + '?fixture=1#' + lang); pg.boot = pg.evaluate("({ mode: VoyageBoot.mode, reason: VoyageBoot.reason })")
+    if call: pg.evaluate("() => { window.__r = 'pending'; Voyage.resumeFromBoot().then(r => { window.__r = r; }); }"); pg.wait_for_timeout(settle)
+    return pg
+def snap(pg): return pg.evaluate(SNAP)
+J = lambda o: json.dumps(o, sort_keys=True, ensure_ascii=False)
+def days_equal(rec, live, ignore=()):
+    a = json.loads(json.dumps(rec['days'])); b = json.loads(json.dumps(live['days']))
+    for k in a:
+        for f in ignore: a[k].pop(f, None); b[k].pop(f, None)
+    return [k + '.' + f for k in a for f in a[k] if J(a[k][f]) != J(b[k].get(f))]
+# ── play, in stages that also work when the page was resumed part-way ──
+def to_bridge(pg): until(pg, lambda s: s['scene'] == 'd23_bridge' and not s['busy'] and s['hs'] and not s['dlg'])
+def plan_and_run(pg, plan):
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+    for c, tk in plan: pg.click(f'.cb-crew[data-crew="{c}"]'); pg.wait_for_timeout(60); pg.click(f'.cb-slot[data-task="{tk}"].can-drop:not(.is-filled) >> nth=0'); pg.wait_for_timeout(60)
+    pg.click('[data-act="run"]'); pg.wait_for_timeout(200)
+    if st(pg)['sheet']: pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(300)
+def report_mid(pg): until(pg, lambda s: s['board'] == 'report_mid'); pg.wait_for_timeout(600)
+def decide(pg, accept):
+    pg.click('[data-act="continue"]'); pg.wait_for_timeout(300)
+    s = until(pg, lambda s: s['board'] in ('revise', 'report_end')); offered = s['board'] == 'revise'
+    if offered:
+        pg.wait_for_timeout(500)
+        if accept: pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(200); pg.click('[data-act="confirm"]')
+        else: pg.click('[data-act="keep"]')
+        pg.wait_for_timeout(300)
+    return offered
+def to_route_board(pg):
+    until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(600); pg.click('#cb [data-act="continue"]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'route'); pg.wait_for_timeout(600)
+def choose_route(pg, route):
+    pg.click(f'button[data-route="{route}"]'); pg.wait_for_timeout(200); pg.click('[data-act="route_commit"]'); pg.wait_for_timeout(300); pg.click('#cb-confirm [data-go]')
+def to_end_card(pg): until(pg, lambda s: pg.evaluate("Voyage.state.ended === true && !!document.querySelector('#title [data-d24]')")); pg.wait_for_timeout(500)
+def to_day24(pg):
+    if pg.evaluate("!document.getElementById('cb-recap').hidden"): pg.click('#cb-recap [data-close]'); pg.wait_for_timeout(300)
+    pg.click('#title [data-d24]'); pg.wait_for_function("/^d24_/.test(Voyage.state.scene || '')", timeout=60000)
+def note_close(pg):
+    for _ in range(8):
+        if pg.evaluate("(() => { const n = document.getElementById('note'); return !!(n && !n.hidden); })()"): pg.keyboard.press('Space'); pg.wait_for_timeout(250)
+        else: break
+def take(pg, hotspot):
+    """Use a hotspot that shows a document and files a card; close whatever it opened and wait for the room to be free."""
+    pg.click(f'#scene-motion [data-id="{hotspot}"]'); pg.wait_for_timeout(500)
+    for _ in range(60):
+        s = pg.evaluate("({ note: !document.getElementById('note').hidden, di: !(document.getElementById('docinsp') || { hidden: true }).hidden, rev: document.getElementById('evidence-reveal').open, stamp: !!document.querySelector('.stamp'), busy: Voyage.state.busy })")
+        if not (s['note'] or s['di'] or s['rev'] or s['stamp'] or s['busy']): break
+        if s['di']: pg.keyboard.press('Escape')
+        elif s['note']: pg.keyboard.press('Space')
+        pg.wait_for_timeout(300)
+    else: raise RuntimeError('take ' + hotspot + ': ' + json.dumps(s))
+    pg.wait_for_timeout(300)
+def journal_read(pg, card, worry, att, words):
+    pg.click('#btn-journal'); pg.wait_for_selector('#cb-journal:not([hidden])'); pg.wait_for_timeout(400)
+    if not pg.query_selector('#cb-journal [data-jrec]'): pg.click('#cb-journal [data-jtab="records"]'); pg.wait_for_timeout(300)
+    pg.click(f'#cb-journal [data-jrec="{card}"]'); pg.wait_for_timeout(300)
+    pg.click('#cb-journal [data-jread="edit"]'); pg.wait_for_timeout(250); pg.click(f'#cb-journal [data-jw="{worry}"]'); pg.wait_for_timeout(80); pg.click(f'#cb-journal [data-ja="{att}"]'); pg.wait_for_timeout(80)
+    pg.fill('#jr-words', words); pg.wait_for_timeout(80); pg.click('#cb-journal [data-jread="save"]'); pg.wait_for_timeout(350)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    if pg.evaluate("!document.getElementById('cb-journal').hidden"): pg.click('#cb-journal [data-close], #cb-journal [data-jclose]'); pg.wait_for_timeout(300)
+def play_day23(cx, plan='A', accept=True, route='SHERRARD_SOUND', lang='en', day24=True):
+    """One uninterrupted Day 23 (to the Day 24 opening). Every marker it passes leaves its record in storage."""
+    pg = start(cx, lang=lang); to_bridge(pg); plan_and_run(pg, PLANS[plan]); report_mid(pg); offered = decide(pg, accept); to_route_board(pg); choose_route(pg, route); to_end_card(pg)
+    if day24: to_day24(pg); pg.wait_for_function("k => !!window.__saves[k]", arg='d24_inner_open' if route == 'SHERRARD_SOUND' else 'd24_outer_open', timeout=30000); pg.wait_for_timeout(300)
+    return pg, offered
+
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    # ══ A18 · static rules over the content ══════════════════════════════════════════════════════════
+    cx = context(br); pg = newpage(cx, URL + '#en')
+    stat = pg.evaluate("""() => { const C = Voyage.content, cps = Voyage.checkpoints(), out = { found: cps.found, problems: cps.problems, afterGoto: [], gotoAndEnter: [], twoDecisions: [], decisionsNoMarker: [] };
+      const marker = a => a && typeof a.checkpoint === 'string' && Object.keys(a).every(k => k === 'checkpoint' || k === 'if');
+      const decision = a => a && (a.chart === 'plan' || a.chart === 'revise' || a.chart === 'route');
+      const excl = (a, b) => { const A = [].concat(a.if || []), B = [].concat(b.if || []); return A.some(x => B.includes(x[0] === '!' ? x.slice(1) : '!' + x)); };
+      Object.keys(C.scenes).forEach(id => { const sc = C.scenes[id];
+        ['onFirstEnter', 'onEnter'].forEach(n => { const L = sc[n] || []; let since = 0;
+          L.forEach((a, i) => { if ('goto' in a) L.slice(i + 1).forEach(b => { if (!excl(a, b)) out.afterGoto.push(id + '.' + n); });
+            if (marker(a)) since = 0; if (decision(a)) { since++; if (since > 1) out.twoDecisions.push(id + '.' + n); } }); });
+        if ((sc.onFirstEnter || []).some(a => 'goto' in a) && (sc.onEnter || []).length) out.gotoAndEnter.push(id);
+        (sc.hotspots || []).forEach(h => (h.onClick || []).forEach((a, i) => { if ('goto' in a && (h.onClick || []).slice(i + 1).some(b => !excl(a, b))) out.afterGoto.push(id + '#' + h.id); })); });
+      return out; }""")
+    ids = [x['id'] for x in stat['found']]
+    ck('A18 static: ten checkpoint ids, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 10 and len(set(ids)) == 10 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
+    ck('A18 static: nothing can run after a goto in any scene entry list or hotspot list (only actions whose condition excludes the goto\'s follow one), and no scene that leaves by goto from onFirstEnter also has an onEnter', stat['afterGoto'] == [] and stat['gotoAndEnter'] == [], (stat['afterGoto'], stat['gotoAndEnter']))
+    ck('A18 static: no scene entry list lets the player take two decisions (plan, 14:10, route) without a marker between them', stat['twoDecisions'] == [], stat['twoDecisions'])
+    pg.close(); cx.close()
+
+    # ══ A1 · Day 23 at rest: evidence found and read, a Journal note written (Scenario A) ══════════════════
+    cx = context(br); pg = start(cx); to_bridge(pg)
+    s0 = rest_save(pg)
+    take(pg, 'night_log'); take(pg, 'weather_fax')
+    journal_read(pg, 'EV_NIGHT_LOG', 'knock', 'watch', 'Jonas heard it twice. Ask Sam before noon.')
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+    pg.click('.cb-crew[data-crew="SAM"]'); pg.wait_for_timeout(60); pg.click('.cb-slot[data-task="HOLD2"].can-drop:not(.is-filled) >> nth=0'); pg.wait_for_timeout(100)
+    blocked = pg.evaluate("Voyage.saveState()"); draft_live = pg.evaluate("VoyageDays.S.d23.assign.HOLD2.slice()")
+    pg.click('[data-act="back"]'); to_bridge(pg); pg.wait_for_timeout(300)
+    r1 = rest_save(pg); before = snap(pg); rec = r1.get('rec')
+    ck('A1 the serializer answers at rest (kind rest, the room, authority DAY23, no Campaign State) and refuses while the planning board is open', (s0.get('ok') or s0.get('reason') == 'NOT_AT_CHECKPOINT') and bool(r1.get('ok')) and rec['cursor'] == {'kind': 'rest', 'scene': 'd23_bridge'} and rec['authority'] == 'DAY23' and rec['campaign'] is None and blocked.get('ok') is False and blocked.get('reason') == 'NOT_AT_CHECKPOINT', (r1.get('reason'), blocked))
+    txt = json.dumps(rec, ensure_ascii=False)
+    ck('A1 what is written: the five-field world, both days, persistent, the full card records (order, seen_up_to, stampPlayed), the note the player typed; NOT the unconfirmed plan (Sam was on the board, the record has nobody placed), the event log, a board, or any narrative text or image',
+       sorted(rec['world']) == ['hold2', 'roll', 'seed', 'seedFixed', 'source'] and sorted(rec['days']) == ['d23', 'prologue'] and rec['cards']['order'][-2:] == ['EV_NIGHT_LOG', 'EV_OLD_FAX'] and 'seen_up_to' in rec['cards'] and rec['cards']['records']['EV_NIGHT_LOG']['stampPlayed'] is True
+       and rec['days']['d23']['reads'][-1]['words'] == 'Jonas heard it twice. Ask Sam before noon.' and draft_live == ['SAM'] and rec['days']['d23']['assign']['HOLD2'] == [] and rec['days']['d23']['plan']['visits'] == 1
+       and 'events' not in rec and 'log' not in rec and 'Night Watch Log' not in txt and 'data:image' not in txt and '.png' not in txt and rec['transactions'] == [] and rec['outbox'] == [], (rec['cards']['order'], rec['days']['d23']['assign']))
+    pg.close()
+    pg = resume(cx, rec); a = snap(pg); r = pg.evaluate("window.__r")
+    again = rest_save(pg); st2 = again.get('rec') or {}
+    same_state = {k: J(st2.get(k)) == J(rec[k]) for k in rec if k not in ('clock',)}
+    ck('A1 after a real reload the page is in the same room at rest, and the state the serializer writes there is identical to the record it was restored from, block by block (cursor, engine, persistent, world, days, cards, transactions, outbox); only the play clock has moved on',
+       r and r['ok'] and r['authority'] == 'DAY23' and a['scene'] == 'd23_bridge' and not a['busy'] and a['frames'] == 0 and again.get('ok') and all(same_state.values()) and st2['clock']['active_play_ms'] >= rec['clock']['active_play_ms'], (r, same_state))
+    ck('A1 evidence, Journal and guidance are back as they were: the same cards in the same order with their view counts, the unread count on the Journal button, the note, the hotspots, the same guidance step',
+       a['cards'] == before['cards'] and a['count'] == before['count'] and a['days']['d23']['reads'] == before['days']['d23']['reads'] and a['days']['d23']['opened'] == before['days']['d23']['opened'] and sorted(a['hs']) == sorted(before['hs']) and a['guide'] == before['guide'] and a['guideNext'] == before['guideNext'] and a['lit'] == before['lit'], (a['count'], before['count'], a['guide'], before['guide'], a['lit'], before['lit']))
+    ck('A1 nothing was awarded, played or counted again: no reveal, no stamp, no card_obtained / evidence_discovered / card_first_viewed, no scene_enter, no decision event; the new session starts with session_start (resumed), then session_resume and scene_restore; no morale pulse',
+       not a['reveal'] and a['stamps'] == 0 and not (set(a['ev']) & (GAMEPLAY | {'card_first_viewed', 'card_reveal_shown'})) and a['ev'][0] == 'session_start' and [e for e in a['ev'] if e in ('session_resume', 'scene_restore', 'campaign_restore')] == ['session_resume', 'scene_restore'] and a['pulse'] == 0 and a['win'] == [['voyage:restored', None]] and not pg.errs, (a['ev'], a['pulse'], pg.errs))
+    ck('A1 the hidden world is the recorded one in every consumer and was not rolled again (hidden_state marks it restored)', J(a['world']) == J(before['world']) and a['days']['d23']['hidden'] == before['days']['d23']['hidden'] and pg.evaluate("Voyage.log.events.find(e => e.type === 'hidden_state').restored === true") and pg.evaluate("JSON.stringify(Day23.world) === JSON.stringify(VoyageWorld)"), a['world'])
+    # play carries on: a card already held is not given again, a new one goes to the end, the Journal shows the note
+    take(pg, 'night_log'); n_after_old = pg.evaluate("Voyage.log.events.filter(e => e.type === 'card_obtained').length"); c = snap(pg)
+    ck('A1 play carries on from there: the room\'s hotspots work, and opening the night log again awards nothing (no second card_obtained, order and view counts as they were)', n_after_old == 0 and c['cards']['order'] == before['cards']['order'] and J(c['cards']['records']) == J(before['cards']['records']) and 'note_shown' in c['ev'], (n_after_old, c['ev']))
+    # the voyage clock: the plan board was first opened before the reload; it is confirmed now
+    plan_and_run(pg, PLANS['A']); report_mid(pg); d = snap(pg); snp = d['days']['d23']['plan']['snapshot']
+    stamps = [e['t'] for e in d['days']['d23']['evidence']]
+    ck('A1 voyage clock: stored times carry on from the recorded play time (they do not restart with the session), so the planning time taken across the reload is positive and no longer than the play time, new stamps are later than every old one, and the order of evidence by time is unchanged',
+       d['vnow'] >= rec['clock']['active_play_ms'] + d['lnow'] - 5 and 0 < snp['planning_ms'] <= d['vnow'] and d['days']['d23']['plan']['committedAt'] > rec['clock']['active_play_ms'] and stamps == sorted(stamps) and d['days']['d23']['midT'] > max(stamps[:len(rec['days']['d23']['evidence'])]) and d['days']['d23']['plan']['committedAt'] > d['lnow'], (snp['planning_ms'], d['vnow'], d['lnow'], rec['clock']))
+    ck('A1 the plan visit counted before the reload is kept (two visits in all) and the 14:00 settlement ran once', d['days']['d23']['plan']['visits'] == 2 and d['ledger'] == ['d23:plan_commit', 'd23:settle:mid'] and d['ev'].count('resolution') == 1, (d['days']['d23']['plan']['visits'], d['ledger']))
+    pg.close(); cx.close()
+
+    # ══ One uninterrupted Day 23 per branch gives a record at every marker it passes ═════════════════════
+    RUNS = {}
+    def run(tag, **kw):
+        cx = context(br); pg, offered = play_day23(cx, **kw); recs = pg.evaluate("window.__saves"); fin = snap(pg); ref = pg.evaluate("window.__refused"); errs = pg.errs; pg.close()
+        RUNS[tag] = dict(cx=cx, recs=recs, fin=fin, offered=offered, refused=ref, errs=errs, kw=kw); return RUNS[tag]
+    M = run('moved', plan='A', accept=True, route='SHERRARD_SOUND')
+    K_ = run('kept', plan='A', accept=False, route='OUTER_PELAGIC')
+    D23 = ['d23_brief_open', 'd23_1400_report', 'd23_1410_decided', 'd23_1730_results', 'd23_1800_meridian', 'd23_route_committed', 'd23_ended']
+    ck('A reachability: an ordinary Day 23 passes every Day 23 marker and its route\'s Day 24 marker, in order, each accepted by the serializer (none refused); no page error',
+       list(M['recs']) == D23 + ['d24_inner_open'] and list(K_['recs']) == D23 + ['d24_outer_open'] and M['refused'] == [] and K_['refused'] == [] and not M['errs'] and not K_['errs'], (list(M['recs']), list(K_['recs']), M['refused'], M['errs']))
+    ck('A each record names its marker and its authority: DAY23 without a Campaign State up to the end card, CAMPAIGN with the serialized Campaign State at the Day 24 opening; a marker record carries no guidance step',
+       all(M['recs'][k]['cursor'] == {'kind': 'marker', 'scene': M['recs'][k]['cursor']['scene'], 'list': 'onFirstEnter', 'checkpoint': k} and M['recs'][k]['authority'] == 'DAY23' and M['recs'][k]['campaign'] is None and M['recs'][k]['engine']['guide'] is None for k in D23)
+       and M['recs']['d24_inner_open']['authority'] == 'CAMPAIGN' and M['recs']['d24_inner_open']['campaign']['version'] == 3, {k: (v['authority'], v['cursor'], v['engine']['guide'], (v['campaign'] or {}).get('schema')) for k, v in M['recs'].items()})
+    LED = {'d23_brief_open': [], 'd23_1400_report': ['d23:plan_commit', 'd23:settle:mid'], 'd23_1410_decided': ['d23:plan_commit', 'd23:settle:mid', 'd23:revision:1410'],
+           'd23_1730_results': ['d23:plan_commit', 'd23:settle:mid', 'd23:revision:1410', 'd23:settle:end'], 'd23_1800_meridian': ['d23:plan_commit', 'd23:settle:mid', 'd23:revision:1410', 'd23:settle:end'],
+           'd23_route_committed': ['d23:plan_commit', 'd23:settle:mid', 'd23:revision:1410', 'd23:settle:end', 'd23:route_commit'], 'd23_ended': ['d23:plan_commit', 'd23:settle:mid', 'd23:revision:1410', 'd23:settle:end', 'd23:route_commit', 'd23:end']}
+    ck('A the ledger in each record is exactly what was committed before that marker (stable ids named after the decision opportunity), and the run record is owed (outbox) only in the d23_ended record',
+       all([e['id'] for e in M['recs'][k]['transactions']] == LED[k] for k in D23) and all(len(M['recs'][k]['outbox']) == (1 if k == 'd23_ended' else 0) for k in D23) and M['recs']['d24_inner_open']['outbox'] == [], {k: [e['id'] for e in M['recs'][k]['transactions']] for k in D23})
+    ck('A an uninterrupted voyage is unchanged: one run record written, one slice_end, each decision event once, the settlement run twice (14:00, 17:30), one handoff',
+       len(M['fin']['runs']) == 1 and all(M['fin']['ev'].count(t) == 1 for t in ('slice_end', 'run_turn', 'revision_decision', 'route_commit', 'resolution', 'outcome')) and M['fin']['win'].count(['voyage:campaign', 'DAY_HANDOFF']) == 1 and M['fin']['refused'] == [] and M['fin']['outbox'] == [] and M['fin']['days']['d23']['saved'] is True, (M['fin']['runs'], M['fin']['refused']))
+
+    def back(tag, cp, lang='en', settle=900):
+        R_ = RUNS[tag]; pg = resume(R_['cx'], R_['recs'][cp], lang=lang, settle=settle); return pg, R_['recs'][cp]
+    # ══ A4 · the 14:00 report ════════════════════════════════════════════════════════════════════════
+    pg, rec = back('moved', 'd23_1400_report'); report_mid(pg); a = snap(pg)
+    ck('A4 d23_1400_report: the 14:00 report is shown again; the settlement is NOT run again (no resolution, no evidence award, commitments unchanged, mid record identical); no decision is repeated',
+       a['boards'] == ['report_mid'] and not (set(a['ev']) & GAMEPLAY) and J(a['days']['d23']['mid']) == J(rec['days']['d23']['mid']) and a['days']['d23']['commitments'] == rec['days']['d23']['commitments'] and a['cards']['order'] == rec['cards']['order'] and a['ledger'] == LED['d23_1400_report'] and not a['reveal'] and not pg.errs, (a['boards'], a['ev'][:14], pg.errs))
+    offered = decide(pg, False); pg.wait_for_function("VoyageDays.S.d23.revisionDecision !== null", timeout=20000); b = snap(pg)
+    ck('A4 the 14:10 decision is then asked for the first time in this timeline and taken once (here: keep)', offered and b['days']['d23']['revisionDecision']['kept'] is True and b['ev'].count('revision_decision') == 1 and b['persistent'].get('reassignment_used') in (None, False), b['days']['d23']['revisionDecision'])
+    pg.close()
+    # ══ A5 / A6 / A7 · after the 14:10 decision (Scenario B) ═════════════════════════════════════════
+    for tag, line, used in (('moved', 'rev_moved', True), ('kept', 'rev_kept', False)):
+        pg, rec = back(tag, 'd23_1410_decided', settle=1200); a = snap(pg)
+        ck(f'A5/A6 d23_1410_decided ({tag}): the board is not offered again; the line that follows is the one this decision selects ({line}); the decision, the assignments, who was dispatched and the allowance ({"used" if used else "unused"}) are the recorded ones; no revision_shown / revision_decision in the new session',
+           a['dlgs'][:1] == [line] and 'revise' not in a['boards'] and J(a['days']['d23']['revisionDecision']) == J(rec['days']['d23']['revisionDecision']) and J(a['days']['d23']['assign']) == J(rec['days']['d23']['assign']) and a['days']['d23']['dispatched'] == rec['days']['d23']['dispatched']
+           and bool(a['persistent'].get('reassignment_used')) is used and bool(a['flags'].get('reassignment_used')) is used and not (set(a['ev']) & GAMEPLAY) and a['pulse'] == 0 and not pg.errs, (a['dlgs'], a['boards'], a['persistent'], a['ev'][:12], pg.errs))
+        if tag == 'moved':
+            before = snap(pg)
+            again = pg.evaluate("""(async () => { const C = VoyageDays.commands, o = { a: C.decideRevision(true), b: C.decideRevision(false), c: C.commit() }; const n0 = Voyage.log.events.length;
+              await Voyage.run([{ chart: 'revise', day: 'd23' }]); await Voyage.run([{ chart: 'plan', day: 'd23' }]); await Voyage.run([{ resolve: 'mid', day: 'd23' }]);
+              o.board = !document.getElementById('cb').hidden; o.added = Voyage.log.events.slice(n0).map(e => e.type); return o; })()""")
+            after = snap(pg)
+            ck('A7 the same decisions asked for again by script (decideRevision either way, commit, the revise and plan boards, the 14:00 settlement): each answers ALREADY_APPLIED with the same id, no board opens, only transaction_refused is logged, and days, persistent, flags, cards and ledger are identical before and after',
+               again['a'] == {'ok': False, 'reason': 'ALREADY_APPLIED', 'txn': 'd23:revision:1410'} and again['b'] == again['a'] and again['c'] == {'ok': False, 'reason': 'ALREADY_APPLIED', 'txn': 'd23:plan_commit'} and again['board'] is False and set(again['added']) == {'transaction_refused'} and len(again['added']) == 3
+               and all(J(before[k]) == J(after[k]) for k in ('days', 'persistent', 'flags', 'cards', 'ledger')), again)
+        # A8 / A9: carry on to 17:30 from here; the final settlement runs for the first time in this timeline
+        to_route_board(pg); c = snap(pg); fin = RUNS[tag]['fin']
+        ck(f'A8 ({tag}) carried on to 17:30 after the reload: the final settlement runs once, and its result (statuses, results, cargo, commitments, flags it sets) equals the uninterrupted run of the same plan',
+           c['ev'].count('outcome') == 1 and J(c['days']['d23']['end']) == J(fin['days']['d23']['end']) and c['days']['d23']['cargo'] == fin['days']['d23']['cargo'] and {k: v for k, v in c['flags'].items() if not k.startswith('route_')} == {k: v for k, v in fin['flags'].items() if not k.startswith('route_')}, (c['days']['d23']['end'], fin['days']['d23']['end']))
+        pg.close()
+    pg, rec = back('moved', 'd23_1730_results'); until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(500); a = snap(pg)
+    ck('A9 d23_1730_results: the results are shown; the 17:30 settlement is not run again (no outcome event); end record, cargo and results equal the recorded ones', 'outcome' not in a['ev'] and 'resolution' not in a['ev'] and J(a['days']['d23']['end']) == J(rec['days']['d23']['end']) and a['days']['d23']['cargo'] == rec['days']['d23']['cargo'] and a['boards'] == ['report_end'] and not pg.errs, (a['ev'][:12], pg.errs)); pg.close()
+    # ══ A10 · the route is committed ═════════════════════════════════════════════════════════════════
+    for tag, route, line in (('moved', 'SHERRARD_SOUND', 'route_go_inner'), ('kept', 'OUTER_PELAGIC', 'route_go_outer')):
+        pg, rec = back(tag, 'd23_route_committed', settle=1200); a = snap(pg)
+        r2 = pg.evaluate("VoyageDays.commands.commitRoute()")
+        ck(f'A10 d23_route_committed ({route}): the route board is not shown again; the closing line is the one for this route ({line}); route, persistent.route_id and the route flags are the recorded ones; a second commitRoute() is refused (ALREADY_APPLIED); no route_commit in the new session',
+           a['dlgs'][:1] == [line] and 'route' not in a['boards'] and a['days']['d23']['route']['id'] == route and a['persistent']['route_id'] == route and bool(a['flags'].get('route_inner')) == (route == 'SHERRARD_SOUND') and bool(a['flags'].get('route_outer')) == (route == 'OUTER_PELAGIC')
+           and r2 == {'ok': False, 'reason': 'ALREADY_APPLIED', 'txn': 'd23:route_commit'} and 'route_commit' not in a['ev'] and not pg.errs, (a['dlgs'], a['boards'], r2, pg.errs))
+        pg.close()
+    # ══ A11 / A12 / A13 · the Day 23 end card (Scenario C) ═══════════════════════════════════════════
+    for tag, route, scene, cp24 in (('moved', 'SHERRARD_SOUND', 'd24_inner', 'd24_inner_open'), ('kept', 'OUTER_PELAGIC', 'd24_outer', 'd24_outer_open')):
+        cx = RUNS[tag]['cx']; rec = RUNS[tag]['recs']['d23_ended']; fin = RUNS[tag]['fin']
+        runs0 = fin['runs']; pg0 = newpage(cx, URL + '#en', sink=False); body0 = pg0.evaluate("k => localStorage.getItem(k)", runs0[0]); pg0.close()
+        seen = []
+        for n in (1, 2):
+            pg = resume(cx, rec, settle=1500); to_end_card(pg); a = snap(pg); seen.append(a)
+            if n == 1: pg.close()
+        ck(f'A11 d23_ended ({route}), resumed twice: the end card is back with both buttons and the recap opens; the day is ended and nothing is re-run: no outcome, no route_commit, no slice_end, no handoff in either new session',
+           all(x['ended'] and x['d24btn'] and x['recapbtn'] and x['recap'] and x['days']['d23']['ended'] is True and not (set(x['ev']) & GAMEPLAY) and x['win'] == [['voyage:restored', None]] and not x['active'] for x in seen) and ('SHERRARD' if route == 'SHERRARD_SOUND' else 'OUTER') in (seen[0]['title'] or '').upper(), (seen[0]['title'], seen[0]['ev']))
+        body1 = pg.evaluate("k => localStorage.getItem(k)", runs0[0])
+        ck(f'A11 ({route}) exactly one Day 23 run record exists for the voyage after both resumes, under the play session that ended the day, byte-identical to the one first written; the outbox is empty and Day 23 is marked saved',
+           seen[1]['runs'] == runs0 and len(runs0) == 1 and body1 == body0 and seen[1]['outbox'] == [] and seen[1]['days']['d23']['saved'] is True and J(json.loads(body0)['end']) == J(rec['days']['d23']['end']), (seen[1]['runs'], runs0))
+        ck(f'A ({route}) the end card restored from d23_ended is not itself a place the serializer will write (an end card is up): the next record comes from the Day 24 marker', pg.evaluate("Voyage.saveState()") == {'ok': False, 'reason': 'NOT_AT_CHECKPOINT', 'why': 'END_CARD'}, pg.evaluate("Voyage.saveState()"))
+        # A12: on to Day 24 from the restored card
+        to_day24(pg); r24 = saved(pg, cp24); pg.wait_for_timeout(400); b = snap(pg)
+        ck(f'A12 ({route}) the Day 24 button on the restored card leads to the right opening ({scene}) through ONE handoff; the Campaign State is active; the record the game writes at {cp24} has authority CAMPAIGN; still one run record and no second slice_end',
+           b['scene'] == scene and b['active'] and b['win'].count(['voyage:campaign', 'DAY_HANDOFF']) == 1 and r24 and r24['authority'] == 'CAMPAIGN' and r24['campaign']['voyage']['route']['id'] == route and b['runs'] == runs0 and 'slice_end' not in b['ev'] and b['ev'].count('scene_enter') == 1 and not pg.errs, (b['scene'], b['win'], pg.errs))
+        ck(f'A12 ({route}) the Campaign State handed off after the reload is identical to the one of the uninterrupted voyage', b['campaign'] == fin['campaign'], '')
+        # double click on the Day 24 button cannot hand off twice (existing guard), and a second handoff call is refused
+        ck(f'A12 ({route}) a second handoff is refused (ALREADY_ACTIVE)', pg.evaluate("VoyageCampaign.handoffToDay24().reason") == 'ALREADY_ACTIVE'); pg.close()
+    # A13: the page was closed after the day ended but before the run record reached storage
+    cx = RUNS['moved']['cx']; rec = RUNS['moved']['recs']['d23_ended']; pg0 = newpage(cx, URL + '#en', sink=False); key = RUNS['moved']['fin']['runs'][0]; pg0.evaluate("k => localStorage.removeItem(k)", key); gone = pg0.evaluate("Object.keys(localStorage).filter(k => k.startsWith('voyage.d23.run.')).length"); pg0.close()
+    pg = resume(cx, rec, settle=1500); to_end_card(pg); a = snap(pg); body = pg.evaluate("k => localStorage.getItem(k)", key); pg.close()
+    pg = resume(cx, rec, settle=1500); to_end_card(pg); a2 = snap(pg); pg.close()
+    ck('A13 run record missing from storage (the write never happened): the record owed in the outbox is written on resume, once, under the same id and with the recorded content; a further resume does not write another',
+       gone == 0 and a['runs'] == [key] and J(json.loads(body)) == J(rec['outbox'][0]['record']) and a['outbox'] == [] and a2['runs'] == [key] and 'slice_end' not in a['ev'] + a2['ev'], (gone, a['runs'], a2['runs']))
+
+    # ══ B · the Campaign State after the handoff (Scenario E) ════════════════════════════════════════
+    for tag, cp24, scene, lang in (('moved', 'd24_inner_open', 'd24_inner', 'en'), ('kept', 'd24_outer_open', 'd24_outer', 'en'), ('moved', 'd24_inner_open', 'd24_inner', 'zh')):
+        rec = RUNS[tag]['recs'][cp24]; fin = RUNS[tag]['fin']; shots = []
+        N = 3 if lang == 'en' and tag == 'moved' else 1
+        for n in range(N):
+            pg = resume(RUNS[tag]['cx'], rec, lang=lang, settle=1500); pg.wait_for_function("window.__r && window.__r !== 'pending'", timeout=40000); pg.wait_for_timeout(500); shots.append(snap(pg))
+            if n < N - 1: pg.close()
+        a = shots[0]
+        ck(f'B1 [{scene} {lang}] Day 24 opening: the Campaign State is active and byte-identical to the recorded one (and to the uninterrupted voyage); the scene is the route\'s; the opening plays again to its end card; one RESTORE announcement; no DAY_HANDOFF, no scene_enter, no decision event; morale comes from the Campaign State without a pulse',
+           a['active'] and a['campaign'] == json.dumps(rec['campaign'], separators=(',', ':'), ensure_ascii=False) and a['campaign'] == fin['campaign'] and a['scene'] == scene and a['title'] and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]]
+           and not (set(a['ev']) & GAMEPLAY) and a['morale'] == fin['morale'] and a['pulse'] == 0 and not pg.errs, (a['win'], a['ev'], a['title'], pg.errs))
+        if len(shots) == 3: ck('B2 three reloads of the same record give the same Campaign State, days, cards and world each time', all(x['campaign'] == a['campaign'] and J(x['days']) == J(a['days']) and J(x['cards']) == J(a['cards']) and J(x['world']) == J(a['world']) for x in shots), '')
+        if lang == 'en' and tag == 'moved':
+            ck('B9 the restore is recorded in the new session in this order, from seq 1: session_start (resumed), hidden_state (restored world), session_resume, campaign_restore, scene_restore; none of the decision or handoff events',
+               [e for e in a['ev'] if e in ('session_start', 'hidden_state', 'session_resume', 'campaign_restore', 'scene_restore')] == ['session_start', 'hidden_state', 'session_resume', 'campaign_restore', 'scene_restore'] and pg.evaluate("Voyage.log.events[0].seq === 1 && Voyage.log.events[0].resumed === true"), a['ev'])
+            ck('B3 a handoff asked for after the restore answers ALREADY_ACTIVE and the state does not move', pg.evaluate("VoyageCampaign.handoffToDay24().reason") == 'ALREADY_ACTIVE' and snap(pg)['campaign'] == a['campaign'])
+            before = snap(pg)
+            out = pg.evaluate("""(async () => { const C = VoyageDays.commands, o = { commit: C.commit(), revise: C.decideRevision(true), route: C.commitRoute(), end: C.endDay(), morale: VoyageMorale.apply('D23_GOOD_COFFEE') };
+              const n0 = Voyage.log.events.length; await Voyage.run([{ resolve: 'mid', day: 'd23' }, { resolve: 'end', day: 'd23' }, { chart: 'plan', day: 'd23' }, { chart: 'revise', day: 'd23' }, { chart: 'route', day: 'd23' }, { evidence: 'EV_HOLD2_TAG', via: 'task', day: 'd23' }, { endSlice: {} }]);
+              o.added = Voyage.log.events.slice(n0).map(e => e.type + (e.reason ? ':' + e.reason : '')); o.board = !document.getElementById('cb').hidden; return o; })()""")
+            after = snap(pg)
+            ck('B7 after the handoff every Day 23 mutator is refused for CAMPAIGN_AUTHORITY (plan, 14:10, route, end of day, both settlements, the three decision boards, recording a card, endSlice) and VoyageMorale.apply() is refused: each leaves a refusal in the log, no board opens, and the Day 23 block, Voyage.persistent, flags, cards, ledger, morale and the Campaign State are byte-identical before and after',
+               all(out[k].get('reason') == 'CAMPAIGN_AUTHORITY' and out[k]['ok'] is False for k in ('commit', 'revise', 'route', 'end')) and not (out['morale'] or {}).get('ok', False) and out['board'] is False and all(x == 'transaction_refused:CAMPAIGN_AUTHORITY' for x in out['added']) and len(out['added']) == 8
+               and all(J(before[k]) == J(after[k]) for k in ('days', 'persistent', 'flags', 'cards', 'ledger', 'campaign', 'morale', 'runs')), (out, [k for k in ('days', 'persistent', 'flags', 'cards', 'ledger', 'campaign', 'morale', 'runs') if J(before[k]) != J(after[k])]))
+        pg.close()
+
+    # ══ A14 · language (same state, texts in the current language) ═══════════════════════════════════
+    pg, rec = back('moved', 'd23_1410_decided', lang='zh', settle=1200); a = snap(pg); line = pg.evaluate("document.getElementById('dialogue').innerText")
+    ck('A14 recorded in English, resumed in Chinese: the same decision line plays (rev_moved), shown in Chinese; days, persistent, cards and ledger are the recorded ones; the record itself holds no text in either language',
+       a['dlgs'][:1] == ['rev_moved'] and any('一' <= ch <= '鿿' for ch in line) and days_equal(rec, a) == [] and J(a['persistent']) == J(rec['persistent']) and J(a['cards']) == J(rec['cards']) and not pg.errs, (line[:60], days_equal(rec, a), pg.errs)); pg.close()
+    Z = run('zh', plan='A', accept=True, route='SHERRARD_SOUND', lang='zh')
+    strip = lambda r: {k: (r[k] if k not in ('clock', 'transactions', 'days', 'cards', 'persistent', 'engine', 'campaign', 'outbox') else None) for k in r}
+    shape = lambda r: (r['cursor'], r['authority'], [e['id'] for e in r['transactions']], r['cards']['order'], J(r['days']['d23']['revisionDecision']), J(r['days']['d23']['end']), r['persistent'].get('route_id'), sorted(k for k, v in r['engine']['flags'].items() if v))
+    ck('A14 a voyage played in Chinese writes the same state at every marker as the same voyage in English (cursor, authority, ledger, card order, decision, final settlement, route, flags)', list(Z['recs']) == list(M['recs']) and all(shape(Z['recs'][k]) == shape(M['recs'][k]) for k in M['recs']) and not Z['errs'], [k for k in M['recs'] if k in Z['recs'] and shape(Z['recs'][k]) != shape(M['recs'][k])])
+    for cp, want in (('d23_1410_decided', 'rev_moved'), ('d23_route_committed', 'route_go_inner')):
+        pg, rec = back('zh', cp, lang='zh', settle=1200); a = snap(pg)
+        ck(f'A14 [zh] {cp}: resumes in Chinese with the same line ({want}), no board again, nothing re-run', a['dlgs'][:1] == [want] and not (set(a['boards']) & {'revise', 'route'}) and not (set(a['ev']) & GAMEPLAY) and not pg.errs, (a['dlgs'], a['boards'], pg.errs)); pg.close()
+    pg, rec = back('zh', 'd24_inner_open', lang='en', settle=1500); pg.wait_for_timeout(1500); a = snap(pg)
+    ck('A14 recorded in Chinese, resumed in English at the Day 24 opening: Campaign State byte-identical, English end card', a['campaign'] == json.dumps(rec['campaign'], separators=(',', ':'), ensure_ascii=False) and a['active'] and not pg.errs, pg.errs); pg.close()
+
+    # ══ X · wrong records made from a game-written one are refused before anything is applied ════════
+    base = M['recs']['d23_1410_decided']; cxx = context(br)
+    def bad(change, rec=base):
+        fx = json.loads(json.dumps(rec)); change(fx); pg = resume(cxx, fx, settle=500); r = pg.evaluate("window.__r"); s = snap(pg); e = pg.errs; pg.close(); return r, s, e
+    def d(f): return lambda x: f(x['days']['d23'])
+    CASES = {
+      'unknown scene in the cursor': lambda x: x['cursor'].__setitem__('scene', 'd23_nowhere'), 'unknown checkpoint id': lambda x: x['cursor'].__setitem__('checkpoint', 'd23_not_a_marker'), 'cursor in a memory scene': lambda x: (x.__setitem__('cursor', {'kind': 'rest', 'scene': 'd11_cove'}), x['engine']['visited'].__setitem__('d11_cove', True)),
+      'unknown task in the assignments': d(lambda D: D['assign'].__setitem__('NO_SUCH_TASK', [])), 'unknown crew in the assignments': d(lambda D: D['assign']['HOLD2'].append('NOBODY')), 'unknown crew in the decision': d(lambda D: D['revisionDecision'].__setitem__('moved', 'NOBODY')),
+      'unknown task in the decision': d(lambda D: D['revisionDecision'].__setitem__('to', 'NO_SUCH_TASK')), 'unknown evidence in the day': d(lambda D: D['evidence'].append({'id': 'EV_NOPE', 'type': 'EVIDENCE', 't': 1, 'phase': 'turn', 'place': '', 'origin': 'x'})),
+      'unknown card in the card records': lambda x: x['cards']['records'].__setitem__('EV_NOPE', dict(x['cards']['records']['EV_BRIEFING'])), 'card order names a card the days do not list': lambda x: x['cards']['order'].append('EV_HOLD2_TAG'),
+      'card order changed': lambda x: x['cards']['order'].reverse(), 'a card record without its fields': lambda x: x['cards']['records']['EV_BRIEFING'].pop('stampPlayed'), 'seen_up_to beyond the cards': lambda x: x['cards'].__setitem__('seen_up_to', 99),
+      'unknown scene in visited': lambda x: x['engine']['visited'].__setitem__('d23_nowhere', True), 'unknown scene in areas': d(lambda D: D['areas'].append('d23_nowhere')), 'a read naming unknown evidence': d(lambda D: D['reads'].append({'v': 1, 'ship': '09:00', 't': 1, 'worry': 'x', 'attention': 'y', 'based': ['EV_NOPE'], 'words': ''})),
+      'ledger entry removed': lambda x: x['transactions'].pop(), 'ledger entry added': lambda x: x['transactions'].append({'id': 'd23:route_commit', 'at_ms': 5}), 'ledger entry twice': lambda x: x['transactions'].append(dict(x['transactions'][0])), 'ledger entry of an unknown kind': lambda x: x['transactions'].append({'id': 'd23:dispatch:morning', 'at_ms': 5}),
+      'decision without the 14:00 settlement': d(lambda D: D.__setitem__('mid', None)), 'allowance used but the decision says kept': d(lambda D: D['revisionDecision'].update({'kept': True})), 'allowance flag disagrees': lambda x: x['persistent'].__setitem__('reassignment_used', False),
+      'committed flag disagrees': lambda x: x['engine']['flags'].__setitem__('plan_committed', False), 'route without the final settlement': d(lambda D: D.__setitem__('route', {'id': 'SHERRARD_SOUND'})), 'a run record owed before the day ended': lambda x: x['outbox'].append(dict(M['recs']['d23_ended']['outbox'][0])),
+      'authority CAMPAIGN on a Day 23 scene': lambda x: x.__setitem__('authority', 'CAMPAIGN'), 'Campaign State under the Day 23 authority': lambda x: x.__setitem__('campaign', M['recs']['d24_inner_open']['campaign']), 'a guidance step with a marker cursor': lambda x: x['engine'].__setitem__('guide', {'id': 'd23_tour', 'target': None, 'soft': False, 'tour': ['chart_table'], 'next': None, 'scene': 'd23_1400'}),
+      'clock negative': lambda x: x['clock'].__setitem__('active_play_ms', -5), 'evidence without its flag': lambda x: x['engine']['flags'].pop('seen_EV_BRIEFING') }
+    out = {}
+    for name, ch in CASES.items(): out[name] = bad(ch)
+    wrong = {k: (v[0], v[1]['scene'], v[2]) for k, v in out.items() if not (v[0] and v[0]['ok'] is False and v[0]['reason'] == 'INVALID_RECORD' and v[0]['discard'] is False and v[0]['errors'] and not v[1]['started'] and v[1]['session'] is None and v[1]['ev'] == [] and v[1]['halted'] == 'INVALID_RECORD' and v[1]['ledger'] == [] and v[1]['cards']['order'] == [] and not v[2])}
+    ck(f'X {len(CASES)} wrong records, each made from a game-written record by one change (unknown task, crew, scene, evidence, card or checkpoint id; a cursor in a memory scene; ledger, cards, flags or allowance that disagree with the results; a wrong authority): every one is refused as INVALID_RECORD before anything is applied (no session, no event, no card or ledger put in), the page halts, and no other scene is shown or entered', not wrong, wrong)
+    ck('X the refusal says what is wrong', 'unknown scene' in J(out['unknown scene in the cursor'][0]['errors']) and 'unknown checkpoint' in J(out['unknown checkpoint id'][0]['errors']) and 'NOBODY' in J(out['unknown crew in the assignments'][0]['errors']) and 'EV_NOPE' in J(out['unknown card in the card records'][0]['errors']) and 'ledger' in J(out['ledger entry removed'][0]['errors']) and 'memory scene' in J(out['cursor in a memory scene'][0]['errors']), {k: v[0]['errors'][:1] for k, v in out.items()})
+    draft = json.loads(json.dumps(M['recs']['d23_brief_open'])); r_d, s_d, e_d = bad(lambda x: x['days']['d23']['assign']['HOLD2'].append('SAM'), rec=draft)
+    ck('X a record holding an unconfirmed plan is refused (the serializer never writes one)', r_d['reason'] == 'INVALID_RECORD' and 'unconfirmed plan' in J(r_d['errors']), r_d)
+    cxx.close()
+
+    # ══ A16 / A17 · the prologue (Scenario D) ════════════════════════════════════════════════════════
+    cx = context(br, world=None); pg = start(cx, q=''); P = {}
+    pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(500); P['during_lines'] = pg.evaluate("Voyage.saveState()")
+    pg.click('#ambient .amb-x'); pg.wait_for_function("!Voyage.state.busy && !Voyage.ambient.run && document.querySelectorAll('#scene-motion [data-id]').length > 0", timeout=20000); pg.wait_for_timeout(400)
+    P['wheelhouse'] = rest_save(pg); P['wheelhouse_snap'] = snap(pg)
+    pg.click('#scene-motion [data-id="logbook"]'); until(pg, lambda s: s['scene'] == 'd22_logbook' and not s['busy'] and s['hs'] and not s['dlg']); pg.wait_for_timeout(400)
+    P['logbook'] = rest_save(pg); P['logbook_snap'] = snap(pg)
+    pg.click('#scene-motion [data-id="humidity_strip"]'); pg.wait_for_timeout(600); P['replay_1'] = pg.evaluate("Voyage.saveState()")
+    until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500); P['replay_board'] = pg.evaluate("Voyage.saveState()"); P['replay_scene'] = pg.evaluate("Voyage.state.scene")
+    pg.click('.cb-crew[data-crew="MAREK"]'); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(150); pg.click('[data-act="run"]'); pg.wait_for_timeout(400)
+    pg.wait_for_function("!document.getElementById('cb-debrief').hidden", timeout=20000); pg.wait_for_timeout(600); P['replay_debrief'] = pg.evaluate("Voyage.saveState()"); P['markers_in_replay'] = pg.evaluate("Object.keys(window.__saves)")
+    pg.click('#cb-debrief [data-db-go]'); P['replay_done'] = saved(pg, 'p_replay_done')
+    until(pg, lambda s: s['scene'] == 'd22_wheelhouse_return' and not s['busy'] and s['hs'] and not s['dlg']); pg.wait_for_function("!document.querySelector('.stamp')", timeout=10000); pg.wait_for_timeout(500)
+    P['return'] = rest_save(pg); P['return_snap'] = snap(pg)
+    pg.click('#scene-motion [data-id="wheelhouse_door"]'); until(pg, lambda s: pg.evaluate("!!window.__saves.d23_brief_open")); P['brief'] = saved(pg, 'd23_brief_open'); to_bridge(pg); P['end_snap'] = snap(pg); P['errs'] = pg.errs; pg.close()
+    ck('A17 an unfinished Guided Replay is never written: the serializer refuses during the opening lines, in the Day 11 scenes, with the replay board open and over its debrief, and no marker fires between the logbook and the end of the replay',
+       P['during_lines'].get('why') == 'CONVERSATION' and all(P[k]['ok'] is False and P[k]['reason'] == 'NOT_AT_CHECKPOINT' for k in ('replay_1', 'replay_board', 'replay_debrief')) and P['replay_scene'] == 'd11_cove' and P['markers_in_replay'] == [], (P['during_lines'], P['replay_1'], P['replay_board'], P['replay_debrief'], P['markers_in_replay']))
+    ck('A16 the prologue offers its three rest places (wheelhouse, logbook, wheelhouse after the replay) and its two markers (p_replay_done, d23_brief_open), all reached in ordinary play and all accepted; no page error',
+       all(P[k].get('ok') for k in ('wheelhouse', 'logbook', 'return')) and P['replay_done']['cursor']['checkpoint'] == 'p_replay_done' and P['brief']['cursor']['checkpoint'] == 'd23_brief_open' and not P['errs'], ([P[k].get('why') for k in ('wheelhouse', 'logbook', 'return')], P['errs']))
+    # the top-bar hint (coach.js) may show once more when a room is restored and counts that in onboarding['hint:…:n']: left out of the comparison, reported as a known effect
+    NOHINT = lambda o: {k: v for k, v in o.items() if not k.startswith('hint:')}
+    for name, hot, nxt in (('wheelhouse', 'logbook', 'd22_logbook'), ('logbook', 'humidity_strip', 'd11_hold'), ('return', 'wheelhouse_door', 'd22_deck')):
+        rec = P[name]['rec']; b4 = P[name + '_snap']; pg = resume(cx, rec); a = snap(pg)
+        ok_state = days_equal(rec, a) == [] and J(a['flags']) == J(rec['engine']['flags']) and J(NOHINT(a['onboarding'])) == J(NOHINT(rec['engine']['onboarding'])) and J(a['cards']) == J(rec['cards'])
+        ck(f'A16 rest in {rec["cursor"]["scene"]}: same room at rest, same flags, tutorial progress, prologue state and cards; the guidance step that was showing is showing again with the same target lit ({b4["guide"] or b4["guideNext"] or "none"}); nothing replayed or re-awarded',
+           pg.evaluate("window.__r").get('ok') and a['scene'] == rec['cursor']['scene'] and not a['busy'] and ok_state and a['guide'] == b4['guide'] and a['guideNext'] == b4['guideNext'] and a['lit'] == b4['lit'] and sorted(a['hs']) == sorted(b4['hs']) and not (set(a['ev']) & GAMEPLAY) and 'guide_shown' not in a['ev'] and a['stamps'] == 0 and not pg.errs, (a['guide'], b4['guide'], a['guideNext'], b4['guideNext'], a['lit'], b4['lit'], a['ev'], days_equal(rec, a), [k for k in set(a['onboarding']) | set(rec['engine']['onboarding']) if a['onboarding'].get(k) != rec['engine']['onboarding'].get(k)], [k for k in set(a['flags']) | set(rec['engine']['flags']) if a['flags'].get(k) != rec['engine']['flags'].get(k)], sorted(a['hs']), sorted(b4['hs']), pg.errs))
+        pg.click(f'#scene-motion [data-id="{hot}"]'); pg.wait_for_function("id => Voyage.log.events.some(e => e.type === 'scene_enter' && e.scene === id)", arg=nxt, timeout=30000)
+        ck(f'A16 and play carries on from it ({hot} leads to {nxt})', pg.evaluate("id => Voyage.log.events.filter(e => e.type === 'scene_enter').map(e => e.scene).includes(id)", nxt) and not pg.errs, pg.errs); pg.close()
+    pg = resume(cx, P['replay_done'], settle=1500); until(pg, lambda s: s['scene'] == 'd22_wheelhouse_return' and not s['busy'] and s['hs'] and not s['dlg']); pg.wait_for_function("!document.querySelector('.stamp')", timeout=10000); pg.wait_for_timeout(400); a = snap(pg)
+    ck('A16 p_replay_done: the Guided Replay is complete and stays complete (its board is not opened again, its plan and result are the recorded ones, no tutorial_run_turn), the scene after it plays from its first line and comes to rest with the same state as the uninterrupted voyage at that point',
+       'plan' not in a['boards'] and 'tutorial_run_turn' not in a['ev'] and J(a['days']['prologue']['assign']) == J(P['replay_done']['days']['prologue']['assign']) and a['days']['prologue']['committed'] is True and J(a['days']['prologue']['end']) == J(P['replay_done']['days']['prologue']['end']) and a['dlgs'][:1] == ['reflection']
+       and J(a['flags']) == J(P['return_snap']['flags']) and a['cards']['order'] == P['return_snap']['cards']['order'] and a['ledger'] == P['return_snap']['ledger'] and not pg.errs, (a['boards'], a['dlgs'], a['ledger'], pg.errs)); pg.close()
+    pg = resume(cx, P['brief'], settle=1500); to_bridge(pg); a = snap(pg)
+    ck('A16 d23_brief_open: Day 23 starts from its briefing after the reload; the prologue is not played again (its scenes are not entered, its state is the recorded one); the briefing note is awarded once, here, and the wheelhouse is reached with the same cards and flags as the uninterrupted voyage',
+       a['scene'] == 'd23_bridge' and a['dlgs'][:1] == ['briefing'] and J(a['days']['prologue']) == J(P['brief']['days']['prologue']) and a['ev'].count('card_obtained') == 1 and a['cards']['order'] == P['end_snap']['cards']['order'] and J(a['flags']) == J(P['end_snap']['flags']) and not pg.errs, (a['dlgs'], a['cards']['order'], pg.errs)); pg.close(); cx.close()
+    for R_ in RUNS.values(): R_['cx'].close()
+    br.close()
+
+    # ══ R · the whole browser closed and started again on the same profile ═══════════════════════════
+    prof = tempfile.mkdtemp(prefix='northlight-s2-')
+    def launch():
+        cx = p.chromium.launch_persistent_context(prof, viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); return cx
+    cx = launch(); pg = start(cx); to_bridge(pg); take(pg, 'night_log'); r = rest_save(pg); rest_rec = r['rec']; rest_b4 = snap(pg)
+    plan_and_run(pg, PLANS['B']); report_mid(pg); decide(pg, True); cp_rec = saved(pg, 'd23_1410_decided'); b4 = snap(pg)
+    cx.close()                                                    # browser closed completely
+    cx = launch(); pg = resume(cx, rest_rec); a = snap(pg)
+    ck('R (browser closed and restarted) a rest record written during Day 23 exploration resumes in the same room with the same cards, Journal count, world and guidance', pg.evaluate("window.__r").get('ok') and a['scene'] == 'd23_bridge' and J(a['cards']) == J(rest_b4['cards']) and a['count'] == rest_b4['count'] and J(a['world']) == J(rest_b4['world']) and a['guide'] == rest_b4['guide'] and not pg.errs, pg.errs)
+    cx.close()
+    cx = launch(); pg = resume(cx, cp_rec, settle=1200); a = snap(pg)
+    ck('R (browser closed and restarted) after the 14:10 decision of plan B (Marek replaces the Captain): the decision is not asked again, the displaced-Captain line follows, the allowance is used', a['dlgs'][:1] == ['rev_moved_capt'] and 'revise' not in a['boards'] and a['persistent']['reassignment_used'] is True and J(a['days']['d23']['revisionDecision']) == J(b4['days']['d23']['revisionDecision']) and not pg.errs, (a['dlgs'], pg.errs))
+    to_route_board(pg); choose_route(pg, 'OUTER_PELAGIC'); to_end_card(pg); end_rec = saved(pg, 'd23_ended'); runs = snap(pg)['runs']
+    cx.close()
+    cx = launch(); pg = resume(cx, end_rec, settle=1500); to_end_card(pg); a = snap(pg)
+    ck('R (browser closed and restarted) the Day 23 end card: card, recap and Day 24 button are back; one run record; no second slice_end', a['ended'] and a['d24btn'] and a['recap'] and a['runs'] == runs and len(runs) == 1 and 'slice_end' not in a['ev'] and not pg.errs, (a['runs'], pg.errs))
+    to_day24(pg); d24_rec = saved(pg, 'd24_outer_open'); pg.wait_for_timeout(300); camp = snap(pg)['campaign']
+    cx.close()
+    cx = launch(); pg = resume(cx, d24_rec, settle=2500); a = snap(pg)
+    ck('R (browser closed and restarted) the Day 24 opening on Outer Pelagic: Campaign State byte-identical to the one handed off before the browser was closed, no second handoff, no scene_enter', a['active'] and a['campaign'] == camp and a['scene'] == 'd24_outer' and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]] and 'scene_enter' not in a['ev'] and not pg.errs, (a['win'], pg.errs))
+    cx.close(); shutil.rmtree(prof, ignore_errors=True)
+print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

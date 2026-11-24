@@ -1610,7 +1610,7 @@
   }
   async function endCard(o) {
     useDay('d23');
-    if (!D.ended) { V.log.log('transaction_refused', { txn: 'd23:end_card', reason: 'DAY_NOT_ENDED', day: 'd23' }); return; }
+    if (!D.ended || campaignActive()) { V.log.log('transaction_refused', { txn: 'd23:end_card', reason: campaignActive() ? 'CAMPAIGN_AUTHORITY' : 'DAY_NOT_ENDED', day: 'd23' }); return; }   // the card of a day that has ended, and only until the next day has begun
     flushOutbox();
     await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
     V.state.ended = true;
