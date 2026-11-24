@@ -82,7 +82,7 @@ with sync_playwright() as p:
     cps = pg.evaluate("Voyage.checkpoints()")
     cx2, pg2 = fresh(br, URL + '#en'); prod = pg2.evaluate("Voyage.checkpoints()"); cx2.close()
     ck('E1 no production scene, hotspot or dialogue carries a checkpoint at this stage', prod == {'found': [], 'problems': []}, prod)
-    ck('E2 checkpoint ids are checked for the whole content: a reused id and a marker inside a hotspot are both reported', sorted(x['problem'] + ':' + str(x['id']) for x in cps['problems']) == ['DUPLICATE_ID:cp_m', 'DUPLICATE_ID:cp_x', 'NOT_IN_ENTRY_LIST:cp_hotspot', 'NOT_IN_ENTRY_LIST:cp_in_hotspot'] and {'id': 'cp_b', 'scene': 't_b', 'list': 'onFirstEnter', 'index': 1} in cps['found'], cps)
+    ck('E2 checkpoint ids are checked for the whole content: a reused id and a marker inside a hotspot are both reported', sorted(x['problem'] + ':' + str(x['id']) for x in cps['problems']) == ['DUPLICATE_ID:cp_m', 'DUPLICATE_ID:cp_x', 'NOT_IN_ENTRY_LIST:cp_hotspot', 'NOT_IN_ENTRY_LIST:cp_in_hotspot', 'NOT_IN_ENTRY_LIST:cp_nested'] and {'id': 'cp_b', 'scene': 't_b', 'list': 'onFirstEnter', 'index': 1} in cps['found'], cps)
     pg.reload(); pg.wait_for_timeout(350); pg.evaluate(SCENES); pg.evaluate("delete Voyage.content.scenes.t_dup"); pg.click('#start button')
     pg.wait_for_function("Voyage.state.scene === 't_b' && !Voyage.state.busy", timeout=30000); pg.wait_for_timeout(200)
     fl = pg.evaluate("Voyage.state.flags"); pr = pg.evaluate("window.__probe"); sink = pg.evaluate("window.__sink"); ev = pg.evaluate(EVS)
@@ -207,5 +207,99 @@ with sync_playwright() as p:
     ck('V6 restoreAtBoot() called before the Day 23 history is back refuses (DAY23_NOT_RESTORED) and leaves nothing active; it is one shot, so a second call is refused too (ALREADY_TRIED) and the page stays empty', d['a']['ok'] is False and d['a']['reason'] == 'DAY23_NOT_RESTORED' and d['b']['reason'] == 'ALREADY_TRIED' and not d['s']['active'] and not d['started'] and d['ev'] == 0, d)
     r = pg.evaluate("Voyage.resumeFromBoot()"); s = pg.evaluate(LIVE)
     ck('V7 after that the resume is refused inside the campaign step and reports the page as spent (discard); the Campaign State is still not active and no session was started', r['ok'] is False and r['reason'].startswith('CAMPAIGN_REFUSED') and r['discard'] is True and s['campaign'] is None and not s['started'] and s['events'] == [], (r, s['status'])); pg.close()
+    # ══ F · stage 1 review fixes (added after the independent review; counted separately below) ══════
+    N0 = len(R)
+    HALT = """() => ({ halted: Voyage.halted(), attr: document.documentElement.dataset.halted || null, notice: (document.getElementById('resume-halt') || {}).textContent || null,
+      noticeShown: !!document.getElementById('resume-halt') && document.getElementById('resume-halt').getBoundingClientRect().height > 0, startDisabled: document.getElementById('btn-start').disabled, hs: document.querySelectorAll('.hs').length })"""
+    ENG = "JSON.stringify(['flags','visited','clock','artPatch','actorPatch','availSeen','docs','onboarding','scene','started','busy','ended'].map(k => Voyage.state[k]))"
+    # every way a player could try to start: the button as it is, the button forced back on, and the public scene entry
+    TRY = """async () => { const b = document.getElementById('btn-start'), n0 = Voyage.log.events.length; b.click(); b.disabled = false; b.removeAttribute('aria-disabled'); b.click(); b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await new Promise(r => setTimeout(r, 300)); const sc = Voyage.state.scene; await Voyage.go('d23_mess'); await new Promise(r => setTimeout(r, 200));
+      return { started: Voyage.state.started, session: Voyage.log.session, added: Voyage.log.events.slice(n0).map(e => e.type), sceneSame: Voyage.state.scene === sc, busy: Voyage.state.busy, frames: Voyage.frames().length }; }"""
+    INERT = lambda t: t['started'] is False and t['session'] is None and t['added'] == [] and t['sceneSame'] and t['frames'] == 0
+    # F1–F3 · the reviewer's case: a sound fixture with ONLY campaign.transition.kind changed
+    def badkind(x): x['campaign']['transition']['kind'] = 'INVALID_KIND'
+    fxk = json.loads(json.dumps(fx)); badkind(fxk)
+    pg = load(cx, URL + '#en'); put(pg, fxk); pg.close(); pg = load(cx)
+    s0 = pg.evaluate(LIVE); e0 = pg.evaluate(ENG); pre = pg.evaluate(K + ".bootProblem()"); r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(250); s1 = pg.evaluate(LIVE); e1 = pg.evaluate(ENG); h = pg.evaluate(HALT)
+    ck('F1 transition.kind = INVALID_KIND is refused by the preflight, as INVALID_RECORD naming NO_HANDOFF_RECORD, with nothing applied (discard false); the shared helper gives the same reason when asked directly',
+       s0['boot']['mode'] == 'resume' and r['ok'] is False and r['reason'] == 'INVALID_RECORD' and r['discard'] is False and 'NO_HANDOFF_RECORD' in str(r['errors']) and pre and pre['reason'] == 'NO_HANDOFF_RECORD', (r, pre))
+    same = {k: s0[k] == s1[k] for k in ('world', 'day23world', 'hidden', 'days', 'persistent', 'campaign', 'status', 'scene', 'started', 'busy', 'ended', 'frames', 'session', 'events', 'morale')}
+    ck('F2 observed state after that refusal, compared field by field with the page before the call: Day 23 and prologue history, Voyage.persistent, the engine block (flags, visited, clock, patches, docs, onboarding), the world, morale: all identical; nothing active, no session, no event, no window event; the recorded Day 23 was NOT put in',
+       all(same.values()) and e0 == e1 and s1['campaign'] is None and s1['events'] == [] and s1['days'] != json.dumps(fxk['days'], separators=(',', ':'), ensure_ascii=False) and pg.evaluate("window.__win.length") == 0 and UNTOUCHED(s1), (same, e0 == e1))
+    t = pg.evaluate(TRY); r2 = pg.evaluate("Voyage.resumeFromBoot()"); ho = pg.evaluate(K + ".handoffToDay24()"); s2 = pg.evaluate(LIVE)
+    ck('F3 and the page is closed, not left with a working Start: halted flag, a visible notice on the start card, Start disabled; clicking Start (also with the button forced back on) and Voyage.go() start nothing; a second resume answers PAGE_HALTED; a handoff is refused; still nothing active and no event',
+       h['halted'] == 'INVALID_RECORD' and h['attr'] == 'INVALID_RECORD' and h['noticeShown'] and 'Reload' in (h['notice'] or '') and h['startDisabled'] and s1['startCard'] and INERT(t) and r2['reason'] == 'PAGE_HALTED' and r2['halted'] is True and ho['ok'] is False and s2['campaign'] is None and s2['events'] == [] and pg.evaluate("window.__win.length") == 0 and not pg.errs, (h, t, r2, ho, pg.errs)); pg.close()
+    # F4 · a sound resume page before anything was asked of it: Start cannot begin a new voyage on the saved world, and the resume still works afterwards
+    pg = load(cx, URL + '#en'); put(pg, fx); pg.close(); pg = load(cx)
+    h = pg.evaluate(HALT); t = pg.evaluate(TRY); s = pg.evaluate(LIVE); r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(400); a = pg.evaluate(LIVE)
+    ck('F4 on a page initialized from a fixture the Start control is off from the first frame; its handler starts nothing even when forced back on, and Voyage.go() enters no scene before the resume: no session, no event, scene unchanged, nothing active; the page is not halted',
+       h['halted'] is None and h['startDisabled'] and INERT(t) and s['events'] == [] and s['campaign'] is None and json.loads(s['world'])['seed'] == fx['world']['seed'], (h, t))
+    ck('F4b and the one thing that page may do still works afterwards: the resume succeeds, Day 24 scene at rest, Campaign State active, session_start exactly once (resumed)',
+       r['ok'] and a['scene'] == 'd24_inner' and a['status']['active'] and [x[1] for x in a['events']].count('session_start') == 1 and pg.evaluate("Voyage.log.events[0].resumed === true") and not a['startCard'] and pg.evaluate("Voyage.halted()") is None and not pg.errs, (r, a['scene'], a['events'], pg.errs)); pg.close()
+    # F5 · forced late refusal: the Campaign step fails AFTER the engine and Day 23 state were applied
+    pg = load(cx, URL + '#en'); put(pg, fx); pg.close(); pg = load(cx)
+    first = pg.evaluate(K + ".restoreAtBoot().reason"); r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(250); s = pg.evaluate(LIVE); h = pg.evaluate(HALT); t = pg.evaluate(TRY); s2 = pg.evaluate(LIVE)
+    applied = s['days'] == json.dumps(fx['days'], separators=(',', ':'), ensure_ascii=False) and s['persistent'] == json.dumps(fx['persistent'], separators=(',', ':'), ensure_ascii=False)
+    ck('F5 late refusal (restoreAtBoot spent beforehand): the resume is refused inside the campaign step with discard AND halted; the recorded Day 23 and persistent ARE in the page by then (this is the partial state), the Campaign State is not active',
+       first == 'DAY23_NOT_RESTORED' and r['ok'] is False and r['reason'].startswith('CAMPAIGN_REFUSED') and r['discard'] is True and r['halted'] is True and applied and s['campaign'] is None and not s['status']['active'], (first, r, applied))
+    ck('F6 that partial state cannot be played: page halted with the notice, Start disabled; Start (forced back on) and Voyage.go() start nothing: no session, no session_start, no scene_enter, no hidden_state, scene unchanged; restoreScene and a second resume answer PAGE_HALTED',
+       h['halted'] and h['noticeShown'] and h['startDisabled'] and s['startCard'] and INERT(t) and pg.evaluate("Voyage.restoreScene({ kind: 'rest', scene: 'd24_inner' })")['reason'] == 'PAGE_HALTED' and pg.evaluate("Voyage.resumeFromBoot()")['reason'] == 'PAGE_HALTED', (h, t))
+    ck('F7 nothing was announced or duplicated by the failed resume: the log is empty (no session_start, session_resume, campaign_restore, handoff or gameplay event), no voyage:campaign / voyage:restored window event, a handoff is still refused, and the fixture in storage is byte-identical',
+       s2['events'] == [] and s2['session'] is None and pg.evaluate("window.__win.length") == 0 and pg.evaluate(K + ".handoffToDay24()")['ok'] is False and pg.evaluate(K + ".handoffStatus().active") is False and pg.evaluate("localStorage.getItem('%s')" % KEY) == json.dumps(fx) and not pg.errs, (s2['events'], pg.errs)); pg.close()
+    # F8 · late refusal at the last step: the scene's own list throws after the Campaign State is active
+    fxm = json.loads(json.dumps(fx)); fxm['cursor'] = {'kind': 'marker', 'scene': 'd24_inner', 'list': 'onEnter', 'checkpoint': 'cp_test_only'}
+    pg = load(cx, URL + '#en'); put(pg, fxm); pg.close(); pg = load(cx)
+    pg.evaluate("""() => { window.__rej = []; window.addEventListener('unhandledrejection', e => window.__rej.push(String(e.reason)));
+      Voyage.registerAction('boom', () => { throw new Error('test action failed'); });
+      const sc = Voyage.content.scenes.d24_inner; sc.onEnter = [{ checkpoint: 'cp_test_only' }, { boom: 1 }, { set: { after_boom: true } }].concat(sc.onEnter || []); }""")
+    r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(400); s = pg.evaluate(LIVE); h = pg.evaluate(HALT); n = len(s['events'])
+    go = pg.evaluate("(async () => { await Voyage.go('d23_mess'); await new Promise(r => setTimeout(r, 200)); return [Voyage.state.scene, Voyage.log.events.length, Voyage.state.busy]; })()")
+    ck('F8 a throwing action during the scene step (after the Campaign State is active): resumeFromBoot answers SCENE_REFUSED: ERROR with discard and halted, no page error and no unhandled rejection, busy cleared, no frame left, no hotspot offered, start card back with the notice; Voyage.go enters nothing; exactly one session_start / campaign_restore, no scene_enter',
+       r['ok'] is False and r['reason'] == 'SCENE_REFUSED: ERROR' and r['discard'] is True and r['halted'] is True and 'test action failed' in str(r['errors']) and not pg.errs and pg.evaluate("window.__rej") == [] and s['busy'] is False and s['frames'] == 0 and h['hs'] == 0 and h['halted'] and h['noticeShown'] and s['startCard']
+       and go == ['d24_inner', n, False] and [x[1] for x in s['events']].count('session_start') == 1 and [x[1] for x in s['events']].count('campaign_restore') == 1 and 'scene_enter' not in [x[1] for x in s['events']] and pg.evaluate("Voyage.state.flags.after_boom") is None, (r, h, go, s['events'], pg.errs)); pg.close()
     cx.close(); shutil.rmtree(prof, ignore_errors=True)
+    # F9 · an ordinary page is untouched by all this
+    br = p.chromium.launch()
+    cxf, pg = fresh(br, URL + '#en'); f = pg.evaluate(HALT)
+    ck('F9 ordinary Fresh page: not halted, no notice, Start enabled (R1–R3 above show it starting a game as always)', f['halted'] is None and f['attr'] is None and f['notice'] is None and f['startDisabled'] is False, f); cxf.close()
+    # F10–F12 · Scene.go and Scene.restore: one continuation. The same scene, entered without interruption on one page
+    # and restored at its checkpoint on another; what happens after the checkpoint is compared.
+    SC2 = """() => { const S = Voyage.content.scenes, base = { period: 'present', day: 'Day 30', place: 'Test', time: '10:00 ST', art: S.d23_mess.art, audio: {}, actors: [] }; window.__probe = []; window.__rej = [];
+      window.addEventListener('unhandledrejection', e => window.__rej.push(String(e.reason)));
+      Voyage.registerAction('probe', tag => { window.__probe.push([tag, Voyage.frames().map(f => f.kind + ':' + f.scene + ':' + (f.list || '')).join('>'), Voyage.state.scene]); });
+      Voyage.registerAction('boom', () => { throw new Error('test action failed'); });
+      S.t_c = Object.assign({}, base, { onFirstEnter: [{ probe: 'c.before' }, { checkpoint: 'cp_c' }, { set: { c_after: true } }, { probe: 'c.after' }, { goto: 't_d' }, { set: { c_after_goto: true } }, { probe: 'c.after_goto' }], onEnter: [{ set: { c_enter: true } }, { probe: 'c.enter' }], hotspots: [{ id: 'hs_c', label: 'T', rect: [10, 10, 20, 20], onClick: [] }] });
+      S.t_d = Object.assign({}, base, { onFirstEnter: [{ probe: 'd.first' }, { set: { d_first: true } }], onEnter: [{ probe: 'd.enter' }], hotspots: [{ id: 'hs_d', label: 'T', rect: [10, 10, 20, 20], onClick: [] }] });
+      S.t_e = Object.assign({}, base, { onFirstEnter: [{ checkpoint: 'cp_e' }, { set: { e_one: true } }, { boom: 1 }, { set: { e_two: true } }], onEnter: [{ set: { e_enter: true } }], hotspots: [] }); }"""
+    OBS = """(mark) => { const ev = Voyage.log.events, i = ev.findIndex(e => e.type === mark), pr = window.__probe, j = pr.findIndex(x => x[0] === 'c.before');
+      return { probes: pr.slice(j + 1), events: ev.slice(i + 1).map(e => e.type + (e.scene ? ':' + e.scene : '')), flags: Voyage.state.flags, scene: Voyage.state.scene, busy: Voyage.state.busy, frames: Voyage.frames().length,
+        hs: [...document.querySelectorAll('.hs')].map(x => x.dataset.id), visited: [!!Voyage.state.visited.t_c, !!Voyage.state.visited.t_d] }; }"""
+    cxa, pa = fresh(br, URL + '?start=t_c#en'); pa.evaluate(SC2); pa.click('#start button'); pa.wait_for_function("Voyage.state.flags.c_enter === true && !Voyage.state.busy", timeout=30000); pa.wait_for_timeout(300); A = pa.evaluate(OBS, 'checkpoint_reached')
+    cxb, pb = fresh(br, URL + '#en'); pb.evaluate(SC2); pb.evaluate("Voyage.log.start(); Voyage.state.started = true; Voyage.state.visited.t_c = true; document.getElementById('start').hidden = true")
+    rb = pb.evaluate("Voyage.restoreScene({ kind: 'marker', scene: 't_c', list: 'onFirstEnter', checkpoint: 'cp_c' })"); pb.wait_for_timeout(300); B = pb.evaluate(OBS, 'scene_restore')
+    ck('F10 uninterrupted entry, after its checkpoint: the rest of onFirstEnter up to the goto, the next scene in full inside that goto, nothing after the goto, THEN the entered scene\'s own onEnter (the existing E3b behaviour, unchanged)',
+       [x[0] for x in A['probes']] == ['c.after', 'd.first', 'd.enter', 'c.enter'] and A['flags'].get('c_enter') is True and not A['flags'].get('c_after_goto') and A['scene'] == 't_d' and not A['busy'] and A['frames'] == 0, A)
+    cmp = {k: A[k] == B[k] for k in ('probes', 'events', 'flags', 'scene', 'busy', 'frames', 'hs', 'visited')}
+    ck('F11 restoring at that checkpoint continues identically: the same actions in the same order in the same frames with the same scene on screen at each, the same events, flags, final scene, hotspots, visited marks; not busy, no frame (before the fix the restored page skipped c.enter)',
+       rb['ok'] and all(cmp.values()), (cmp, A, B)); ck('F no page errors (compare)', not pa.errs and not pb.errs, (pa.errs, pb.errs)); cxa.close(); cxb.close()
+    cxe, pe = fresh(br, URL + '#en'); pe.evaluate(SC2); pe.evaluate("Voyage.log.start(); Voyage.state.started = true; Voyage.state.visited.t_e = true; document.getElementById('start').hidden = true")
+    re_ = pe.evaluate("Voyage.restoreScene({ kind: 'marker', scene: 't_e', list: 'onFirstEnter', checkpoint: 'cp_e' })"); pe.wait_for_timeout(300)
+    oe = pe.evaluate("({ busy: Voyage.state.busy, frames: Voyage.frames().length, flags: Voyage.state.flags, rej: window.__rej, again: null })"); again = pe.evaluate("Voyage.restoreScene({ kind: 'rest', scene: 't_e' })")
+    ck('F12 an action that throws during Scene.restore: the call resolves { ok: false, reason: ERROR } with the message, no unhandled rejection and no page error, the busy flag is cleared, no frame is left open, nothing after the failing action ran (its onEnter included), and the one-shot rule still holds',
+       re_['ok'] is False and re_['reason'] == 'ERROR' and 'test action failed' in re_.get('error', '') and oe['rej'] == [] and not pe.errs and oe['busy'] is False and oe['frames'] == 0 and oe['flags'] == {'e_one': True} and again['reason'] == 'ALREADY_RESTORED', (re_, oe, again, pe.errs)); cxe.close()
+    # F13–F14 · static validation finds markers nested in other structures
+    cxn, pn = fresh(br, URL + '#en'); pn.evaluate(SCENES); pn.evaluate("delete Voyage.content.scenes.t_dup")
+    c1 = pn.evaluate("Voyage.checkpoints()"); nest = [x for x in c1['problems'] if x['id'] == 'cp_nested']
+    ck('F13 the checkpoint inside the run2 list of t_a (ignored at run time, E5) is now reported by Voyage.checkpoints(): NOT_IN_ENTRY_LIST, with the scene, the list, the position and the action it sits in; it is not among the accepted markers',
+       nest == [{'id': 'cp_nested', 'where': {'scene': 't_a', 'list': 'onFirstEnter', 'index': 2, 'inside': 'run2'}, 'problem': 'NOT_IN_ENTRY_LIST'}] and not any(x['id'] == 'cp_nested' for x in c1['found']), c1)
+    c2 = pn.evaluate("""() => { const C = Voyage.content, S = C.scenes, base = { period: 'present', day: 'Day 30', place: 'Test', time: '10:00 ST', art: S.d23_mess.art, audio: {}, actors: [] };
+      S.t_n = Object.assign({}, base, { onFirstEnter: [{ checkpoint: 'cp_ok1' }, { coach: { then: [{ wait: 1 }, { run2: [{ checkpoint: 'cp_deep' }] }] } }, { say: 'x', checkpoint: 'cp_ok2' }], onEnter: [{ checkpoint: 'cp_ok3' }, { choice: { options: [{ label: 'a', do: [{ checkpoint: 'cp_option' }] }] } }],
+        onLeave: [{ checkpoint: 'cp_other_field' }], hotspots: [{ id: 'h', label: 'T', rect: [1, 1, 2, 2], onClick: [{ run2: [{ checkpoint: 'cp_hs_deep' }] }] }] });
+      C.dialogues.t_dlg = { lines: [{ who: 'SAM', text: 'x', do: [{ checkpoint: 'cp_line' }], choices: [{ text: 'y', do: [{ run2: [{ checkpoint: 'cp_choice_deep' }] }] }] }] };
+      const r = Voyage.checkpoints(); return { found: r.found.filter(x => x.scene === 't_n').map(x => x.id + '@' + x.list + '#' + x.index), bad: r.problems.filter(x => /^cp_(deep|option|other_field|hs_deep|line|choice_deep)$/.test(x.id)).map(x => x.id + ':' + x.problem).sort(), okAsBad: r.problems.filter(x => /^cp_ok/.test(x.id)).length }; }""")
+    ck('F14 the rule is unchanged (only a direct item of onFirstEnter / onEnter is a marker) and everything else is reported wherever it sits: two levels down inside actions, in an option list of an action, in another scene field, nested in a hotspot list, in a dialogue line and nested under a dialogue choice',
+       c2 == {'found': ['cp_ok1@onFirstEnter#0', 'cp_ok2@onFirstEnter#2', 'cp_ok3@onEnter#0'], 'bad': ['cp_choice_deep:NOT_IN_ENTRY_LIST', 'cp_deep:NOT_IN_ENTRY_LIST', 'cp_hs_deep:NOT_IN_ENTRY_LIST', 'cp_line:NOT_IN_ENTRY_LIST', 'cp_option:NOT_IN_ENTRY_LIST', 'cp_other_field:NOT_IN_ENTRY_LIST'], 'okAsBad': 0}, c2); ck('F no page errors (static)', not pn.errs, pn.errs); cxn.close(); br.close()
+    NEW = R[N0:]
+print(f'\nreview-fix checks (F): {sum(NEW)} passed, {len(NEW) - sum(NEW)} failed   ·   original checks (E, R, V): {sum(R[:N0])} passed, {N0 - sum(R[:N0])} failed')
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
