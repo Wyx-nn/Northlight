@@ -32,10 +32,15 @@
  *   mugs hang on hooks, as the shared scenery shows it). Every remaining catalogue line needs the same names when
  *   it is brought in; in narration inside the room "bridge intercom" becomes "wheelhouse intercom" and "bridge glass"
  *   becomes "wheelhouse windows", while spoken calls ("Bridge—Marek.") stay as they are.
- *   CONTENT FREEZE (2026-11-24). Decided for a string that is not in this file yet: NL_D24_10_005, the button that
- *   declines the sunset photograph, reads "Don’t Take a Photo" / 「先不拍照」 (not "…Return to Bridge Wing"); it closes the
- *   photography choice and leaves the player on the Foredeck. It comes in with the shared photography work, under the
- *   same string id and the approved film rules; nothing of photography is built here.
+ *   CONTENT FREEZE (2026-11-24).
+ *   Spelling: English text uses "grey", as the rest of the game does (the catalogue has "gray"): here in NL_D24_00_001,
+ *   NL_D24_03_011 and NL_D24_03_016; every later line the same.
+ *   Photography (NOT built; nothing below offers a photograph). Decided for when the shared photography work brings
+ *   these strings in: the three buttons that decline a photograph, NL_D24_03_007, NL_D24_10_005 and NL_D25_02_007,
+ *   all read "Don’t Take a Photo" / 「先不拍照」, under their own string ids. Declining closes the photography
+ *   interaction and leaves the player where they were exploring: no film used, no photograph made, no change to any
+ *   state, no move to another place.
+ *   Every approved V3.3 beat stays part of the story, shown here or not (D24-11 included).
  *   NOT CONNECTED. No scene below is reachable from `d24_outer`, from Day 23 or from the board: they are entered only
  *   with `?start=<scene id>` for review. `d24_outer` itself is unchanged (Save/Load stage 2 adds its checkpoint).
  *   ONLY WHAT NEEDS NO STATE. These scenes play the lines that are the same in every voyage. Every line that depends on
@@ -173,7 +178,7 @@ window.VOYAGE_CONTENT = {
   dialogues: {
     /* D24-00 */
     outer_d24_00_open: [
-      { src: 'NL_D24_00_001', text: 'At eighteen hundred last night, you brought the Cormorant past Point Meridian and set out onto the outer pelagic track. Overnight, the last of the coastal shoals dropped astern. Beyond the three forward windows there is no coastline left—only gray-blue water and low northern light.' }
+      { src: 'NL_D24_00_001', text: 'At eighteen hundred last night, you brought the Cormorant past Point Meridian and set out onto the outer pelagic track. Overnight, the last of the coastal shoals dropped astern. Beyond the three forward windows there is no coastline left—only grey-blue water and low northern light.' }
     ],
     /* D24-02 · always said */
     outer_d24_02_jonas: [
@@ -189,7 +194,7 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_D24_03_008', text: 'Sea wind tugs at the pages of a small spiral sketchbook weighted against the rail. Two pale fulmars glide along the stern draft without a single wingbeat.' },
       { src: 'NL_D24_03_009', who: 'claire', text: 'They’ve been riding our wake since first light. Three weeks at sea and I still can’t get the curve of their wings right.' },
       { src: 'NL_D24_03_010', who: 'captain', text: 'Going on a postcard to Halifax?' },
-      { src: 'NL_D24_03_011', who: 'claire', text: 'Maybe. I can’t write ‘the sea was gray today’ on every postcard. After a while, the family won’t believe a word of it.' }
+      { src: 'NL_D24_03_011', who: 'claire', text: 'Maybe. I can’t write ‘the sea was grey today’ on every postcard. After a while, the family won’t believe a word of it.' }
     ],
     /* D24-03 · hotspot C: held ready, shown by no scene (no engine-room scenery yet) */
     outer_d24_03_cassette: [
@@ -199,7 +204,7 @@ window.VOYAGE_CONTENT = {
     ],
     /* D24-03 · hotspot D, coffee corner */
     outer_d24_03_coffee: [
-      { src: 'NL_D24_03_016', text: 'Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the gray-blue horizon lifts and falls outside the porthole.' }
+      { src: 'NL_D24_03_016', text: 'Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the grey-blue horizon lifts and falls outside the porthole.' }
     ],
     /* D24-10 · mandatory opening: held ready, shown by no scene (no dusk scenery yet) */
     outer_d24_10_sunset: [
