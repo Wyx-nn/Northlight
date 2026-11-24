@@ -353,8 +353,11 @@ window.VOYAGE_CONTENT = {
         { chart: 'route' },
         { dialogue: 'route_go_outer', if: 'route_outer' },
         { dialogue: 'route_go_inner', if: 'route_inner' },
-        { endSlice: { kicker: '18:00 ST · Point Meridian', text: 'OUTER PELAGIC ROUTE', sub: 'Course set for the open sea · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_outer'] }, if: 'route_outer' },
-        { endSlice: { kicker: '18:00 ST · Point Meridian', text: 'SHERRARD SOUND', sub: 'Course set for the inner channel · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_inner'] }, if: 'route_inner' }
+        // [Save/Load stage 2] The end of the day is one transaction (endDay: the record of the day), then the card that
+        // shows it (endCard: presentation only, same texts as before). The checkpoint between them is added with the others.
+        { endDay: 'd23' },
+        { endCard: { kicker: '18:00 ST · Point Meridian', text: 'OUTER PELAGIC ROUTE', sub: 'Course set for the open sea · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_outer'] }, if: 'route_outer' },
+        { endCard: { kicker: '18:00 ST · Point Meridian', text: 'SHERRARD SOUND', sub: 'Course set for the inner channel · End of Day 23', i18n: ['scenes', 'd23_1800', 'end_inner'] }, if: 'route_inner' }
       ],
       hotspots: []
     }

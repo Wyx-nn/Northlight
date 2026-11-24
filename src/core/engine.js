@@ -2267,6 +2267,8 @@
       window.dispatchEvent(new CustomEvent('voyage:restored', { detail: { authority: sv.authority } }));
     } catch (_) { /* a listener's error never stops the resume */ }
     dom.start.classList.add('is-gone'); dom.start.hidden = true;
+    // records the restored state still owes to other stores (the Day 23 run record): written now, once (§5.5)
+    try { if (typeof window.VoyageDays.flushOutbox === 'function') window.VoyageDays.flushOutbox(); } catch (_) { /* never stops the resume */ }
     // 4 · the scene
     const sr = await Scene.restore(copy(sv.cursor));
     if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
