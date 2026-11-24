@@ -192,13 +192,86 @@
   }
   const Actions = {};
   function registerAction(name, fn) { Actions[name] = fn; }
-  async function run(list, ctx) {
-    for (const a of list || []) {
-      if (a.if && !test(a.if)) continue;
-      const key = Object.keys(a).find(k => k !== 'if' && Actions[k]);
-      if (!key) { console.warn('[voyage] unknown action', a); continue; }
-      await Actions[key](a[key], a, ctx || {});
-    }
+  /* ── Frames: which action lists are running [Save/Load stage 1 · docs/save-load-architecture.md §5] ──
+     Every list being run is a frame. Only a scene's own entry list (onFirstEnter / onEnter) has an identity that
+     survives a reload (scene id + list name), so only there may a { checkpoint } stand, and only from there can a
+     list be resumed (`from`: the index to start at). `goto` ends its list: the lists of the scenes before it are
+     still on the stack when the next scene runs, and on a resume they no longer exist, so nothing may follow it. */
+  const Frames = { open: [], sink: null };
+  /* ── Fail closed [Save/Load stage 1 review] ────────────────────────────────────────────────────────────
+     A page that src/core/boot.js initialized from a record holds that record's hidden world. Such a page may resume
+     that voyage and do nothing else: it never starts a new one (the Start control is off from the first frame), and if
+     the resume is refused, at whatever step, the page halts: no scene can be entered, nothing can be restored, and the
+     start card says so. Only a reload gets out of it. Decided here, not left to whoever called resumeFromBoot(). */
+  const RESUME_PAGE = !!(window.VoyageBoot && window.VoyageBoot.mode === 'resume');
+  const Halt = { reason: null,
+    now(reason) {
+      if (this.reason) return; this.reason = reason || 'HALTED';
+      try {
+        document.documentElement.dataset.halted = this.reason;
+        dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true');
+        dom.start.hidden = false; dom.start.classList.remove('is-gone');
+        const card = dom.start.querySelector('.start-card') || dom.start, n = document.createElement('p');
+        n.id = 'resume-halt'; n.setAttribute('role', 'alert'); n.style.cssText = 'margin:14px 0 0;padding:10px 12px;border:2px solid currentColor;border-radius:4px;font-weight:700';
+        n.textContent = Settings.lang === 'en' ? 'This page could not resume the recorded voyage. Reload the page to start again.' : '本页无法继续已记录的航程。请重新加载页面后再开始。';
+        card.appendChild(n);
+      } catch (_) { /* the flag above is what matters */ }
+    } };
+  async function run(list, ctx, frame) {
+    const f = { kind: (frame && frame.kind) || 'list', scene: (frame && frame.scene) || null, list: (frame && frame.list) || null };
+    Frames.open.push(f);
+    try {
+      const L = list || [];
+      for (let i = (frame && frame.from) || 0; i < L.length; i++) {
+        const a = L[i];
+        if (a.if && !test(a.if)) continue;
+        const key = Object.keys(a).find(k => k !== 'if' && Actions[k]);
+        if (!key) { console.warn('[voyage] unknown action', a); continue; }
+        await Actions[key](a[key], a, ctx || {}, f);
+        if (key === 'goto') break;
+      }
+    } finally { const i = Frames.open.indexOf(f); if (i >= 0) Frames.open.splice(i, 1); }
+  }
+  // { checkpoint: '<id>' }: everything before it in this entry list is complete. Tells the injected sink where a save
+  // could resume ({ kind: 'marker', scene, list, checkpoint }). Anywhere else it does nothing and says so in the log.
+  /* The ONE definition of a checkpoint marker: a plain action object that is nothing but the marker, { checkpoint: '<id>' }
+     with a nonempty string id, optionally with an `if`. run() executes one action key per object, so an object that also
+     carries another key ({ set: …, checkpoint: … }) is some other action or half of two, never a marker. Used by the
+     static scan, by the cursor checks (Scene.cursorProblem, the boot preflight), by Scene.restore and by the action. */
+  const isMarker = a => !!a && typeof a === 'object' && !Array.isArray(a) && typeof a.checkpoint === 'string' && a.checkpoint !== '' && Object.keys(a).every(k => k === 'checkpoint' || k === 'if');
+  const markerIs = (a, id) => isMarker(a) && a.checkpoint === id;
+  const SCAN_DEPTH = 12;   // how far the static scan follows nested data; anything deeper is reported, not skipped
+  registerAction('checkpoint', (id, a, ctx, f) => {
+    const why = typeof id !== 'string' || !id ? 'NO_ID' : !isMarker(a) ? 'MIXED_ACTION' : !f || f.kind !== 'entry' ? 'NOT_IN_ENTRY_LIST' : f.scene !== State.scene ? 'NOT_CURRENT_SCENE' : null;
+    if (why) { console.warn('[voyage] checkpoint ignored', id, why); Log.log('checkpoint_ignored', { id: typeof id === 'string' ? id : null, reason: why }); return; }
+    const cursor = { kind: 'marker', scene: f.scene, list: f.list, checkpoint: id };
+    Log.log('checkpoint_reached', { id, list: f.list });
+    if (Frames.sink) { try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } }
+  });
+  // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice, markers outside the
+  // top level of a scene entry list (hotspots, dialogue lines, nested lists), objects that mix a checkpoint with another
+  // action (MIXED_ACTION) and data nested too deep to be checked (TOO_DEEP). Read-only; used by the tests and, later, by the loader.
+  function checkpoints() {
+    const found = [], problems = [], seen = {};
+    // Anything that carries a `checkpoint` key anywhere inside `v` is a marker in the wrong place: inside a hotspot, a
+    // dialogue line, or a list handed to another action ({ someAction: [ … { checkpoint } … ] }). Plain data is walked
+    // as it is; no action is interpreted.
+    const deep = (v, where, depth) => { if (!v || typeof v !== 'object') return;
+      if (depth > SCAN_DEPTH) { problems.push({ id: null, where, problem: 'TOO_DEEP' }); return; }   // not checked below here: say so
+      if (!Array.isArray(v) && 'checkpoint' in v) problems.push({ id: v.checkpoint, where, problem: 'NOT_IN_ENTRY_LIST' });
+      (Array.isArray(v) ? v : Object.keys(v).map(k => v[k])).forEach(x => deep(x, where, depth + 1)); };
+    Object.keys(C.scenes || {}).forEach(sid => { const sc = C.scenes[sid] || {};
+      Object.keys(sc).forEach(n => {
+        if (n !== 'onFirstEnter' && n !== 'onEnter') return deep(sc[n], n === 'hotspots' ? { scene: sid, hotspots: true } : { scene: sid, field: n }, 0);
+        const where = { scene: sid, list: n };
+        (Array.isArray(sc[n]) ? sc[n] : []).forEach((a, i) => { if (!a || typeof a !== 'object') return;
+          if ('checkpoint' in a) { const id = a.checkpoint;
+            if (Object.keys(a).some(k => k !== 'checkpoint' && k !== 'if')) problems.push({ id, where: Object.assign({ index: i }, where), problem: 'MIXED_ACTION' });
+            else if (!isMarker(a)) problems.push({ id, where, problem: 'NO_ID' });
+            else { if (seen[id]) problems.push({ id, where, problem: 'DUPLICATE_ID' }); seen[id] = true; found.push({ id, scene: sid, list: n, index: i }); } }
+          Object.keys(a).forEach(k => { if (k !== 'checkpoint') deep(a[k], { scene: sid, list: n, index: i, inside: k }, 0); }); }); }); });
+    Object.keys(C.dialogues || {}).forEach(did => deep(C.dialogues[did], { dialogue: did }, 0));
+    return { found, problems };
   }
 
   /* ── Ambient sound (synthesised; no audio files) ────────────────────── */
@@ -524,7 +597,7 @@
     if (kind === 'required') State.stats.required.push({ id: h.id, step: h.step || null, t: Log.now() });
     else { State.stats.optional[h.id] = (State.stats.optional[h.id] || 0) + 1; State.stats.optionalClicks++; repeat = State.stats.optional[h.id] > 1; }
     Log.log('hotspot_click', { id: h.id, kind, label: h.label, step: h.step || null, repeat, as: h.type === 'button' ? 'button' : 'object' });
-    try { await run(h.onClick, { hotspot: h }); } catch (err) { console.error(err); }
+    try { await run(h.onClick, { hotspot: h }, { kind: 'hotspot', scene: State.scene }); } catch (err) { console.error(err); }
     State.busy = false; Guide.flush(); Hotspots.render(); Nudge.start();
   }
 
@@ -1375,6 +1448,9 @@
     async go(id, transition) {
       const sc = C.scenes[id];
       if (!sc) { console.error('[voyage] missing scene', id); return; }
+      if (Halt.reason) { console.warn('[voyage] page halted: scene not entered', id, Halt.reason); return; }
+      if (RESUME_PAGE && !State.started) { console.warn('[voyage] resume page: no scene is entered before the resume', id); return; }
+      this.entered = true;
       State.busy = true; Hotspots.clear(); Nudge.stop();
       await Ambient.stop('scene_change');       // [V2] ambient lines belong to their scene; their state actions stay there
       if (State.guide && State.guide.scene !== id) Guide.clear('scene_change');
@@ -1393,9 +1469,64 @@
       Sound.scene(sc.audio);
       Log.log('scene_enter', { first, period: sc.period || 'present', transition: transition || 'fade' });
       await tr.in(sc);
-      if (first && sc.onFirstEnter) await run(sc.onFirstEnter);
-      if (sc.onEnter) await run(sc.onEnter);
+      await this.continueEntry(id, first && sc.onFirstEnter ? 'onFirstEnter' : 'onEnter', 0);
       State.busy = false; Hotspots.render(); Nudge.start();
+    },
+    // The entry lists of scene `id`, from position `from` of `list`. ONE definition for an ordinary entry (go: from the
+    // top) and for a resume at a checkpoint (restore: from the action after it), so the two cannot differ: the rest of
+    // onFirstEnter, then onEnter. onEnter runs after onFirstEnter even when that list ended in a goto and another scene
+    // is on screen by then: that is how an entry has always continued (the list is the entered scene's own).
+    async continueEntry(id, list, from) {
+      const sc = C.scenes[id];
+      if (list === 'onFirstEnter') await run(sc.onFirstEnter || [], null, { kind: 'entry', scene: id, list: 'onFirstEnter', from });
+      if (sc.onEnter) await run(sc.onEnter, null, { kind: 'entry', scene: id, list: 'onEnter', from: list === 'onEnter' ? from : 0 });
+    },
+    /* Bring a scene back from a save, without entering it [Save/Load stage 1 · §5.6]. Once per page, after the session
+       has started and before any scene has been entered. A refused cursor changes nothing.
+         { kind: 'rest', scene }                      the scene as it stands: nothing is run
+         { kind: 'marker', scene, list, checkpoint }  the named entry list from the action after that checkpoint, then
+                                                      onEnter if the list was onFirstEnter, exactly as go() continues
+       Logs scene_restore, never scene_enter: nothing that listens for a scene being entered (the Day 24 handoff, the
+       exploration record) reacts. No transition, no dwell time; `visited` is left as the save has it. */
+    entered: false, restored: false,
+    cursorProblem(cur) {
+      if (!cur || typeof cur !== 'object') return 'NO_CURSOR';
+      if (cur.kind !== 'rest' && cur.kind !== 'marker') return 'UNKNOWN_KIND';
+      const sc = typeof cur.scene === 'string' ? C.scenes[cur.scene] : null;
+      if (!sc) return 'UNKNOWN_SCENE';
+      if (State.visited[cur.scene] !== true) return 'SCENE_NOT_VISITED';
+      if (cur.kind === 'marker') {
+        if (cur.list !== 'onFirstEnter' && cur.list !== 'onEnter') return 'UNKNOWN_LIST';
+        const n = (sc[cur.list] || []).filter(a => markerIs(a, cur.checkpoint)).length;
+        if (typeof cur.checkpoint !== 'string' || !cur.checkpoint || n === 0) return 'UNKNOWN_CHECKPOINT';
+        if (n > 1) return 'DUPLICATE_CHECKPOINT';
+      }
+      return null;
+    },
+    async restore(cur) {
+      const no = reason => ({ ok: false, reason });
+      if (Halt.reason) return no('PAGE_HALTED');
+      if (!State.started) return no('SESSION_NOT_STARTED');
+      if (this.restored) return no('ALREADY_RESTORED');
+      if (this.entered || State.ended) return no('SCENE_ALREADY_ENTERED');
+      const bad = this.cursorProblem(cur); if (bad) return no(bad);
+      this.restored = true;
+      const id = cur.scene, sc = C.scenes[id];
+      State.busy = true; Hotspots.clear(); Nudge.stop();
+      State.scene = id; State.sceneT = Log.now();
+      this.paint(id);
+      Sound.scene(sc.audio);
+      Log.log('scene_restore', { kind: cur.kind, list: cur.kind === 'marker' ? cur.list : null, checkpoint: cur.kind === 'marker' ? cur.checkpoint : null, period: sc.period || 'present' });
+      // An action that throws must not leave the engine busy for good or reject into nothing: the error is reported in
+      // the answer, the frames are already closed (run), and the busy flag is always cleared.
+      let failed = null;
+      try {
+        if (cur.kind === 'marker') await this.continueEntry(id, cur.list, sc[cur.list].findIndex(a => markerIs(a, cur.checkpoint)) + 1);
+      } catch (err) { failed = err; console.error('[voyage] scene restore failed', err); }
+      State.busy = false;
+      if (failed) return { ok: false, reason: 'ERROR', error: String(failed && failed.message || failed) };
+      Hotspots.render(); Nudge.start();
+      return { ok: true, reason: null, scene: State.scene };
     }
   };
 
@@ -1972,6 +2103,7 @@
   dom.btnStart.addEventListener('click', async e => {
     e.stopPropagation();
     if (State.started) return;
+    if (RESUME_PAGE || Halt.reason) return;   // a page initialized from a record never starts a new voyage (see Halt)
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
     Log.log('session_start', {
@@ -1987,6 +2119,98 @@
     await Scene.go(first, 'fade');
   });
 
+  /* ── Resume from the boot record [Save/Load stage 1 · docs/save-load-architecture.md §6.2] ──────────────────
+     Takes nothing from its caller: the record is the one src/core/boot.js read and froze (window.VoyageBoot.save). Once
+     per page, before the session starts. Order:
+       1  check everything that can be checked without changing anything (envelope, authority, cursor, engine block,
+          the days, the Campaign State). Any problem: stop, nothing has been touched;
+       2  put back the engine block, then the day states and Voyage.persistent (chart.js), then the Campaign State
+          (campaign-state.js). Silently: the session that would hold a log does not exist yet;
+       3  start the play session and record the restore IN it: session_start (resumed), session_resume,
+          campaign_restore; then the two window events that make the top bar redraw without animation;
+       4  Scene.restore(cursor), which logs scene_restore.
+     A restore is not a decision: it produces no scene_enter, no handoff and no gameplay event.
+     STAGE 1 accepts the test fixture only (origin 'test-fixture', authority 'CAMPAIGN'); there is no player save yet.
+     If step 2 is refused part-way the page is no longer usable and says so (`discard`); step 1 exists so that this
+     does not happen for a record that is merely wrong. */
+  const ENGINE_KEYS = ['flags', 'visited', 'clock', 'artPatch', 'actorPatch', 'availSeen', 'docs', 'onboarding'];
+  const plain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  const dayOfScene = id => { const m = /(\d+)/.exec(String((C.scenes[id] || {}).day || '')); return m ? Number(m[1]) : null; };
+  function resumeProblems(B) {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = B.save;
+    if (sv.format !== 'northlight.save' || sv.save_version !== 1) bad('envelope');
+    if (!(sv.origin === 'test-fixture' && B.fixture === true)) bad('origin: only the test fixture can be resumed at this stage');
+    if (sv.authority !== 'CAMPAIGN') bad('authority: ' + String(sv.authority) + ' is not supported at this stage');
+    if (B.checkWorld(sv.world)) bad('world');
+    const W = window.VoyageWorld || {};
+    if (plain(sv.world) && ['seed', 'seedFixed', 'roll', 'hold2', 'source'].some(k => W[k] !== sv.world[k])) bad('world: not the world this page was initialized with');
+    if (!plain(sv.engine)) bad('engine: not an object');
+    else { ENGINE_KEYS.forEach(k => { if (!plain(sv.engine[k])) bad('engine.' + k + ': not an object'); });
+      const g = sv.engine.guide; if (g != null && !(plain(g) && typeof g.id === 'string' && C.prompts && C.prompts[g.id] != null && typeof g.scene === 'string' && C.scenes[g.scene])) bad('engine.guide'); }
+    const cur = sv.cursor;
+    if (!plain(cur) || (cur.kind !== 'rest' && cur.kind !== 'marker')) bad('cursor: kind');
+    else if (typeof cur.scene !== 'string' || !C.scenes[cur.scene]) bad('cursor: unknown scene');
+    else {
+      if (!plain(sv.engine) || !plain(sv.engine.visited) || sv.engine.visited[cur.scene] !== true) bad('cursor: scene not visited');
+      const day = dayOfScene(cur.scene);
+      if (sv.authority === 'CAMPAIGN' && !(day != null && day >= 24)) bad('cursor: a prologue or Day 23 scene cannot be resumed under the Campaign State');
+      if (cur.kind === 'marker') { const l = (cur.list === 'onFirstEnter' || cur.list === 'onEnter') ? (C.scenes[cur.scene][cur.list] || []) : null;
+        if (!l || l.filter(a => markerIs(a, cur.checkpoint)).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
+    }
+    const VD = window.VoyageDays, K = window.VoyageCampaign;
+    if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
+    if (sv.authority === 'CAMPAIGN') {
+      const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
+      // Every invariant the Campaign State's activation demands of the record is asked of the module itself, here,
+      // before anything is applied: the same read-only list restoreAtBoot() runs (VoyageCampaign.bootProblem).
+      if (!K || typeof K.restoreAtBoot !== 'function' || typeof K.bootProblem !== 'function') bad('campaign: no reader');
+      else { const cp = K.bootProblem(); if (cp) bad('campaign: ' + cp.reason + (cp.errors && cp.errors.length ? ' (' + cp.errors.slice(0, 4).join('; ') + ')' : '')); }
+    }
+    return errs;
+  }
+  let resumeUsed = false;
+  async function resumeFromBoot() {
+    // `applied`: something of the record has been put into the page. Any refusal on a resume page halts it (Halt).
+    const B = window.VoyageBoot, no = (reason, errors, applied) => { if (RESUME_PAGE) Halt.now(reason); return { ok: false, reason, errors: (errors || []).slice(0, 24), discard: !!applied, halted: !!Halt.reason }; };
+    if (arguments.length) return { ok: false, reason: 'NO_ARGUMENTS_ACCEPTED', errors: [], discard: false, halted: !!Halt.reason };
+    if (!B || B.mode !== 'resume' || !B.save) return { ok: false, reason: 'NOT_RESUMING', errors: [], discard: false, halted: !!Halt.reason };
+    if (Halt.reason) return { ok: false, reason: 'PAGE_HALTED', errors: [], discard: false, halted: true };
+    if (State.started) return { ok: false, reason: 'SESSION_STARTED', errors: [], discard: false, halted: false };
+    if (resumeUsed) return no('ALREADY_USED');
+    resumeUsed = true;
+    const sv = B.save;
+    let errs; try { errs = resumeProblems(B); } catch (x) { errs = ['could not be checked: ' + String(x && x.message || x)]; }
+    if (errs.length) return no('INVALID_RECORD', errs);
+    // 2 · put back (in place: other modules hold these objects through Voyage.state)
+    const copy = o => JSON.parse(JSON.stringify(o));
+    ENGINE_KEYS.forEach(k => { const into = State[k]; Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, copy(sv.engine[k])); });
+    State.guide = sv.engine.guide ? copy(sv.engine.guide) : null; State.guideNext = null;
+    const dr = window.VoyageDays.bootRestore(); if (!dr.ok) return no('DAYS_REFUSED: ' + dr.reason, dr.errors, true);
+    let cr = null;
+    if (sv.authority === 'CAMPAIGN') { cr = window.VoyageCampaign.restoreAtBoot(); if (!cr.ok) return no('CAMPAIGN_REFUSED: ' + cr.reason, cr.errors, true); }
+    // 3 · the new play session, and the restore recorded in it
+    Log.start(); State.stats = newStats(); State.started = true;
+    if (Settings.sound) Sound.start();
+    Log.log('session_start', {
+      build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
+      touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
+      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg, resumed: true
+    });
+    Log.log('session_resume', { origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } });
+    if (cr) Log.log('campaign_restore', { day: cr.day, status: 'restored', reason: null });
+    try {
+      if (cr) window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'RESTORE', day: cr.day, morale_changed: false } }));
+      window.dispatchEvent(new CustomEvent('voyage:restored', { detail: { authority: sv.authority } }));
+    } catch (_) { /* a listener's error never stops the resume */ }
+    dom.start.classList.add('is-gone'); dom.start.hidden = true;
+    // 4 · the scene
+    const sr = await Scene.restore(copy(sv.cursor));
+    if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
+    return { ok: true, reason: null, errors: [], discard: false, halted: false, authority: sv.authority, scene: sr.scene };
+  }
+
+  if (RESUME_PAGE) { dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true'); }   // this page resumes or nothing (see Halt)
+
   // First frame: the opening scene sits behind the start card.
   applyStaticText();
   Scene.paint(startScene());
@@ -1995,7 +2219,15 @@
   /* ── Public API for extension and testing ───────────────────────────── */
   window.Voyage = {
     content: C, i18n: I18N, art: ART, state: State, settings: Settings, log: Log, guide: Guide, guideRefresh: () => Guide.afterAmbient(), docInspect: DocInspect, conditions: Conditions,
-    run, registerAction, test, setLanguage, ambient: Ambient, voice: Voice, readMs, title: Title,
+    run: (list, ctx) => run(list, ctx), registerAction, test, setLanguage,
+    // [Save/Load stage 1] Read-only views of the running lists and the content's checkpoints; the sink a checkpoint is
+    // reported to (one at a time; the function returned removes it); and the one entry that brings a scene back.
+    frames: () => Frames.open.map(f => ({ kind: f.kind, scene: f.scene, list: f.list })),
+    checkpoints,
+    onCheckpoint: fn => { Frames.sink = typeof fn === 'function' ? fn : null; return () => { if (Frames.sink === fn) Frames.sink = null; }; },
+    restoreScene: cur => Scene.restore(cur),
+    resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); },
+    halted: () => Halt.reason, ambient: Ambient, voice: Voice, readMs, title: Title,
     go: (id, transition) => Scene.go(id, transition),
     onEvent: fn => Log.on(fn),
     summary: summaryData,

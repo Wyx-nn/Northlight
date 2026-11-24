@@ -38,6 +38,8 @@ SUITES = {
                               ['src/gameplay/chart', 'content/day23', 'styles/chart'], True, True),
     'day23_report_ux':       ('14:00 work report, Hold 2 evidence link, 14:10 reassignment page: every branch, unread marks, focus and draft kept, settlement unchanged',
                               ['src/gameplay/chart', 'content/day23', 'styles/chart', 'src/gameplay/chart.text'], True, True),
+    'save_load_mrf':         ('Save/Load stage 1: frames, checkpoints, Scene.restore; boot barrier and recorded world; a real close and reopen resuming from a test fixture; refusals',
+                              ['src/core/engine', 'src/core/boot', 'src/gameplay/chart', 'src/gameplay/campaign-state', 'src/gameplay/morale', 'index.html'], True, True),
     'hints':                 ('Top-bar hints (Look Around, Records & Log, Map), Day 23 overview',
                               ['src/ui/coach', 'styles/coach', 'src/ui/hud', 'content/day23', 'src/core/engine'], True, True),
     'day11_recap':           ('Day 11 recap as a Decision Snapshot: content, expand and collapse, records untouched, story carries on',

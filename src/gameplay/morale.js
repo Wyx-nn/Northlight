@@ -91,7 +91,9 @@
 
   // The Campaign State changed, or took over: show its value. The bar pulses only if the value itself moved.
   let shown = current();
-  window.addEventListener('voyage:campaign', () => { const now = current(); draw(); if (now !== shown) pulse(now - shown); shown = now; });
+  // A value that was restored from a record did not move: it is shown as it is, without the pulse. [Save/Load stage 1]
+  window.addEventListener('voyage:campaign', e => { const now = current(), restored = !!(e && e.detail && e.detail.type === 'RESTORE'); draw(); if (!restored && now !== shown) pulse(now - shown); shown = now; });
+  window.addEventListener('voyage:restored', () => { draw(); shown = current(); });
 
   /* ── Events ───────────────────────────────────────────────────────── */
   function apply(id) {
