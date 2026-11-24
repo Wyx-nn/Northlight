@@ -28,10 +28,14 @@
  *   Foredeck / 前甲板, Cormorant 号, Meridian 岬, Northlight 研究站, 第 24 天 / 第 25 天, 船时 HH:MM. There is no Bridge
  *   Wing location: outdoor beats (sea, sunset, photographs to come) are on the Foredeck. Lines that differ from the
  *   catalogue for this reason: NL_D24_00_001 (zh), NL_D24_02_018 (zh), NL_D25_01_001 (zh), NL_D25_07_010 (en:
- *   "wheelhouse"), and NL_D24_03_016 (en + zh: the coffee stands on the mess's drip machine with its glass carafe and
- *   the mugs hang on hooks, as the shared scenery shows it). Every remaining catalogue line needs the same names when
+ *   "wheelhouse"), and NL_D24_03_016 (en + zh: the coffee is in the glass carafe of the mess's drip machine and the
+ *   mugs hang on hooks, as the shared scenery shows it). Every remaining catalogue line needs the same names when
  *   it is brought in; in narration inside the room "bridge intercom" becomes "wheelhouse intercom" and "bridge glass"
  *   becomes "wheelhouse windows", while spoken calls ("Bridge—Marek.") stay as they are.
+ *   CONTENT FREEZE (2026-11-24). Decided for a string that is not in this file yet: NL_D24_10_005, the button that
+ *   declines the sunset photograph, reads "Don’t Take a Photo" / 「先不拍照」 (not "…Return to Bridge Wing"); it closes the
+ *   photography choice and leaves the player on the Foredeck. It comes in with the shared photography work, under the
+ *   same string id and the approved film rules; nothing of photography is built here.
  *   NOT CONNECTED. No scene below is reachable from `d24_outer`, from Day 23 or from the board: they are entered only
  *   with `?start=<scene id>` for review. `d24_outer` itself is unchanged (Save/Load stage 2 adds its checkpoint).
  *   ONLY WHAT NEEDS NO STATE. These scenes play the lines that are the same in every voyage. Every line that depends on
@@ -150,8 +154,9 @@ window.VOYAGE_CONTENT = {
 
     /* ── V3.3 · D25-07 · Evening · Wheelhouse: Jonas before the night watch (hotspot C, the two lines that are the same in
        every voyage; his line about Marek depends on the Day 25 lock). It stays an Evening beat and does not wait for
-       the night look. TO CHECK WHEN CONNECTED: the narration says the night lamps come on; the evening picture shows
-       no lamp being lit yet, so the picture and that sentence have to agree before players see it. ───── */
+       the night look. The narration "Night lamps come on" is approved and stays. VISUAL ACCEPTANCE REQUIREMENT
+       (2026-11-24): the final Evening picture must really show the lamps lighting up; today's evening look does not.
+       That lighting is shared art work, not done in this file. ──────────────────────────────────────── */
     outer_d25_evening_bridge: {
       period: 'present', day: 'Day 25', place: 'Wheelhouse', time: 'Evening',
       art: 'wheelhouse', artState: { logOpen: false, mug: false, day23: true, evening: true },
@@ -194,7 +199,7 @@ window.VOYAGE_CONTENT = {
     ],
     /* D24-03 · hotspot D, coffee corner */
     outer_d24_03_coffee: [
-      { src: 'NL_D24_03_016', text: 'Half a carafe of strong early-morning coffee sits on the drip machine, mugs hanging on their hooks while the gray-blue horizon lifts and falls outside the porthole.' }
+      { src: 'NL_D24_03_016', text: 'Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the gray-blue horizon lifts and falls outside the porthole.' }
     ],
     /* D24-10 · mandatory opening: held ready, shown by no scene (no dusk scenery yet) */
     outer_d24_10_sunset: [
