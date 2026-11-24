@@ -57,7 +57,9 @@ FIXTURE = """() => { const W = VoyageWorld, c = o => JSON.parse(JSON.stringify(o
     cursor: { kind: 'rest', scene: S.scene },
     engine: { flags: c(S.flags), visited: c(S.visited), clock: c(S.clock), artPatch: c(S.artPatch), actorPatch: c(S.actorPatch), availSeen: c(S.availSeen), docs: c(S.docs), onboarding: c(S.onboarding), guide: null, guideNext: null },
     world: { seed: W.seed, seedFixed: W.seedFixed, roll: W.roll, hold2: W.hold2, source: W.source },
-    persistent: c(Voyage.persistent), days: c(VoyageDays.S), campaign: JSON.parse(JSON.stringify(K.serialize(K.active()))) }; }"""
+    persistent: c(Voyage.persistent), days: c(VoyageDays.S), campaign: JSON.parse(JSON.stringify(K.serialize(K.active()))),
+    // [stage 2 contract] the four owner blocks every record must carry, each from its owner's own serializer
+    cards: VoyageCards.serialize(), transactions: VoyageDays.ledger(), outbox: VoyageDays.outbox(), clock: { active_play_ms: Voyage.voyageNow() } }; }"""
 LIVE = """() => { const K = VoyageCampaign; return { world: JSON.stringify(VoyageWorld), day23world: JSON.stringify(Day23.world), hidden: VoyageDays.S.d23.hidden.hold2, days: JSON.stringify(VoyageDays.S), persistent: JSON.stringify(Voyage.persistent),
   campaign: K.handoffStatus().active ? K.serialize(K.active()) : null, status: K.handoffStatus(), scene: Voyage.state.scene, started: Voyage.state.started, busy: Voyage.state.busy, ended: Voyage.state.ended, frames: Voyage.frames().length,
   session: Voyage.log.session, events: Voyage.log.events.map(e => [e.seq, e.type]), boot: { mode: VoyageBoot.mode, reason: VoyageBoot.reason, fixture: VoyageBoot.fixture }, morale: [VoyageMorale.value, VoyageMorale.band, VoyageMorale.authority || null],

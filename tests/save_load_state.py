@@ -334,6 +334,74 @@ with sync_playwright() as p:
     ck('X a record holding an unconfirmed plan is refused (the serializer never writes one)', r_d['reason'] == 'INVALID_RECORD' and 'unconfirmed plan' in J(r_d['errors']), r_d)
     cxx.close()
 
+    # ══ Review corrections (counted separately at the end) ═══════════════════════════════════════════
+    N0 = len(R); cxr = context(br)
+    def refuse(rec, change, pre=None):
+        fx = json.loads(json.dumps(rec)); change(fx)
+        pg = newpage(cxr, URL + '#en', sink=False); pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, json.dumps(fx)])
+        if pre: pg.evaluate(pre)
+        pg.close(); pg = newpage(cxr, URL + '?fixture=1#en'); s0 = snap(pg)
+        pg.evaluate("() => { window.__r = 'pending'; Voyage.resumeFromBoot().then(r => { window.__r = r; }); }"); pg.wait_for_timeout(500); r = pg.evaluate("window.__r"); s1 = snap(pg); e = pg.errs; pg.close(); return r, s0, s1, e
+    UNTOUCHED = lambda s0, s1: all(J(s0[k]) == J(s1[k]) for k in ('days', 'persistent', 'cards', 'ledger', 'outbox', 'flags', 'visited', 'onboarding', 'world', 'campaign', 'runs', 'scene')) and not s1['started'] and s1['session'] is None and s1['ev'] == [] and s1['win'] == []
+    # Fix 1 · each required owner block missing, under each authority
+    res = {}
+    for auth, rec in (('DAY23', M['recs']['d23_1410_decided']), ('CAMPAIGN', M['recs']['d24_inner_open'])):
+        for blk in ('cards', 'transactions', 'outbox', 'clock'):
+            res[(auth, blk, 'absent')] = refuse(rec, lambda x, b=blk: x.pop(b)); res[(auth, blk, 'null')] = refuse(rec, lambda x, b=blk: x.__setitem__(b, None))
+    wrongb = {str(k): (v[0], v[3]) for k, v in res.items() if not (v[0] and v[0] != 'pending' and v[0]['ok'] is False and v[0]['reason'] == 'INVALID_RECORD' and v[0]['discard'] is False and (k[1] + ': missing') in J(v[0]['errors']) and UNTOUCHED(v[1], v[2]) and v[2]['halted'] == 'INVALID_RECORD' and not v[2]['active'] and not v[3])}
+    ck('Fix 1 a record without its cards, its ledger (transactions), its outbox or its play clock is refused as INVALID_RECORD naming the missing block, under the Day 23 authority and under the Campaign State, whether the block is absent or null (16 records); in every case the days, persistent, cards, ledger, flags, world and Campaign State of the page are identical before and after, no session starts and nothing is announced', len(res) == 16 and not wrongb, wrongb)
+    ck('Fix 1 nothing is rebuilt for a missing block: the page that refused holds no ledger entry, no card and no Campaign State, and its play clock was not moved', all(v[2]['ledger'] == [] and v[2]['cards']['order'] == [] and v[2]['campaign'] is None and abs(v[2]['vnow'] - v[2]['lnow']) <= 1 for v in res.values()), '')
+    # Fix 3 · an owed run record that is not the record of the saved Day 23
+    E = M['recs']['d23_ended']
+    def ob(f): return lambda x: f(x['outbox'][0]['record'])
+    OB = { 'final settlement altered': ob(lambda r: r['end'].__setitem__('cargo', 'SOMETHING_ELSE')), 'another route': ob(lambda r: r['route'].__setitem__('id', 'OUTER_PELAGIC')), '14:10 decision altered': ob(lambda r: r['revision'].__setitem__('kept', True)),
+           '14:00 settlement altered': ob(lambda r: r['mid'].__setitem__('cargo', 'SOMETHING_ELSE')), 'another world': ob(lambda r: r['world'].__setitem__('hold2', 'NOMINAL_TENSION')), 'another seed': ob(lambda r: r['world'].__setitem__('seed', 7)), 'allowance differs': ob(lambda r: r.__setitem__('reassignment_used', False)),
+           'assignments differ': ob(lambda r: r['assignments']['HOLD2'].append('CLAIRE')), 'run id malformed': ob(lambda r: r.__setitem__('run_id', 'someone-else')), 'another transaction': lambda x: x['outbox'][0].__setitem__('txn', 'd23:route_commit'),
+           'owed twice': lambda x: x['outbox'].append(json.loads(json.dumps(x['outbox'][0]))), 'Day 23 marked saved while owed': lambda x: x['days']['d23'].__setitem__('saved', True), 'nothing owed but Day 23 not saved': lambda x: x['outbox'].clear() }
+    ores = {k: refuse(E, ch) for k, ch in OB.items()}
+    wrongo = {k: (v[0], v[2]['runs'], v[3]) for k, v in ores.items() if not (v[0] and v[0] != 'pending' and v[0]['reason'] == 'INVALID_RECORD' and v[0]['discard'] is False and 'outbox' in J(v[0]['errors']) and UNTOUCHED(v[1], v[2]) and v[2]['runs'] == v[1]['runs'] and not v[3])}
+    ck(f'Fix 3 {len(OB)} records whose owed run record is not the record of the saved Day 23 (final or 14:00 settlement, 14:10 decision, route, world, seed, allowance or assignments altered; a malformed id; another transaction; owed twice; Day 23 marked saved while owed, or not saved with nothing owed) are each refused before anything is applied, and nothing is written to the run-record store', not wrongo, wrongo)
+    # a resume that fails at the scene step, after the state was applied, has written no run record
+    WIPE = "Object.keys(localStorage).filter(k => k.startsWith('voyage.d23.run.')).forEach(k => localStorage.removeItem(k))"
+    pg = newpage(cxr, URL + '#en', sink=False); pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, json.dumps(E)]); pg.evaluate(WIPE); pg.close()
+    pg = newpage(cxr, URL + '?fixture=1#en'); pg.evaluate("() => { Voyage.registerAction('title', () => { throw new Error('test: the end card could not be shown'); }); window.__r = 'pending'; Voyage.resumeFromBoot().then(r => { window.__r = r; }); }"); pg.wait_for_timeout(900)
+    r = pg.evaluate("window.__r"); a = snap(pg); errs_f = pg.errs; pg.close()
+    pg = newpage(cxr, URL + '#en', sink=False); pg.evaluate(WIPE); pg.close()
+    pg = resume(cxr, E, settle=1500); to_end_card(pg); c = snap(pg); pg.close()
+    ck('Fix 3 a resume that fails while bringing the scene back (here: the end card cannot be shown) publishes nothing: no run record is in storage, the record is still owed in the outbox, Day 23 is still not marked saved, the page halts, no unhandled rejection; the same record with the card working writes it exactly once, after the card is up (control)',
+       r and r != 'pending' and r['ok'] is False and r['reason'] == 'SCENE_REFUSED: ERROR' and r['halted'] is True and a['runs'] == [] and len(a['outbox']) == 1 and a['days']['d23']['saved'] is False and a['rej'] == [] and not errs_f and len(c['runs']) == 1 and c['outbox'] == [] and c['days']['d23']['saved'] is True and c['ended'], (r, a['runs'], len(a['outbox']), errs_f, c['runs']))
+    # Fix 4 · a card that became available in one play session and is obtained in the next
+    cx4 = context(br); pg = start(cx4); to_bridge(pg); take(pg, 'night_log'); r4 = rest_save(pg); rec4 = r4['rec']
+    one = pg.evaluate("""(() => { const ob = Voyage.log.events.find(e => e.type === 'card_obtained' && e.card_id === 'EV_NIGHT_LOG'), sn = VoyageCards.snapshot().find(c => c.id === 'EV_NIGHT_LOG'), r = VoyageCards.serialize().records;
+      return { logged: ob.available_ms, has_flag: 'available_prior_session' in ob, stored: r.EV_NIGHT_LOG.availableAt, snap: [sn.available_ms, sn.obtained_ms, 'prior_session' in sn], stored_ob: r.EV_NIGHT_LOG.obtainedAt, fax_available: (r.EV_OLD_FAX || {}).availableAt, fax_obtained: (r.EV_OLD_FAX || {}).obtainedAt, base: Voyage.voyageNow() - Voyage.log.now() }; })()""")
+    pg.close(); pg = resume(cx4, rec4); take(pg, 'weather_fax')
+    two = pg.evaluate("""(() => { const ob = Voyage.log.events.find(e => e.type === 'card_obtained' && e.card_id === 'EV_OLD_FAX'), S = VoyageCards.snapshot(), r = VoyageCards.serialize().records, fax = S.find(c => c.id === 'EV_OLD_FAX'), nl = S.find(c => c.id === 'EV_NIGHT_LOG');
+      return { logged: ob.available_ms, flag: ob.available_prior_session === true, stored_av: r.EV_OLD_FAX.availableAt, stored_ob: r.EV_OLD_FAX.obtainedAt, fax: [fax.available_ms, fax.obtained_ms, fax.prior_session === true], nl: [nl.available_ms, nl.obtained_ms, nl.prior_session === true], nl_stored: [r.EV_NIGHT_LOG.availableAt, r.EV_NIGHT_LOG.obtainedAt], base: Voyage.voyageNow() - Voyage.log.now(), lnow: Voyage.log.now() }; })()""")
+    ck('Fix 4 within one play session nothing changes: card_obtained.available_ms and the snapshot available_ms / obtained_ms are the session times they always were (equal to the stored voyage times, the voyage never having been resumed), with no extra field',
+       one['base'] == 0 and one['logged'] == one['stored'] and one['logged'] >= 0 and not one['has_flag'] and one['snap'] == [one['stored'], one['stored_ob'], False] and one['fax_available'] is not None and one['fax_obtained'] is None, one)
+    ck('Fix 4 a card made available before the reload and obtained after it: the stored record keeps its voyage times (availableAt as recorded, earlier than obtainedAt); the log does NOT put a voyage-clock number under the session-clock name: card_obtained.available_ms is null with available_prior_session, and the snapshot gives null for the earlier-session time, the time of this session for the new one, and prior_session; a card obtained entirely before the reload is logged the same way',
+       two['base'] == rec4['clock']['active_play_ms'] and two['stored_av'] == one['fax_available'] and two['stored_ob'] > two['stored_av'] and two['stored_ob'] >= two['base'] and two['logged'] is None and two['flag'] and two['fax'][0] is None and two['fax'][2] and 0 <= two['fax'][1] <= two['lnow'] and two['fax'][1] == two['stored_ob'] - two['base']
+       and two['nl'] == [None, None, True] and two['nl_stored'] == [one['stored'], one['stored_ob']] and not pg.errs, (one, two, pg.errs)); pg.close(); cx4.close()
+    # A2b / A3 under the Day 23 authority · the recorded hidden world is not overridden and not rolled again
+    cxw = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+    pg = newpage(cxw, URL + '#en', sink=False); pg.evaluate("localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '424242', hold2: 'seed' }))"); pg.close()
+    pg = start(cxw); to_bridge(pg); recw = rest_save(pg)['rec']; w0 = pg.evaluate("({ world: JSON.parse(JSON.stringify(VoyageWorld)), d23: JSON.parse(JSON.stringify(Day23.world)), hidden: VoyageDays.S.d23.hidden.hold2, chance: VOYAGE_CONTENT.days.d23.slackChance })"); pg.close()
+    pg = newpage(cxw, URL + '#en', sink=False); pg.evaluate("localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '1', hold2: 'NOMINAL_TENSION' }))"); cfg = pg.evaluate("localStorage.getItem('voyage.d23.world')"); pg.close()
+    pg = resume(cxw, recw); a = snap(pg); w1 = pg.evaluate("({ world: JSON.parse(JSON.stringify(VoyageWorld)), d23: JSON.parse(JSON.stringify(Day23.world)), hidden: VoyageDays.S.d23.hidden.hold2, hs: Voyage.log.events.find(e => e.type === 'hidden_state'), cfg: localStorage.getItem('voyage.d23.world') })")
+    ck('A2b (Day 23 authority) a world decided by its seed (source seed, seed 424242) is recorded; the facilitator configuration is then changed to a fixed seed 1 and the other Hold 2 state; the resumed page has the recorded world in every consumer (VoyageWorld with its derived hidden and key, Day23.world, the Day 23 state, the hidden_state log line marked restored), source still seed, and the changed configuration is neither applied, rewritten nor deleted',
+       w0['world']['source'] == 'seed' and w0['world']['seed'] == 424242 and pg.evaluate("window.__r").get('ok') and J(w1['world']) == J(w0['world']) and J(w1['d23']) == J(w0['d23']) and w1['hidden'] == w0['hidden'] and w1['world']['hidden'] == {'hold2': w0['world']['hold2']} and w1['world']['key'] == 'Hold 2 ' + w0['world']['hold2']
+       and w1['hs']['restored'] is True and w1['hs']['seed'] == 424242 and w1['hs']['hold2'] == w0['world']['hold2'] and w1['hs']['source'] == 'seed' and w1['cfg'] == cfg and J(a['days']['d23']['hidden']) == J(recw['days']['d23']['hidden']) and not pg.errs, (w0, w1, pg.errs)); pg.close()
+    # A3: the same record, opened in a test build whose slack chance would give the OTHER outcome for the recorded roll
+    other = 0.0 if w0['world']['hold2'] == 'LATENT_SLACK' else 1.0
+    def build(route): resp = route.fetch(); route.fulfill(response=resp, body=resp.text() + "\n;(function () { try { window.VOYAGE_CONTENT.days.d23.slackChance = %s; } catch (e) { window.__patch_failed = String(e); } })();" % other)
+    cxw.route('**/content/day23.js', build)
+    pg = resume(cxw, recw); w3 = pg.evaluate("({ world: JSON.parse(JSON.stringify(VoyageWorld)), hidden: VoyageDays.S.d23.hidden.hold2, chance: VOYAGE_CONTENT.days.d23.slackChance, hs: Voyage.log.events.find(e => e.type === 'hidden_state'), failed: window.__patch_failed || null })")
+    would = 'LATENT_SLACK' if w0['world']['roll'] < other else 'NOMINAL_TENSION'
+    ck('A3 (Day 23 authority) the same record opened in a test build whose slack chance gives the other outcome for the recorded roll (the build really is changed: the game reports the new chance): the outcome is the recorded one, not rolled or computed again; seed, roll, source and the derived values are unchanged',
+       w3['failed'] is None and w3['chance'] == other and w3['chance'] != w0['chance'] and would != w0['world']['hold2'] and pg.evaluate("window.__r").get('ok') and J(w3['world']) == J(w0['world']) and w3['hidden'] == w0['world']['hold2'] and w3['hs']['slack_chance'] == other and w3['hs']['restored'] is True and w3['hs']['hold2'] == w0['world']['hold2'] and not pg.errs, (w0['world'], w3, would, pg.errs)); pg.close()
+    cxw.unroute('**/content/day23.js'); cxw.close(); cxr.close()
+    FIX = R[N0:]
+
     # ══ A16 / A17 · the prologue (Scenario D) ════════════════════════════════════════════════════════
     cx = context(br, world=None); pg = start(cx, q=''); P = {}
     pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(500); P['during_lines'] = pg.evaluate("Voyage.saveState()")
@@ -347,17 +415,20 @@ with sync_playwright() as p:
     pg.wait_for_function("!document.getElementById('cb-debrief').hidden", timeout=20000); pg.wait_for_timeout(600); P['replay_debrief'] = pg.evaluate("Voyage.saveState()"); P['markers_in_replay'] = pg.evaluate("Object.keys(window.__saves)")
     pg.click('#cb-debrief [data-db-go]'); P['replay_done'] = saved(pg, 'p_replay_done')
     until(pg, lambda s: s['scene'] == 'd22_wheelhouse_return' and not s['busy'] and s['hs'] and not s['dlg']); pg.wait_for_function("!document.querySelector('.stamp')", timeout=10000); pg.wait_for_timeout(500)
-    P['return'] = rest_save(pg); P['return_snap'] = snap(pg)
+    pg.wait_for_function("!!(window.VoyageCoach.active && window.VoyageCoach.active.id === 'look')", timeout=20000); pg.wait_for_timeout(300)   # the Look Around hint is up when the record is taken
+    P['return'] = rest_save(pg); P['return_snap'] = snap(pg); P['return_hint'] = pg.evaluate("({ n: Voyage.state.onboarding['hint:look:n'], st: Voyage.state.onboarding['hint:look'], up: Voyage.state.onboarding['hint:look:up'], shown: Voyage.log.events.filter(e => e.type === 'hint_shown').length })")
     pg.click('#scene-motion [data-id="wheelhouse_door"]'); until(pg, lambda s: pg.evaluate("!!window.__saves.d23_brief_open")); P['brief'] = saved(pg, 'd23_brief_open'); to_bridge(pg); P['end_snap'] = snap(pg); P['errs'] = pg.errs; pg.close()
     ck('A17 an unfinished Guided Replay is never written: the serializer refuses during the opening lines, in the Day 11 scenes, with the replay board open and over its debrief, and no marker fires between the logbook and the end of the replay',
        P['during_lines'].get('why') == 'CONVERSATION' and all(P[k]['ok'] is False and P[k]['reason'] == 'NOT_AT_CHECKPOINT' for k in ('replay_1', 'replay_board', 'replay_debrief')) and P['replay_scene'] == 'd11_cove' and P['markers_in_replay'] == [], (P['during_lines'], P['replay_1'], P['replay_board'], P['replay_debrief'], P['markers_in_replay']))
     ck('A16 the prologue offers its three rest places (wheelhouse, logbook, wheelhouse after the replay) and its two markers (p_replay_done, d23_brief_open), all reached in ordinary play and all accepted; no page error',
        all(P[k].get('ok') for k in ('wheelhouse', 'logbook', 'return')) and P['replay_done']['cursor']['checkpoint'] == 'p_replay_done' and P['brief']['cursor']['checkpoint'] == 'd23_brief_open' and not P['errs'], ([P[k].get('why') for k in ('wheelhouse', 'logbook', 'return')], P['errs']))
-    # the top-bar hint (coach.js) may show once more when a room is restored and counts that in onboarding['hint:…:n']: left out of the comparison, reported as a known effect
-    NOHINT = lambda o: {k: v for k, v in o.items() if not k.startswith('hint:')}
     for name, hot, nxt in (('wheelhouse', 'logbook', 'd22_logbook'), ('logbook', 'humidity_strip', 'd11_hold'), ('return', 'wheelhouse_door', 'd22_deck')):
         rec = P[name]['rec']; b4 = P[name + '_snap']; pg = resume(cx, rec); a = snap(pg)
-        ok_state = days_equal(rec, a) == [] and J(a['flags']) == J(rec['engine']['flags']) and J(NOHINT(a['onboarding'])) == J(NOHINT(rec['engine']['onboarding'])) and J(a['cards']) == J(rec['cards'])
+        if name == 'return':
+            pg.wait_for_timeout(700); a = snap(pg); h = pg.evaluate("({ n: Voyage.state.onboarding['hint:look:n'], st: Voyage.state.onboarding['hint:look'], up: Voyage.state.onboarding['hint:look:up'], active: window.VoyageCoach.active, shown: Voyage.log.events.filter(e => e.type === 'hint_shown').length, text: document.getElementById('hud-hint').innerText })")
+            ck('A16 the Look Around hint that was up when the record was taken is up again after the reload as the SAME presentation: shown, still pending, counted once in all (hint:look:n unchanged), no hint_shown logged in the new session; the whole onboarding block, hint entries included, equals the record',
+               P['return_hint'] == {'n': 1, 'st': 'pending', 'up': 'd22_wheelhouse_return', 'shown': 1} and h['n'] == 1 and h['st'] == 'pending' and h['up'] == 'd22_wheelhouse_return' and h['active'] == {'id': 'look', 'visible': True} and h['shown'] == 0 and bool(h['text']) and J(a['onboarding']) == J(rec['engine']['onboarding']), (P['return_hint'], h))
+        ok_state = days_equal(rec, a) == [] and J(a['flags']) == J(rec['engine']['flags']) and J(a['onboarding']) == J(rec['engine']['onboarding']) and J(a['cards']) == J(rec['cards'])
         ck(f'A16 rest in {rec["cursor"]["scene"]}: same room at rest, same flags, tutorial progress, prologue state and cards; the guidance step that was showing is showing again with the same target lit ({b4["guide"] or b4["guideNext"] or "none"}); nothing replayed or re-awarded',
            pg.evaluate("window.__r").get('ok') and a['scene'] == rec['cursor']['scene'] and not a['busy'] and ok_state and a['guide'] == b4['guide'] and a['guideNext'] == b4['guideNext'] and a['lit'] == b4['lit'] and sorted(a['hs']) == sorted(b4['hs']) and not (set(a['ev']) & GAMEPLAY) and 'guide_shown' not in a['ev'] and a['stamps'] == 0 and not pg.errs, (a['guide'], b4['guide'], a['guideNext'], b4['guideNext'], a['lit'], b4['lit'], a['ev'], days_equal(rec, a), [k for k in set(a['onboarding']) | set(rec['engine']['onboarding']) if a['onboarding'].get(k) != rec['engine']['onboarding'].get(k)], [k for k in set(a['flags']) | set(rec['engine']['flags']) if a['flags'].get(k) != rec['engine']['flags'].get(k)], sorted(a['hs']), sorted(b4['hs']), pg.errs))
         pg.click(f'#scene-motion [data-id="{hot}"]'); pg.wait_for_function("id => Voyage.log.events.some(e => e.type === 'scene_enter' && e.scene === id)", arg=nxt, timeout=30000)
@@ -393,4 +464,5 @@ with sync_playwright() as p:
     cx = launch(); pg = resume(cx, d24_rec, settle=2500); a = snap(pg)
     ck('R (browser closed and restarted) the Day 24 opening on Outer Pelagic: Campaign State byte-identical to the one handed off before the browser was closed, no second handoff, no scene_enter', a['active'] and a['campaign'] == camp and a['scene'] == 'd24_outer' and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]] and 'scene_enter' not in a['ev'] and not pg.errs, (a['win'], pg.errs))
     cx.close(); shutil.rmtree(prof, ignore_errors=True)
+print(f'\nreview-correction checks: {sum(FIX)} passed, {len(FIX) - sum(FIX)} failed (plus the A16 hint check in the prologue part)')
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
