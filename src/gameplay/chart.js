@@ -149,13 +149,19 @@
   /* ── World: Day 23 seed and hidden state (facilitators can fix both) ── */
   const cfg = Object.assign({ mode: 'new', seed: '', hold2: 'seed' }, load(CFG_KEY, {}));
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let q = Math.imul(a ^ a >>> 15, 1 | a); q = q + Math.imul(q ^ q >>> 7, 61 | q) ^ q; return ((q ^ q >>> 14) >>> 0) / 4294967296; }; }
-  const seedFixed = cfg.mode === 'fixed' && /^\d{1,9}$/.test(String(cfg.seed));
-  const seed = seedFixed ? Number(cfg.seed) : Math.floor(Math.random() * 1e9);
-  const roll = mulberry32(seed)();
-  const manual = cfg.hold2 === 'LATENT_SLACK' || cfg.hold2 === 'NOMINAL_TENSION';
-  const hold2 = X23 ? (manual ? cfg.hold2 : (roll < X23.slackChance ? 'LATENT_SLACK' : 'NOMINAL_TENSION')) : null;
+  // [Save/Load stage 1 · docs/save-load-architecture.md §6.1] When this page resumes a recorded voyage (src/core/boot.js
+  // has read and checked its world before this file runs), the five recorded values are used as they are: nothing is
+  // rolled, the facilitator's stored configuration is not consulted, and the slack chance is not applied to the roll
+  // again. The recorded outcome is the world. A fresh voyage is made exactly as before.
+  const BOOT = window.VoyageBoot && window.VoyageBoot.mode === 'resume' && window.VoyageBoot.save ? window.VoyageBoot.save : null, saved = BOOT ? BOOT.world : null;
+  const seedFixed = saved ? saved.seedFixed : cfg.mode === 'fixed' && /^\d{1,9}$/.test(String(cfg.seed));
+  const seed = saved ? saved.seed : seedFixed ? Number(cfg.seed) : Math.floor(Math.random() * 1e9);
+  const roll = saved ? saved.roll : mulberry32(seed)();
+  const manual = saved ? saved.source === 'manual' : cfg.hold2 === 'LATENT_SLACK' || cfg.hold2 === 'NOMINAL_TENSION';
+  const hold2 = X23 ? (saved ? saved.hold2 : manual ? cfg.hold2 : (roll < X23.slackChance ? 'LATENT_SLACK' : 'NOMINAL_TENSION')) : null;
   // The hidden world is everything the player cannot see. On Day 23 that is only the Hold 2 state;
   // the briefing, Jonas's report, the night log and every other document are identical in every world.
+  // `hidden` and `key` are derived from `hold2` here, for a fresh and a resumed world alike; they are never stored.
   const world = window.VoyageWorld = { seed, seedFixed, roll: Math.round(roll * 1000) / 1000, hold2, source: manual ? 'manual' : 'seed', hidden: { hold2 }, key: 'Hold 2 ' + hold2 };
 
   /* ── Day state ─────────────────────────────────────────────────────── */
@@ -1902,7 +1908,7 @@
   // Record the hidden worlds once the session starts (facilitator data; never shown to players).
   V.onEvent(e => {
     if (e.type !== 'session_start') return;
-    if (X23) log('hidden_state', { seed: world.seed, seed_fixed: world.seedFixed, roll: world.roll, slack_chance: X23.slackChance, hold2: world.hold2, source: world.source, knock_independent_of_hold2: !!X23.knockIndependentOfHold2 });
+    if (X23) log('hidden_state', Object.assign({ seed: world.seed, seed_fixed: world.seedFixed, roll: world.roll, slack_chance: X23.slackChance, hold2: world.hold2, source: world.source, knock_independent_of_hold2: !!X23.knockIndependentOfHold2 }, saved ? { restored: true } : {}));   // `restored`: the world was recorded earlier; the roll is not to be read against today's slack chance
     Object.keys(S).filter(k => k !== 'd23' && Object.keys(S[k].hidden).length).forEach(k => log('hidden_state', { day: k, hidden: S[k].hidden, knowledge: S[k].knowledge }));
   });
 
