@@ -1,6 +1,6 @@
 # Northlight — Save/Load architecture (Phase 5 planning)
 
-Status: **design for final review, revision 3. Nothing in this document is implemented.**
+Status: **accepted in principle, revision 3 with errata 1. Nothing in this document is implemented.**
 Audited code: `main` at `76c8579a31a6ab04f9f9a2f6911bda4a0a89e6e1` (line numbers refer to that commit).
 Scope of this change: this one file. No JavaScript, HTML, CSS, test, baseline or content file was touched.
 
@@ -13,6 +13,9 @@ mutation scope becomes specific to each transaction (8.2); restore events are re
 (6.2, 10.8); the schema numbers are allocated (10.10); the boot script validates the world before it is used (6.1);
 formal playtests become a per-run mode (7.7); the plan is aligned with the course prototype, playable through Day 25
 (12.1); and, by product decision, **the whole of Save/Load V1 is built before Phase 4.2** (section 12).
+
+Errata 1 makes two contracts exact and changes nothing else: the serialized world (6.1, with section 4, 6.2 and the tests
+brought into line) and the test fixture of the Minimal Resume Foundation (8.4).
 
 Status of what this document contains:
 
@@ -283,7 +286,8 @@ All of this is **[proposed]**. Sizes are from the measured run.
     "guide": null, "guideNext": null       // owner 2: rest checkpoints only
   },
   "persistent": {},                        // owner 5 (≈0.1 KB): route_id, reassignment_used, morale record, galley record
-  "world": { "seed": 0, "seedFixed": false, "roll": 0, "hold2": "…", "source": "seed | manual" },   // owner 7: the RESOLVED outcome (8.3)
+  "world": { "seed": 0, "seedFixed": false, "roll": 0, "hold2": "…", "source": "seed | manual" },   // owner 7: exactly these five
+                                           //   fields (6.1). `hidden` and `key` of VoyageWorld are derived, never stored
   "days": { "prologue": {}, "d23": {} },   // owner 6 in full (≈7.4 KB): tasks, assignments, settlements, decisions,
                                            //   evidence list, opened marks, Journal reads, recap, exploration record
   "cards": {                               // owner 9 in full (≈1.6 KB for 6 cards)
@@ -322,6 +326,7 @@ Rules for the contents:
 
 - **State is stored directly; presentation is rebuilt from ids.** Scenes, dialogue, notes, card titles, card art, labels and Chinese text are looked up from content by id at load. The save holds no narrative text, no translated string and no image.
 - **No image data, ever.** Card faces and (later) photographs are referenced by id; the pictures come from the content and art registries.
+- **The world block is the canonical five-field form of 6.1**, nothing more: `hold2` is the outcome, the other four are metadata. The two derived fields of `VoyageWorld` are rebuilt at initialization.
 - **Not saved:** the event log, `stats`, `busy` / `started` / `ended`, open panels, board drafts and drag state, the current dialogue line and the dialogue history panel, timers, audio state, and the language setting.
 - **One exception to "no text":** `days.d23.reads[].words` is text the player typed in "My Current Read". It is theirs and must be preserved (10.6).
 
@@ -500,23 +505,44 @@ Everything here is **[proposed]**.
 
    `resume` requires all of: storage readable; a head record; a generation of the head's voyage that parses, matches its checksum and has a supported `save_version` (7.3); **a structurally valid `world` block (below)**; the save system enabled for this page (not a facilitator shortcut or a formal playtest run, 7.7); and no one-shot `fresh_once` marker in `sessionStorage` (step 6 below). Otherwise the mode is `fresh`, with the reason kept for the start card.
 
-   **World validation before use.** The world block becomes an input of module initialization, so it is checked here, before `chart.js` can read it. All must hold, or the mode is `fresh` with reason `WORLD_INVALID` and the save is kept untouched (7.5):
+   **The serialized world: one contract.** **[code]** `VoyageWorld` has seven fields (`chart.js` 159): `seed`, `seedFixed`, `roll`, `hold2`, `source`, `hidden` and `key`. Two of them are computed from `hold2` on the same line: `hidden` is `{ hold2 }` and `key` is `'Hold 2 ' + hold2`. Beside the object, the file keeps separate constants that other code captured: `cfg` (150), `seedFixed` (152), `seed` (153), the unrounded `roll` (154), `manual` (155) and `hold2` (156); `hold2`, `manual` and `cfg` are handed to the facilitator panel by value (1810–1812).
 
-   | Field | Must be | Source of the rule |
-   |---|---|---|
-   | `world` | a plain object with exactly the fields below | — |
-   | `seed` | an integer from 0 to 999 999 999 | **[code]** `chart.js` 152–153 |
-   | `seedFixed` | a boolean | 152 |
-   | `roll` | a finite number, 0 ≤ `roll` < 1 | 154, 159 |
-   | `hold2` | `'LATENT_SLACK'` or `'NOMINAL_TENSION'` | 155–156 |
-   | `source` | `'seed'` or `'manual'` | 159 |
+   The save stores **exactly five fields**, with the names and values `VoyageWorld` has:
+
+   | Field | Role | Must be | Source of the rule |
+   |---|---|---|---|
+   | `hold2` | **the canonical outcome** | `'LATENT_SLACK'` or `'NOMINAL_TENSION'` | **[code]** `chart.js` 155–156 |
+   | `seed` | metadata: the seed the world was made from | an integer from 0 to 999 999 999 | 152–153 |
+   | `seedFixed` | metadata: whether that seed was fixed by a facilitator | a boolean | 152 |
+   | `roll` | metadata: the roll as `VoyageWorld` holds it, rounded to three decimals | a number with 0 ≤ `roll` ≤ 1 and `Math.round(roll * 1000) / 1000 === roll` | 154, 159 (a raw roll just under 1 rounds to 1) |
+   | `source` | metadata: how `hold2` was decided | `'seed'` or `'manual'` | 155, 159 |
+
+   - **Not stored, always derived:** `hidden` and `key`. A world block that contains them, or any other key, or lacks one of the five, is invalid. This keeps one form: nothing derived can disagree with the outcome it was derived from.
+   - **Not checked against each other:** `roll` and `hold2`. With `source: 'manual'`, or after a change of `slackChance`, a valid world has a roll that would not give its `hold2` today. The outcome is authoritative (8.3); the roll is a record.
+   - The serializer (stage 2) writes this form from `VoyageWorld` by taking the five fields; a test asserts that its output has exactly these keys.
+
+   **Validation before use.** The world block becomes an input of module initialization, so the table above is checked in `boot.js`, before `chart.js` can read it. If it fails, the mode is `fresh` with reason `WORLD_INVALID` and the save is kept untouched (7.5).
 
    The whole of `boot.js` runs inside one `try`: any exception gives mode `fresh` with reason `BOOT_ERROR`. `chart.js` therefore only ever receives checked primitive values and cannot throw on them, and the page always reaches the start card, where the player is told plainly that the saved voyage cannot be continued in this version. The game does not start another scene on its own **[decided]**. This is a structural check only; the full validation of the save still happens after Continue and before anything is applied (6.2 step 4).
-3. **`chart.js` takes its world from the boot record.** The block at 150–159 gains one branch, and nothing else in the file changes for this purpose:
-   - `VoyageBoot.mode === 'resume'`: `seed`, `seedFixed`, `roll`, `hold2` and `source` are read from `VoyageBoot.save.world`. `Math.random()` is not called, the facilitator configuration is not consulted, and `X23.slackChance` is not applied: the saved **outcome** is used, not recomputed (8.3).
-   - otherwise: the existing code, unchanged.
+3. **`chart.js` builds its world from the boot record.** The block at 150–159 gains one branch, and nothing else in the file changes for this purpose. In both branches the object is produced by the same expression, so the derived fields are built one way only:
 
-   Every consumer then receives the restored values in the ordinary way: `newDayState` (178), the closures, the panel, `window.Day23`. This touches hidden-world generation, which is protected: it needs authorization (13.2).
+   | Value in `chart.js` | Fresh boot (today's code, unchanged) | Resume |
+   |---|---|---|
+   | `seedFixed`, `seed` | from the facilitator configuration, else `Math.random()` (152–153) | the saved values. `Math.random()` is not called |
+   | `roll` | `mulberry32(seed)()` (154) | the saved (rounded) value. Nothing is rolled |
+   | `manual` | from `cfg.hold2` (155) | `source === 'manual'` |
+   | `hold2` | manual choice, else `roll < X23.slackChance` (156) | the saved outcome. `slackChance` is not applied |
+   | `world` / `VoyageWorld` | `{ seed, seedFixed, roll (rounded), hold2, source, hidden: { hold2 }, key: 'Hold 2 ' + hold2 }` (159) | the same expression on the values above |
+
+   Every consumer then receives the restored values in the ordinary way, at initialization: `newDayState` (178), the closures (`runRecord` 1474, the `hidden_state` record 1820, `window.Day23` 1824), and the facilitator panel through the `hold2`, `manual` and `world` it was handed (1810–1812; used at `chart.trace.js` 126 and 162). This touches hidden-world generation, which is protected: it needs authorization (13.2).
+
+   **The facilitator configuration cannot override or contradict a restored world.** **[code]** it is stored in `localStorage` under `voyage.d23.world` (`chart.js` 128, 150) and therefore outlives sessions: a seed or a Hold 2 state fixed days ago, or changed after the save was made, is still there at the next page load.
+   - In resume mode none of the five world values, and neither `manual` nor `hold2`, is taken from it. **The save wins, always.**
+   - `cfg` is still read, for one purpose: it is the content of the facilitator panel's own form (`chart.trace.js` 144–147). The panel's statement of the current world (126) comes from `world` and shows the restored one.
+   - The panel's "replay this world" action (162) writes a configuration from `world.seed`, `manual` and `hold2`: in resume mode these are the restored values, so it stays consistent.
+   - Restoring never writes or deletes `voyage.d23.world`.
+   - A facilitator who wants a configured world starts a new voyage. The facilitator shortcuts and the formal playtest mode boot `fresh` in any case (7.7), and there the configuration applies exactly as today.
+   - The `hidden_state` record of a resumed session (6.2 step 7) reports the restored world. It also carries `slack_chance` from the current content (`chart.js` 1820), which may no longer be the value the world was made with; the record gains the additive field `restored: true` so analysis does not read the roll against it.
 4. **The start card follows the mode.** `resume`: Continue (with day, ship time, committed route if any, and when it was saved) and New Game. `fresh`: the card as today, plus a plain notice when a save exists but could not be used (7.5).
 5. **Continue stays on the page**: one click, which also satisfies the browser's rule that sound starts from a gesture. The full restore runs (6.2).
 6. **Leaving resume mode any other way reloads the page.** The page was initialized around the saved world, so it must not start a different voyage:
@@ -569,11 +595,12 @@ sequenceDiagram
   E-->>P: play continues
 ```
 
-1. **Boot read** (`boot.js`, before the game exists): head, then the generation it names; parse; checksum; `save_version` supported; `voyage_id` equal to the head's; world fields valid (6.1). The fallback rules of 7.3 apply here. Result: boot mode.
-2. **World adopted at initialization** (6.1 step 3).
+1. **Boot read** (`boot.js`, before the game exists): head, then the generation it names; parse; checksum; `save_version` supported; `voyage_id` equal to the head's; the world block is exactly the five valid fields of 6.1. The fallback rules of 7.3 apply here. Result: boot mode.
+2. **World built at initialization** from those five fields; `hidden` and `key` derived there (6.1 step 3). The facilitator configuration is not consulted.
 3. **Continue** is pressed. The control is disabled at once.
 4. **Full validation, before anything is applied.**
-   - envelope: required blocks present; `authority` consistent (3.3); `world` equal to the boot world;
+   - envelope: required blocks present; `authority` consistent (3.3);
+   - world: the block is the one the page was initialized with (the five fields of 6.1, already validated at boot), and its `hold2` equals `days.d23.hidden.hold2` and, when a Campaign State is present, `campaign.world.hidden.hold2`;
    - content ids: the cursor's scene exists; for a marker cursor the list exists and contains the checkpoint id; every evidence, task and crew id used in `days`, `cards` and `campaign` exists in the loaded content (10.11);
    - engine block: plain objects of the expected kinds; a saved guidance step names an existing prompt and hotspot;
    - Day 23 block: structural checks **[to be specified in stage 2]**, at least the settlement consistency the handoff guard already demands (`settlementProblems`, `campaign-state.js` 454–491) whenever `days.d23.end` is present, and agreement between the ledger and the results (`d23:settle:mid` present exactly when `days.d23.mid` is);
@@ -794,23 +821,59 @@ The **Minimal Resume Foundation (MRF)** is stage 1 of the implementation sequenc
 | Piece | Content | Files |
 |---|---|---|
 | **MRF-1** Resume-capable execution | frames; the `checkpoint` action; `goto` ends its list; `Scene.restore(cursor)`; the `scene_restore` event; a hook that hands each checkpoint to a sink (no storage) | `engine.js` |
-| **MRF-2** Boot record and world input | `boot.js` in its smallest form: reads **one test key**, validates the world fields (6.1), freezes `VoyageBoot`; the world branch in `chart.js` 150–159 | new `src/core/boot.js`, `index.html` (one script tag), `chart.js` (protected) |
+| **MRF-2** Boot record and world input | `boot.js` in its smallest form: reads the **test fixture key**, only with the test flag, validates the five world fields (6.1), freezes `VoyageBoot`; the world branch in `chart.js` 150–159 | new `src/core/boot.js`, `index.html` (one script tag), `chart.js` (protected) |
 | **MRF-3** Restore of the authority | in-place restore of `S.d23`, `S.prologue` and `Voyage.persistent` from the boot record (the reading half only); `restoreAtBoot()` with its latch and cross-checks; silent activation and the ordered restore events (6.2 step 7); no pulse on restore | `chart.js`, `campaign-state.js`, `morale.js`, `engine.js` |
 
 **Why exactly this subset moves.** `restoreAtBoot()` compares the saved Campaign State with the Day 23 history and the boot world (3.4 step 5). After a real reload those exist only if the world was adopted at initialization (MRF-2) and the Day 23 block was put back (MRF-3). Nothing smaller makes the comparison possible; nothing larger is needed for it.
 
 **What stays out of the MRF:** writing a save from play (the serializing half), markers in content, the Day 23 re-run guards and the `endDay` / `endCard` split, cards, guidance and Journal restoration, the storage controller with its two generations, and the whole interface. They are stages 2 to 4.
 
-**The real-reload test of the MRF.**
+**The real-reload test of the MRF, and its fixture.**
 
-1. A test plays Day 23 to the Day 24 opening in an ordinary page and reads four things through existing read-only interfaces: `VoyageWorld`, `VoyageDays.S`, `Voyage.persistent` and `VoyageCampaign.serialize(VoyageCampaign.active())`.
-2. **The test** writes them as one fixture under the test key. The writer is test code; the game contains no save-writing code at this stage.
-3. The page is closed. A new page is opened in the same browser context (storage survives, every module variable is gone).
-4. `boot.js` reads the fixture; `chart.js` initializes with the fixture's world; the test triggers the restore path; `restoreAtBoot()` validates and activates.
-5. Asserted: the world in every consumer equals the fixture's; `serialize(active())` is byte-identical to the fixture's; no `DAY_HANDOFF` and no `scene_enter`; the new session's first events are `session_start` (resumed), `session_resume`, `campaign_restore`, `scene_restore`; the top bar shows the restored morale with no pulse; each corrupted variant of the fixture (group B4) is refused and leaves `ACTIVE` null.
+The fixture is a complete, valid input for the restore path at this stage. It has the envelope's shape and passes the same validation functions the production path uses; it is not a loose bundle of state.
 
-**What this test does and does not prove.** It proves that the authoritative state, the hidden world and the Day 23 history survive a real reload consistently and are validated on the way in. **It does not prove the player's Save/Continue experience:** the fixture is assembled by a test, not saved by the game at a checkpoint, and cards, guidance, the cursor from real play, storage failures and the interface are not exercised. Those claims are made only at the gates of stages 2 to 5 (section 12).
+| Fixture field | Value | Read from (existing read-only access) | Needed for |
+|---|---|---|---|
+| `format`, `save_version` | `'northlight.save'`, `1` | constants | envelope check |
+| `origin` | `'test-fixture'` | written by the test | keeping fixtures and saves apart (below) |
+| `authority` | `'CAMPAIGN'` | — | 3.3 |
+| `cursor` | `{ kind: 'rest', scene: 'd24_inner' }` or `'d24_outer'`, the scene of the committed route | `Voyage.persistent.route_id` | `Scene.restore(cursor)` |
+| `engine` | `flags`, `visited`, `clock`, `artPatch`, `actorPatch`, `availSeen`, `docs`, `onboarding`, and `guide: null`, `guideNext: null` | `Voyage.state` (`engine.js` 1997) | `Scene.restore`; the `if` conditions of anything that follows |
+| `world` | the five fields of 6.1, **taken from** `VoyageWorld` (its `hidden` and `key` are left out) | `VoyageWorld` | initialization (MRF-2) |
+| `persistent` | whole object | `Voyage.persistent` | route, morale record, allowance |
+| `days` | `prologue` and `d23`, whole | `VoyageDays.S` | Day 23 history for the cross-checks |
+| `campaign` | `serialize(active())` | `VoyageCampaign` | `restoreAtBoot()` |
 
+**What `Scene.restore` needs from it, at the minimum** (each is a validation rule, applied to fixtures and saves alike):
+
+- `cursor.kind` is `rest` or `marker`; `cursor.scene` exists in the loaded content; with `authority: 'CAMPAIGN'` it is not a prologue or Day 23 scene (3.3).
+- `engine.visited[cursor.scene] === true`: the scene has been entered, so restoring it is not a first entry.
+- `engine.flags`, `clock`, `artPatch`, `actorPatch`, `availSeen`, `docs` and `onboarding` are plain objects (possibly empty); `guide` is null or names an existing prompt and hotspot.
+- The fixture uses a **rest** cursor because no marker exists in the route files at this stage (markers are stage 2, and those files are route-owned). **[code]** after the Day 24 opening list has run the engine is at rest: not busy, not ended, no list in progress (`route-outer.js` 30–36). A rest restore paints the route scene and runs nothing; the "End of playtest preview" card, which is presentation, is not shown again. Marker resume is tested separately in MRF-1 on a scene registered by the test.
+
+**Validation: the same rules, the same code.**
+
+| Applied to the fixture at this stage | Not yet applicable (the block belongs to a later stage and is absent) |
+|---|---|
+| envelope `format` and `save_version`; the world contract (6.1), at boot; `authority` consistency (3.3); the cursor and engine rules above; content ids used in `days` and `campaign` (10.11); Day 23 history: settlement consistency and the route (`settlementProblems`, 3.4 step 5); world equality across `world`, `days.d23.hidden` and `campaign.world.hidden`; everything in 3.4 | head record, `voyage_id`, `generation`, checksum (stage 3); `cards` (stage 2); Day 23 ledger `transactions` and `outbox` (stage 2); `active_play_ms` (stage 2); the full structural validation of the Day 23 block (stage 2) |
+
+When a later stage ships, its blocks become required for saves and are added to the fixture in the same commit, so the fixture never passes on a weaker rule than a save.
+
+**A fixture is not a save.**
+
+- It is written by test code, under its own key (`northlight.test.fixture`), which `boot.js` reads only when the page is opened with the test flag (`?fixture=1`). An ordinary page load never looks at it.
+- It carries `origin: 'test-fixture'`. From stage 3 the production loader accepts only envelopes whose `origin` is `'game'`, which only the game's serializer writes at a checkpoint. A fixture can never be offered as Continue, and a save is never read through the fixture key.
+- The game contains no save-writing code at this stage.
+
+**The test.**
+
+1. A test plays Day 23 to the Day 24 opening in an ordinary page and builds the fixture from the table above.
+2. The test writes it under the fixture key.
+3. The page is closed. A new page is opened in the same browser context with the test flag (storage survives, every module variable is gone).
+4. `boot.js` reads and validates the fixture's world; `chart.js` initializes from it; the test triggers the restore path: full validation, engine block and Day 23 history applied, `restoreAtBoot()`, session start with the restore events, `Scene.restore(cursor)`.
+5. Asserted: `VoyageWorld` is deep-equal to the one read in step 1, including the derived `hidden` and `key`; `serialize(active())` is byte-identical to the fixture's; the route scene is painted and the engine is at rest; no `DAY_HANDOFF` and no `scene_enter`; the new session's first events are `session_start` (resumed), `hidden_state` (restored), `session_resume`, `campaign_restore`, `scene_restore`; the top bar shows the restored morale with no pulse; each corrupted variant (group B4, plus a cursor naming an unknown scene, an unvisited scene, or a Day 23 scene) is refused and leaves `ACTIVE` null.
+
+**What this test does and does not prove.** It proves that the authoritative state, the hidden world and the Day 23 history survive a real reload consistently, are validated on the way in by the production rules, and that a scene can be brought back at rest. **It does not prove the player's Save/Continue experience:** the fixture is assembled by a test, not saved by the game at a checkpoint, and cards, guidance, a cursor from real play, the end-of-preview card, storage failures and the interface are not exercised. Those claims are made only at the gates of stages 2 to 5 (section 12).
 **The contract Phase 4.2 is written to** (unchanged in substance):
 
 1. All Day 24+ gameplay state lives in the Campaign State and changes only through controller transactions. Nothing new in `Voyage.persistent`, no module-level gameplay state, no per-route state object.
@@ -999,7 +1062,9 @@ Groups A–C and R concern gameplay that exists today; each runs as soon as its 
 | # | Preconditions | Action | Restored invariants | Expected |
 |---|---|---|---|---|
 | A1 | Day 23, at rest in a room, two evidence cards found, one read saved | save, reload, Continue | flags, visited, evidence list and order, card records incl. `seen_up_to`, reads | same room at rest; Journal identical; no reveal plays; no `card_obtained`, no `scene_enter` |
-| A2 | A1 with a random (not fixed) world; note `VoyageWorld`, `Day23.world`, `S.d23.hidden.hold2` | reload ×3, Continue each time | all three equal the saved world | identical each time; `Math.random` (instrumented) not called by the world block; the `hidden_state` event of each new session shows the saved world |
+| A2 | A1 with a random (not fixed) world; record the whole `VoyageWorld` (seven fields), `Day23.world`, `S.d23.hidden.hold2` | reload ×3, Continue each time | world | the stored block has exactly the five keys of 6.1; after each reload `VoyageWorld` is deep-equal to the recorded one, derived `hidden` and `key` included; `Math.random` (instrumented) not called by the world block; the `hidden_state` event of each new session shows the restored world with `restored: true` |
+| A2b | A2, then between save and reload write a different facilitator configuration to `voyage.d23.world` (fixed seed 1, the opposite Hold 2 state) | reload, Continue | world, facilitator key | the restored world is unchanged in every consumer (`VoyageWorld`, `Day23.world`, `S.d23.hidden`, the panel's world line, the next run record); `voyage.d23.world` is byte-identical to what the test wrote; New Game afterwards uses the configuration as today |
+| A2c | a save whose world has `source: 'manual'` and a roll that would give the other outcome | reload, Continue | `hold2`, `source` | accepted; outcome as saved; the panel shows it as set by hand |
 | A3 | A2, then lower `slackChance` in a test build so the saved seed would give the other outcome | reload, Continue | `hold2` | unchanged: the outcome is restored, not recomputed |
 | A4 | at `d23_1400_report` | reload, Continue | `days.d23.mid`, statuses, `commitments` | 14:00 report shown; `commitments` length unchanged; no second `resolution` for 14:00 in any session |
 | A5 | at `d23_1410_decided`, allowance used | reload, Continue | `revisionDecision`, `persistent.reassignment_used`, assignments, `dispatched` | decision not asked again; the matching `rev_*` line plays; allowance still used; previous dispatches intact |
@@ -1030,7 +1095,8 @@ Groups A–C and R concern gameplay that exists today; each runs as soon as its 
 | B7 | B1, then call each Day 23 mutator and `VoyageMorale.apply()` by script | — | Day 23 block, `persistent` | all refused and logged; byte-identical before and after |
 | B8 | `VoyageCampaign` API surface | — | — | no function accepts a state to install; `restoreAtBoot.length === 0` |
 | B9 | B1 | read the new session's log and its stored telemetry record | event order | first events, in order, with `seq` from 1: `session_start` (`resumed: true`), `hidden_state` (restored world), `session_resume`, `campaign_restore`, `scene_restore`. All present in the stored session record. No `DAY_HANDOFF`, `campaign_transaction`, `scene_enter`, `run_turn`, `revision_decision`, `route_commit` or `slice_end` |
-| B10 | MRF fixture test (8.4): fixture written by the test from a played page | close page, open new page, restore | world, Day 23 history, Campaign State | as listed in 8.4 step 5. Reported as an MRF result only, not as Save/Continue |
+| B10 | MRF fixture test (8.4): the complete fixture (envelope fields, `origin`, `authority`, rest cursor, engine block, five-field world, `persistent`, `days`, `campaign`) written by the test from a played page | close page, open new page with the test flag, restore | world, Day 23 history, Campaign State, scene at rest | as listed in 8.4 step 5. Reported as an MRF result only, not as Save/Continue |
+| B11 | the fixture key present, page opened **without** the test flag; and, from stage 3, a fixture copied into a save slot | load | — | the fixture is ignored: fresh start, no Continue; in a save slot it is refused for its `origin` |
 
 **Group C — storage and failure handling.**
 
@@ -1049,7 +1115,7 @@ Groups A–C and R concern gameplay that exists today; each runs as soon as its 
 | C11 | formal timed-playtest mode on for this run; separately test mode; separately `?start=` | play | player slot not read or written; Continue not offered; existing save byte-identical; `session_start` has `formal_playtest: true` in the first case |
 | C11b | a participant code left in storage, formal mode **off** | load with a valid save | Continue offered and works: the code alone disables nothing |
 | C11c | formal mode on, then the tab is closed and the game reopened normally | load | formal mode is off again |
-| C16 | head and generation intact, `world` in turn: missing; `hold2: "X"`; `seed: -1`; `seed: "abc"`; `roll: 2`; an array | load the page | **no page error**; start card shown; mode `fresh` with reason `WORLD_INVALID`; message that the saved voyage cannot be continued; no Continue; save byte-identical; a fresh game is playable |
+| C16 | head and generation intact, `world` in turn: missing; `hold2: "X"`; `seed: -1`; `seed: "abc"`; `roll: 2`; `roll: 0.12345`; `source: "x"`; a field missing; an extra `hidden` or `key` (the seven-field object stored as it is); an array | load the page | **no page error**; start card shown; mode `fresh` with reason `WORLD_INVALID`; message that the saved voyage cannot be continued; no Continue; save byte-identical; a fresh game is playable |
 | C17 | `boot.js` made to throw (storage getter raising) | load the page | no page error; mode `fresh`, reason `BOOT_ERROR` |
 | C18 | a decision made, page closed before the next checkpoint (write blocked in the test) | reload, Continue, decide again | the earlier session's stored log has the decision event after its last `save_published`; the new session has one decision with the same `txn`; the state holds it once |
 | C19 | tab hidden for a measured interval while a decision is open | decide | `hidden_ms` on the decision event equals the interval; the existing duration field is unchanged in meaning |
@@ -1140,7 +1206,7 @@ Unfinished Day 24–25 gameplay is not implemented to demonstrate Save/Load. V1 
 
 | Stage | Work packages | Files | Gate |
 |---|---|---|---|
-| **1 · Engine and authority (MRF; E1–E3 are MRF-1 to MRF-3 of 8.4)** | **E1** frames, `checkpoint` action, `goto` ends its list, `Scene.restore`, `scene_restore`, checkpoint hook. **E2** `boot.js` (one test key, world validation), world branch in `chart.js`. **E3** reading-side restore of `S` and `persistent`; `restoreAtBoot()`; silent activation and ordered restore events; no pulse | `engine.js`; new `src/core/boot.js`, `index.html`; `chart.js`; `campaign-state.js`; `morale.js` | **Engine gate.** All 21 existing suites green with no behaviour change; settlement baseline identical. Static rules of A18 that apply so far. B6, B8, B9, B10 and the B4 variants on the fixture, by real reload (8.4). Result reported as MRF only |
+| **1 · Engine and authority (MRF; E1–E3 are MRF-1 to MRF-3 of 8.4)** | **E1** frames, `checkpoint` action, `goto` ends its list, `Scene.restore`, `scene_restore`, checkpoint hook. **E2** `boot.js` (one test key, world validation), world branch in `chart.js`. **E3** reading-side restore of `S` and `persistent`; `restoreAtBoot()`; silent activation and ordered restore events; no pulse | `engine.js`; new `src/core/boot.js`, `index.html`; `chart.js`; `campaign-state.js`; `morale.js` | **Engine gate.** All 21 existing suites green with no behaviour change; settlement baseline identical. Static rules of A18 that apply so far. A2b and C16 on the fixture; B6, B8, B9, B10, B11 and the B4 variants on the fixture, by real reload (8.4). Result reported as MRF only |
 | **2 · Gameplay state** | **G1** Day 23 and prologue serialization (the writing half) and structural validation of the Day 23 block. **G2** Day 23 ledger, re-run guards, `endDay` / `endCard`, outbox, voyage clock for stored stamps. **G3** markers in content. **G4** cards, guidance step, redraw on `voyage:restored`. **G5** legacy write paths closed after the handoff | `chart.js`, `cards.js`, `hud.js`, `map.js`, `engine.js`, `content/day23.js`, `content/prologue.js`, the two route files | **Gameplay-state gate.** Groups A and B complete, by real reload, through a single test key written by the game's own serializer. Baseline identical (A15). All existing suites green |
 | **3 · Storage** | **S1** adapter, two generations and head, checksum, fallback classes, kept save, quota and availability, writer check; `boot.js` grown to the full boot read. **S2** checkpoint coordinator: dirty mark, triggers, deferral, one-pass envelope, outbox flush | new `src/core/save.js`, `boot.js` | **Storage gate.** Group C storage and failure tests (C1–C10, C12, C15–C18) |
 | **4 · Interface and instrumentation** | **U0** static frames reviewed and approved. **U1** Continue and New Game on the start card, confirmation, Save Game in Settings / Pause with unavailable reasons, autosave indicator, English and Chinese. **U2** telemetry additions (`voyage_id`, `session_resume`, `txn`, `spans_resume`, visibility events and `hidden_ms`), formal timed-playtest mode | `index.html`, styles, `engine.js`, `telemetry.js`, `chart.js` | **Interface gate.** Frames approved before code. C11–C11c, C13, C14, C19; both languages; no extra mandatory click in ordinary play |
