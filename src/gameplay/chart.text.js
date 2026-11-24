@@ -63,7 +63,7 @@ window.VOYAGE_CHART_TEXT = {
   ev_card: 'Evidence card', ev_opened: 'opened', draft_tag: 'not confirmed', st_moving: 'Moving to {short} · not confirmed',
   recs_h: 'Available records', recs_note: 'Opening a record leaves this board as it is. Nothing is confirmed until you choose below.',
   cons_h: 'Decision consequences',
-  quota_a: 'Confirming the reassignment uses your one reassignment across Days 23–24.',
+  quota_a: 'This is your only reassignment for Days 23–24.',
   quota_b: 'Moving Marek means taking him off the sea-chest work and yourself off Hold 2. This uses your one reassignment across Days 23–24.',
   quota_d: 'Assigning Marek means taking yourself off Hold 2. This uses your one reassignment across Days 23–24.',
   quota_used: 'Your one reassignment across Days 23–24 has already been used.',
