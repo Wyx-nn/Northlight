@@ -219,7 +219,15 @@
   const gate = id => (campaignActive() ? txnRefused(id, 'CAMPAIGN_AUTHORITY') : applied(id) ? txnRefused(id, 'ALREADY_APPLIED') : null);
   /* Records owed to other stores [§5.5]: state first, records second. A finished record waits here, inside the saved
      state, until it has been written to its own store. Today: the Day 23 run record, written by flushOutbox() once the
-     checkpoint that follows the end of the day has been reported. */
+     checkpoint that follows the end of the day has been reported and the end card is up.
+     WHAT STAGE 2 GUARANTEES, AND WHAT IT DOES NOT. Guaranteed here: the record is built once (endDay is a transaction);
+     it is in the state the game serializes at d23_ended; it is written after that checkpoint was REPORTED; a record
+     already in storage under its id is never written again, whichever session or reload asks (the id is the play
+     session that ended the day, `run_id`); a resume that fails writes nothing. NOT guaranteed until stage 3: that the
+     state holding the outbox entry was durably PUBLISHED before the record is written. Stage 2 has no storage and no
+     commit coordinator: "reported" means the checkpoint sink was called, nothing more. The rule "published state
+     precedes the external write" (K9) becomes real only when the stage 3 coordinator publishes at the marker and
+     flushes the outbox after the head pointer is written; and the idempotence key becomes the voyage id then. */
   const OUTBOX = [];
   // What a day state proves has been applied (Day 23 in full; another day only its confirmed plan: its settlement steps
   // are named by its own content and cannot be read back from the result).
@@ -1611,9 +1619,9 @@
   async function endCard(o) {
     useDay('d23');
     if (!D.ended || campaignActive()) { V.log.log('transaction_refused', { txn: 'd23:end_card', reason: campaignActive() ? 'CAMPAIGN_AUTHORITY' : 'DAY_NOT_ENDED', day: 'd23' }); return; }   // the card of a day that has ended, and only until the next day has begun
-    flushOutbox();
     await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
     V.state.ended = true;
+    flushOutbox();   // only once the card is up (the order the run record was always written in): if showing it failed, nothing has left the page
     if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); }
     if (D.recap) openRecap('end');
   }
@@ -2088,7 +2096,7 @@
     }
     // the ledger: only known entries, each once, and exactly what the results prove (Day 23) / allow (another day)
     const proven = provenLedger(sv.days), T = sv.transactions;
-    if (T !== undefined) {
+    {
       if (!Array.isArray(T) || T.some(e => !isPlain(e) || typeof e.id !== 'string' || typeof e.at_ms !== 'number' || !Number.isFinite(e.at_ms) || e.at_ms < 0)) bad('transactions: not a ledger');
       else { const got = T.map(e => e.id);
         if (new Set(got).size !== got.length) bad('transactions: an entry twice');
@@ -2098,14 +2106,26 @@
         Object.keys(sv.days).forEach(k => { if (k !== 'd23' && isPlain(sv.days[k]) && sv.days[k].end && !got.some(id => id.indexOf(k + ':settle:') === 0)) bad('transactions: ' + k + ' is settled but no settlement is in the ledger'); }); }
     }
     // records still owed: only the Day 23 run record, only once the day has ended, at most one
-    const O = sv.outbox;
-    if (O !== undefined) {
-      if (!Array.isArray(O) || O.length > 1 || O.some(e => !isPlain(e) || e.kind !== 'd23_run_record' || e.txn !== TXN.end('d23') || !isPlain(e.record) || typeof e.record.run_id !== 'string' || !/^vg-[a-z0-9]+-[a-z0-9]+$/.test(e.record.run_id))) bad('outbox: not a list of owed records');
-      else if (O.length && !(isPlain(sv.days.d23) && sv.days.d23.ended === true)) bad('outbox: a run record is owed but Day 23 has not ended');
+    // and each owed record must be the record OF the saved Day 23: same outcome, decisions, route and world, with its
+    // transaction in the ledger. Day 23 is `saved` exactly when it has ended and nothing is owed any more.
+    const O = sv.outbox, d23 = sv.days.d23;
+    if (!Array.isArray(O) || O.length > 1 || O.some(e => !isPlain(e) || e.kind !== 'd23_run_record' || e.txn !== TXN.end('d23') || !isPlain(e.record) || typeof e.record.run_id !== 'string' || !/^vg-[a-z0-9]+-[a-z0-9]+$/.test(e.record.run_id))) bad('outbox: not a list of owed records');
+    else if (isPlain(d23)) {
+      if (O.length && d23.ended !== true) bad('outbox: a run record is owed but Day 23 has not ended');
+      if (!!d23.saved !== (d23.ended === true && O.length === 0)) bad('outbox: Day 23 is marked ' + (d23.saved ? 'saved' : 'not saved') + ' but ' + (O.length ? 'its run record is still owed' : 'no run record is owed'));
+      if (O.length && d23.ended === true) { const r = O[0].record, W = isPlain(sv.world) ? sv.world : {};
+        if (!Array.isArray(T) || !T.some(e => e && e.id === O[0].txn)) bad('outbox: the run record\'s transaction is not in the ledger');
+        if (!same(r.end, d23.end)) bad('outbox: the run record\'s final settlement differs from Day 23');
+        if (!same(r.mid, d23.mid)) bad('outbox: the run record\'s 14:00 settlement differs from Day 23');
+        if (!same(r.revision, d23.revisionDecision)) bad('outbox: the run record\'s 14:10 decision differs from Day 23');
+        if (!isPlain(r.route) || !isPlain(d23.route) || r.route.id !== d23.route.id || r.route.id !== sv.persistent.route_id) bad('outbox: the run record\'s route differs from Day 23');
+        if (r.reassignment_used !== !!sv.persistent.reassignment_used) bad('outbox: the run record\'s reassignment allowance differs from the saved one');
+        if (!isPlain(r.world) || r.world.hold2 !== W.hold2 || r.world.seed !== W.seed || r.world.source !== W.source) bad('outbox: the run record\'s world differs from the saved world');
+        if (!same(r.assignments, ((d23.plan || {}).snapshot || {}).assignments)) bad('outbox: the run record\'s assignments differ from the confirmed plan'); }
     }
     // the cards recorded beside the days: the same cards, in the same order within each day
     const K = sv.cards;
-    if (K !== undefined && isPlain(K) && Array.isArray(K.order)) {
+    if (isPlain(K) && Array.isArray(K.order)) {
       const listed = [].concat(...Object.keys(sv.days).map(k => (Array.isArray((sv.days[k] || {}).evidence) ? sv.days[k].evidence : []).map(e => e && e.id)));
       if (listed.slice().sort().join() !== K.order.slice().sort().join()) bad('cards: not the cards the days list');
       else Object.keys(sv.days).forEach(k => { const mine = sv.days[k].evidence.map(e => e.id); if (!same(mine, K.order.filter(id => mine.includes(id)))) bad('cards: order differs from ' + k); });
@@ -2116,6 +2136,10 @@
     if (!sv) return ['no boot record'];
     if (!isPlain(sv.days)) return ['days: not an object'];
     if (!isPlain(sv.persistent)) return ['persistent: not an object'];
+    // required owner blocks [stage 2 review, fix 1]: the ledger and the outbox are part of every record. A missing one
+    // is refused; the ledger is never rebuilt from the results and a missing outbox is never read as "nothing owed".
+    if (!Array.isArray(sv.transactions)) bad('transactions: missing');
+    if (!Array.isArray(sv.outbox)) bad('outbox: missing');
     const have = Object.keys(sv.days).sort(), want = Object.keys(S).sort();
     if (JSON.stringify(have) !== JSON.stringify(want)) bad('days: expected ' + want.join(', ') + ', found ' + have.join(', '));
     want.forEach(k => {
@@ -2154,10 +2178,9 @@
     const fill = (into, from) => { Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, JSON.parse(JSON.stringify(from))); };
     Object.keys(S).forEach(k => fill(S[k], BOOT.days[k]));
     fill(V.persistent, BOOT.persistent);
-    // the ledger as recorded; a record without one (the stage 1 fixture) gets what its results prove
-    LEDGER.length = 0;
-    (Array.isArray(BOOT.transactions) ? copyOf(BOOT.transactions) : provenLedger(BOOT.days).map(id => ({ id, at_ms: 0 }))).forEach(e => LEDGER.push({ id: e.id, at_ms: e.at_ms }));
-    OUTBOX.length = 0; (Array.isArray(BOOT.outbox) ? copyOf(BOOT.outbox) : []).forEach(e => OUTBOX.push(e));
+    // the ledger and the outbox exactly as recorded (bootProblems has refused a record without them)
+    LEDGER.length = 0; copyOf(BOOT.transactions).forEach(e => LEDGER.push({ id: e.id, at_ms: e.at_ms }));
+    OUTBOX.length = 0; copyOf(BOOT.outbox).forEach(e => OUTBOX.push(e));
     syncHud();
     return { ok: true, reason: null, errors: [] };
   }

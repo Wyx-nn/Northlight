@@ -2231,11 +2231,14 @@
     }
     const VD = window.VoyageDays, K = window.VoyageCampaign;
     if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
-    // the voyage clock to carry on from (absent in the stage 1 fixture: 0)
-    if (sv.clock !== undefined && !(plain(sv.clock) && Number.isInteger(sv.clock.active_play_ms) && sv.clock.active_play_ms >= 0)) bad('clock');
-    // cards: present in every record the game's own serializer wrote (the stage 1 fixture has none: nothing is restored then)
+    // Every owner block is REQUIRED [stage 2 review, fix 1]: a record without its cards, its ledger, its outbox or its
+    // play clock is incomplete and is refused. Nothing is rebuilt, assumed empty or reset to zero for a missing block.
+    // (The ledger and the outbox are checked with the days, in VoyageDays.bootProblems above.)
+    if (sv.clock === undefined || sv.clock === null) bad('clock: missing');
+    else if (!(plain(sv.clock) && Number.isInteger(sv.clock.active_play_ms) && sv.clock.active_play_ms >= 0)) bad('clock');
     const VC = window.VoyageCards;
-    if (sv.cards !== undefined) { if (!VC || typeof VC.bootProblems !== 'function') bad('cards: no reader'); else VC.bootProblems().forEach(bad); }
+    if (sv.cards === undefined || sv.cards === null) bad('cards: missing');
+    else if (!VC || typeof VC.bootProblems !== 'function') bad('cards: no reader'); else VC.bootProblems().forEach(bad);
     if (sv.authority === 'CAMPAIGN') {
       const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
       // Every invariant the Campaign State's activation demands of the record is asked of the module itself, here,
@@ -2262,9 +2265,9 @@
     const copy = o => JSON.parse(JSON.stringify(o));
     ENGINE_KEYS.forEach(k => { const into = State[k]; Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, copy(sv.engine[k])); });
     State.guide = sv.engine.guide ? copy(sv.engine.guide) : null; State.guideNext = sv.engine.guideNext ? copy(sv.engine.guideNext) : null;
-    VClock.base = sv.clock ? sv.clock.active_play_ms : 0;   // stored times carry on from here once Log.start() has run (step 3)
+    VClock.base = sv.clock.active_play_ms;   // stored times carry on from here once Log.start() has run (step 3)
     const dr = window.VoyageDays.bootRestore(); if (!dr.ok) return no('DAYS_REFUSED: ' + dr.reason, dr.errors, true);
-    if (sv.cards !== undefined) { const kr = window.VoyageCards.bootRestore(); if (!kr.ok) return no('CARDS_REFUSED: ' + kr.reason, kr.errors, true); }
+    { const kr = window.VoyageCards.bootRestore(); if (!kr.ok) return no('CARDS_REFUSED: ' + kr.reason, kr.errors, true); }
     let cr = null;
     if (sv.authority === 'CAMPAIGN') { cr = window.VoyageCampaign.restoreAtBoot(); if (!cr.ok) return no('CAMPAIGN_REFUSED: ' + cr.reason, cr.errors, true); }
     // 3 · the new play session, and the restore recorded in it
@@ -2282,11 +2285,13 @@
       window.dispatchEvent(new CustomEvent('voyage:restored', { detail: { authority: sv.authority } }));
     } catch (_) { /* a listener's error never stops the resume */ }
     dom.start.classList.add('is-gone'); dom.start.hidden = true;
-    // records the restored state still owes to other stores (the Day 23 run record): written now, once (§5.5)
-    try { if (typeof window.VoyageDays.flushOutbox === 'function') window.VoyageDays.flushOutbox(); } catch (_) { /* never stops the resume */ }
     // 4 · the scene
     const sr = await Scene.restore(copy(sv.cursor));
     if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
+    // 5 · records the restored state still owes to other stores (the Day 23 run record, §5.5). Only now: a resume that
+    // failed at any earlier step, the scene included, has written nothing outside the page. (At d23_ended the end card
+    // writes it itself, after it is up; this covers a record that could not be written then and is still owed.)
+    try { if (typeof window.VoyageDays.flushOutbox === 'function') window.VoyageDays.flushOutbox(); } catch (_) { /* never undoes a resume that succeeded */ }
     return { ok: true, reason: null, errors: [], discard: false, halted: false, authority: sv.authority, scene: sr.scene };
   }
 
