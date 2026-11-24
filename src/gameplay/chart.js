@@ -1621,7 +1621,11 @@
     if (!D.ended || campaignActive()) { V.log.log('transaction_refused', { txn: 'd23:end_card', reason: campaignActive() ? 'CAMPAIGN_AUTHORITY' : 'DAY_NOT_ENDED', day: 'd23' }); return; }   // the card of a day that has ended, and only until the next day has begun
     await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
     V.state.ended = true;
-    flushOutbox();   // only once the card is up (the order the run record was always written in): if showing it failed, nothing has left the page
+    // The owed run record is written here, once the card is up, in an ordinary game (the order it was always written
+    // in). NOT while a recorded voyage is being brought back: the recap below can still fail, and a resume that fails
+    // must have written nothing outside the page. Then the resume driver writes it, after the whole scene is back
+    // (Voyage.resumeFromBoot → VoyageDays.flushOutbox(), which also ends this hold).
+    if (!resumeUnsettled) flushOutbox();
     if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); }
     if (D.recap) openRecap('end');
   }
@@ -2025,6 +2029,7 @@
      nothing is logged, no card is revealed, and the hidden Hold 2 state must be the one this page was initialized with.
      Not restored here: cards, the Journal's own view state and every board (stage 2). */
   let bootRestored = false;
+  let resumeUnsettled = false;   // true from bootRestore() until the resume driver reports the scene restored (flushOutbox below)
   const isPlain = o => !!o && typeof o === 'object' && !Array.isArray(o);
   /* ── Writing side [Save/Load stage 2 · §4, G1] ─────────────────────────────────────────────────────────────
      serialize() takes nothing and returns copies of what this file owns: Voyage.persistent, the hidden world in its
@@ -2087,7 +2092,12 @@
       if (!!flags.reassignment_used !== !!P.reassignment_used) bad('d23: reassignment allowance and its flag disagree');
       const rid = d.route && d.route.id;
       if (!!flags.route_outer !== (rid === 'OUTER_PELAGIC') || !!flags.route_inner !== (rid === 'SHERRARD_SOUND')) bad('d23: route and its flags disagree');
-      if (d.route && d.recap === undefined) bad('d23: route without its recap');
+      // the recap shown on the end card: { done, open, missing }, each a list of this day's text keys, nothing else.
+      // Checked here so that a wrong one is refused, not met as an exception while the card is being rebuilt.
+      if (!d.route) { if (d.recap != null) bad('d23: a recap without a committed route'); }
+      else if (typeof X23.recap === 'function') { const RC = d.recap, parts = ['done', 'open', 'missing'];
+        if (!isPlain(RC) || Object.keys(RC).sort().join() !== parts.slice().sort().join() || parts.some(p => !Array.isArray(RC[p]))) bad('d23: recap is not { done, open, missing }');
+        else parts.forEach(p => { if (RC[p].some(k => typeof k !== 'string' || !k || !(X23.text && X23.text[k] != null))) bad('d23: recap.' + p + ' names something that is not a text key of the day'); if (new Set(RC[p]).size !== RC[p].length) bad('d23: recap.' + p + ' lists an entry twice'); }); }
       if (d.end) { const E = d.end;
         if (!isPlain(E) || !isPlain(E.status) || !isPlain(E.results) || !Array.isArray(E.commitments) || typeof E.cargo !== 'string') bad('d23: final settlement record');
         else { tasks.forEach(t => { if (typeof E.status[t] !== 'string' || E.status[t] !== (d.status || {})[t]) bad('d23: final status of ' + t + ' differs from the live status'); if (E.results[t] == null) bad('d23: no final result for ' + t); });
@@ -2121,7 +2131,8 @@
         if (!isPlain(r.route) || !isPlain(d23.route) || r.route.id !== d23.route.id || r.route.id !== sv.persistent.route_id) bad('outbox: the run record\'s route differs from Day 23');
         if (r.reassignment_used !== !!sv.persistent.reassignment_used) bad('outbox: the run record\'s reassignment allowance differs from the saved one');
         if (!isPlain(r.world) || r.world.hold2 !== W.hold2 || r.world.seed !== W.seed || r.world.source !== W.source) bad('outbox: the run record\'s world differs from the saved world');
-        if (!same(r.assignments, ((d23.plan || {}).snapshot || {}).assignments)) bad('outbox: the run record\'s assignments differ from the confirmed plan'); }
+        if (!same(r.assignments, ((d23.plan || {}).snapshot || {}).assignments)) bad('outbox: the run record\'s assignments differ from the confirmed plan');
+        if (!same(r.recap, d23.recap)) bad('outbox: the run record\'s recap differs from the Day 23 recap'); }
     }
     // the cards recorded beside the days: the same cards, in the same order within each day
     const K = sv.cards;
@@ -2181,13 +2192,14 @@
     // the ledger and the outbox exactly as recorded (bootProblems has refused a record without them)
     LEDGER.length = 0; copyOf(BOOT.transactions).forEach(e => LEDGER.push({ id: e.id, at_ms: e.at_ms }));
     OUTBOX.length = 0; copyOf(BOOT.outbox).forEach(e => OUTBOX.push(e));
+    resumeUnsettled = true;
     syncHud();
     return { ok: true, reason: null, errors: [] };
   }
   window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore,
     serialize: function () { return arguments.length ? null : serialize(); }, ledger: () => copyOf(LEDGER), outbox: () => copyOf(OUTBOX),
     // Writes what the outbox owes (the resume driver calls it once the restored session has started). Takes nothing.
-    flushOutbox: function () { if (!arguments.length) flushOutbox(); },
+    flushOutbox: function () { if (arguments.length) return; resumeUnsettled = false; flushOutbox(); },
     // The committing actions as the boards call them. Each needs its own decision to be open and not yet taken, so a
     // call from anywhere else can do no more than a click could: it is refused (and says why) or it is that click.
     commands: Object.freeze({ commit: () => commit(), decideRevision: changed => decideRevision(changed === true), commitRoute: () => commitRoute(), endDay: () => endDay() }) };

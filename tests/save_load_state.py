@@ -402,6 +402,53 @@ with sync_playwright() as p:
     cxw.unroute('**/content/day23.js'); cxw.close(); cxr.close()
     FIX = R[N0:]
 
+    # ══ Final restore-safety correction: the end card, its recap and the owed run record ═════════════
+    N1 = len(R); cxe = context(br); EV = M['recs']['d23_ended']; WIPE = "Object.keys(localStorage).filter(k => k.startsWith('voyage.d23.run.')).forEach(k => localStorage.removeItem(k))"
+    RUNS_NOW = "Object.keys(localStorage).filter(k => k.startsWith('voyage.d23.run.')).sort()"
+    def put_record(rec, wipe=True):
+        pg = newpage(cxe, URL + '#en', sink=False); pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, json.dumps(rec)])
+        if wipe: pg.evaluate(WIPE)
+        pg.close()
+    # A · malformed recap: refused in the preflight
+    RC = { 'recap is a string': lambda r: 'done', 'done is not a list': lambda r: dict(r, done='rc_wx'), 'open missing': lambda r: {k: v for k, v in r.items() if k != 'open'}, 'missing is null': lambda r: dict(r, missing=None), 'an entry is not a text key': lambda r: dict(r, done=r['done'] + [7]),
+           'an unknown text key': lambda r: dict(r, open=r['open'] + ['ro_not_a_key']), 'an entry twice': lambda r: dict(r, missing=r['missing'] + r['missing'][:1]), 'an extra collection': lambda r: dict(r, verdict=['rc_wx']), 'recap removed although a route is committed': lambda r: None }
+    bad_recap = {}
+    for name, f in RC.items():
+        fx = json.loads(json.dumps(EV)); new = f(fx['days']['d23']['recap']); fx['days']['d23']['recap'] = new; fx['outbox'][0]['record']['recap'] = new   # the owed record agrees with it: only the recap's own shape is wrong
+        put_record(fx); pg = newpage(cxe, URL + '?fixture=1#en'); s0 = snap(pg)
+        pg.evaluate("() => { window.__r = 'pending'; Voyage.resumeFromBoot().then(r => { window.__r = r; }); }"); pg.wait_for_timeout(500); bad_recap[name] = (pg.evaluate("window.__r"), s0, snap(pg), pg.errs); pg.close()
+    wrongr = {k: (v[0], v[2]['runs'], v[3]) for k, v in bad_recap.items() if not (v[0] and v[0] != 'pending' and v[0]['ok'] is False and v[0]['reason'] == 'INVALID_RECORD' and v[0]['discard'] is False and 'recap' in J(v[0]['errors']) and UNTOUCHED(v[1], v[2]) and v[2]['runs'] == [] and v[2]['title'] is None and not v[2]['recap'] and v[2]['rej'] == [] and not v[3])}
+    ck(f'Final A {len(RC)} records with a malformed recap (not an object; done / open / missing absent, null or not a list; an entry that is not a known text key; an entry twice; an extra collection; no recap although a route is committed) are refused in the preflight as INVALID_RECORD naming the recap: no live state is applied, no card or recap is shown, no exception, and no run record is written', not wrongr, wrongr)
+    fx = json.loads(json.dumps(EV)); fx['outbox'][0]['record']['recap'] = dict(fx['outbox'][0]['record']['recap'], done=[])
+    put_record(fx); pg = newpage(cxe, URL + '?fixture=1#en'); pg.evaluate("() => { window.__r = 'pending'; Voyage.resumeFromBoot().then(r => { window.__r = r; }); }"); pg.wait_for_timeout(500); r = pg.evaluate("window.__r"); n = pg.evaluate(RUNS_NOW); pg.close()
+    ck('Final A an owed run record whose recap differs from the saved Day 23 recap is refused before anything is applied or written', r and r != 'pending' and r['reason'] == 'INVALID_RECORD' and 'recap' in J(r['errors']) and 'outbox' in J(r['errors']) and n == [], (r, n))
+    # B · the valid record; the end card comes up, then rebuilding the recap fails (its sheet is gone from the page)
+    put_record(EV); pg = newpage(cxe, URL + '?fixture=1#en')
+    pg.evaluate("() => { document.getElementById('cb-recap').remove(); window.__r = 'pending'; Voyage.resumeFromBoot().then(r => { window.__r = r; }); }"); pg.wait_for_timeout(1500)
+    b = pg.evaluate("""(() => { const tl = document.getElementById('title'); return { r: window.__r, title: tl && !tl.hidden ? tl.innerText.replace(/\\s+/g, ' ').trim() : null, ended: Voyage.state.ended, ev: Voyage.log.events.map(e => e.type), runs: """ + RUNS_NOW + """,
+      outbox: VoyageDays.outbox().length, saved: VoyageDays.S.d23.saved, halted: Voyage.halted(), rej: window.__rej.slice(), busy: Voyage.state.busy, frames: Voyage.frames().length }; })()""")
+    ck('Final B a failure AFTER the end card is up and while the recap is being rebuilt (the record passed the preflight, the card was shown, recap_open was reached): the resume answers SCENE_REFUSED: ERROR and halts, and the run record has NOT been written: nothing in the run-record store, the record still owed, Day 23 still not marked saved; no unhandled rejection, no busy flag or frame left',
+       b['r'] and b['r'] != 'pending' and b['r']['ok'] is False and b['r']['reason'] == 'SCENE_REFUSED: ERROR' and b['r']['halted'] is True and 'SHERRARD' in (b['title'] or '').upper() and b['ended'] is True and 'title_shown' in b['ev'] and 'recap_open' in b['ev'] and b['runs'] == [] and b['outbox'] == 1 and b['saved'] is False and b['halted'] and b['rej'] == [] and not b['busy'] and b['frames'] == 0 and not pg.errs, (b, pg.errs)); pg.close()
+    # C · the same record on an unbroken page: card, recap, and the record written exactly once
+    put_record(EV); pg = resume(cxe, EV, settle=1500); to_end_card(pg); c = snap(pg); key = c['runs'][0] if c['runs'] else None; body = pg.evaluate("k => localStorage.getItem(k)", key) if key else None; pg.close()
+    ck('Final C the same valid record restores: the end card with both buttons, the recap open, and the owed run record written exactly once, with the recorded content, only after the whole scene is back; nothing owed afterwards and Day 23 marked saved',
+       c['ended'] and c['d24btn'] and c['recapbtn'] and c['recap'] and len(c['runs']) == 1 and body is not None and J(json.loads(body)) == J(EV['outbox'][0]['record']) and c['outbox'] == [] and c['days']['d23']['saved'] is True and 'slice_end' not in c['ev'] and c['halted'] is None, (c['runs'], c['outbox'], c['ev']))
+    # E · two more resumes of it
+    more = []
+    for _ in range(2): pg = resume(cxe, EV, settle=1500); to_end_card(pg); x = snap(pg); more.append((x, pg.evaluate("k => localStorage.getItem(k)", key))); pg.close()
+    ck('Final E two further resumes of that record: still exactly one run record, byte-identical to the one first written; no slice_end, no settlement, no route commit and no handoff in either session; the card and recap come back each time',
+       all(x['runs'] == [key] and bd == body and not (set(x['ev']) & GAMEPLAY) and x['ended'] and x['recap'] and x['outbox'] == [] and x['days']['d23']['saved'] is True for x, bd in more), [(x['runs'], x['ev']) for x, _ in more])
+    cxe.close()
+    # D · an ordinary fresh game is unchanged: its run record is written when the end card comes up, as before
+    cxf = context(br); pg = start(cxf); to_bridge(pg); plan_and_run(pg, PLANS['A']); report_mid(pg); decide(pg, True); to_route_board(pg); choose_route(pg, 'SHERRARD_SOUND'); to_end_card(pg)
+    f = pg.evaluate("""(() => { const ev = Voyage.log.events, i = n => ev.findIndex(e => e.type === n), ks = """ + RUNS_NOW + """, rec = ks.length ? JSON.parse(localStorage.getItem(ks[0])) : null, se = ev.find(e => e.type === 'slice_end'), D = VoyageDays.S.d23, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      return { runs: ks.length, run_id: rec && rec.run_id === Voyage.log.session, order: [i('slice_end'), i('checkpoint_reached') >= 0, ev.filter(e => e.type === 'slice_end').length], saved: D.saved, outbox: VoyageDays.outbox().length, recap: !document.getElementById('cb-recap').hidden,
+        fields: rec && ['build', 'saved_at', 'world', 'assignments', 'mid', 'revision', 'reassignment_used', 'end', 'route', 'recap', 'crew_morale', 'cards', 'total_s'].filter(k => !(k in rec)), agrees: rec && same(rec.end, D.end) && same(rec.mid, D.mid) && same(rec.revision, D.revisionDecision) && same(rec.route, D.route) && same(rec.recap, D.recap),
+        as_logged: rec && se && ['run_id', 'end', 'route', 'recap', 'mid', 'revision', 'assignments', 'total_s'].every(k => same(rec[k], se[k])), refused: ev.filter(e => e.type === 'transaction_refused').length }; })()""")
+    ck('Final D an ordinary fresh game is unchanged: one Day 23 run record, written when the end card comes up, under this play session, with every field of the existing format, equal to the day\'s settlements, decision, route and recap and to what slice_end logged; slice_end once; Day 23 marked saved, nothing owed, the recap open, no refusal (the nine settlement plans are compared with the baseline in save_load_settlement and day23_settlement)',
+       f['runs'] == 1 and f['run_id'] and f['order'][2] == 1 and f['saved'] is True and f['outbox'] == 0 and f['recap'] and f['fields'] == [] and f['agrees'] and f['as_logged'] and f['refused'] == 0 and not pg.errs, (f, pg.errs)); pg.close(); cxf.close()
+    FINAL = R[N1:]
+
     # ══ A16 / A17 · the prologue (Scenario D) ════════════════════════════════════════════════════════
     cx = context(br, world=None); pg = start(cx, q=''); P = {}
     pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(500); P['during_lines'] = pg.evaluate("Voyage.saveState()")
@@ -464,5 +511,5 @@ with sync_playwright() as p:
     cx = launch(); pg = resume(cx, d24_rec, settle=2500); a = snap(pg)
     ck('R (browser closed and restarted) the Day 24 opening on Outer Pelagic: Campaign State byte-identical to the one handed off before the browser was closed, no second handoff, no scene_enter', a['active'] and a['campaign'] == camp and a['scene'] == 'd24_outer' and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]] and 'scene_enter' not in a['ev'] and not pg.errs, (a['win'], pg.errs))
     cx.close(); shutil.rmtree(prof, ignore_errors=True)
-print(f'\nreview-correction checks: {sum(FIX)} passed, {len(FIX) - sum(FIX)} failed (plus the A16 hint check in the prologue part)')
+print(f'\nreview-correction checks: {sum(FIX)} passed, {len(FIX) - sum(FIX)} failed (plus the A16 hint check in the prologue part)   ·   final restore-safety checks: {sum(FINAL)} passed, {len(FINAL) - sum(FINAL)} failed')
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
