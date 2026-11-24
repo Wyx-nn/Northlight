@@ -256,13 +256,13 @@
      overwritten (`keep`). Those come from what the boot read actually loaded, never from a head that was damaged. */
   const rnd = n => { const a = new Uint8Array(n); try { window.crypto.getRandomValues(a); } catch (_) { for (let i = 0; i < n; i++) a[i] = (Date.now() + i * 7919 + Math.floor(performance.now() * 1000)) & 255; } return Array.from(a).map(x => ('0' + x.toString(36)).slice(-2)).join('').slice(0, n * 2); };
   const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headPending: false, headLost: false,
-    state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
+    state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
   const V = () => window.Voyage, B = () => window.VoyageBoot || {};
   const log = (type, data) => { try { if (V() && V().state.started) V().log.log(type, data); } catch (_) { /* the log never stops a save */ } };
   const stateCanon = st => canonical(STATE_KEYS.reduce((o, k) => { o[k] = k === 'cursor' ? { kind: st.cursor.kind, scene: st.cursor.scene, list: st.cursor.list || null, checkpoint: st.cursor.checkpoint || null } : st[k]; return o; }, {}));
   const set = (state, why) => { W.state = state; W.why = why || null; };
   const fail = (why, extra) => {
-    set('FAILED', why);
+    set('FAILED', why); W.failWhy = why;
     const key = why + '|' + W.base;
     if (W.lastFail !== key) { W.lastFail = key; log('save_failed', Object.assign({ voyage_id: W.voyage, reason: why, base_generation: W.base }, extra || {})); }
     return { ok: false, state: 'FAILED', reason: why };
@@ -294,9 +294,10 @@
     W.voyage = 'nv-' + rnd(8); W.base = 0; W.keep = null;
     const head = { voyage_id: W.voyage, current: null, generation: 0, checksum: null, save_version: SAVE_VERSION, saved_at: new Date().toISOString(), writer: W.writer };
     const now = Store.get(K.HEAD);
-    if (!now.ok || now.value !== null) { W.voyage = null; W.enabled = false; set('DISABLED', 'EXISTING_SAVE_APPEARED'); return null; }   // another page made a voyage since this one booted: not ours to replace
+    if (!now.ok) { W.headPending = true; W.failWhy = 'HEAD_READ_' + now.error; set('FAILED', W.failWhy); return W.voyage; }   // cannot tell what is there: nothing is written now; the first publication reads the head again and decides
+    if (now.value !== null) { W.voyage = null; W.enabled = false; set('DISABLED', 'EXISTING_SAVE_APPEARED'); return null; }   // another page made a voyage since this one booted: not ours to replace
     const w = Store.set(K.HEAD, JSON.stringify(head));
-    if (!w.ok) { W.headPending = true; set('FAILED', 'HEAD_WRITE_' + w.error); }             // play goes on; the first publication writes the head
+    if (!w.ok) { W.headPending = true; W.failWhy = 'HEAD_WRITE_' + w.error; set('FAILED', W.failWhy); }             // play goes on; the first publication writes the head
     return W.voyage;
   }
 
@@ -311,9 +312,9 @@
     if (V().settings.testMode) return { ok: false, state: 'DISABLED', reason: 'TEST_MODE' };   // switched on after boot: this page writes nothing while it is on
     // 1 · a coherent checkpoint state, from the game's own serializer
     const r = V().saveState();
-    if (!r.ok) { if (r.reason === 'NOT_AT_CHECKPOINT') { W.pending = true; set('DEFERRED', r.why || r.reason); return { ok: false, state: 'DEFERRED', reason: r.why || r.reason }; } return fail('SERIALIZER_' + r.reason); }
+    if (!r.ok) { if (r.reason === 'NOT_AT_CHECKPOINT') { W.pending = true; if (W.failWhy) set('FAILED', W.failWhy); else set('DEFERRED', r.why || r.reason); return { ok: false, state: 'DEFERRED', reason: r.why || r.reason }; } return fail('SERIALIZER_' + r.reason); }   // a publication that failed stays the status until one succeeds: waiting for a checkpoint does not hide it
     const canon = stateCanon(r.state);
-    if (canon === W.lastCanon) { W.pending = false; if (W.state === 'DEFERRED' || W.state === 'UNSAVED') set(W.lastSaved ? 'SAVED' : 'UNSAVED', null); return { ok: true, state: W.state, reason: null, unchanged: true }; }
+    if (canon === W.lastCanon) { W.pending = false; if (!W.failWhy && (W.state === 'DEFERRED' || W.state === 'UNSAVED')) set(W.lastSaved ? 'SAVED' : 'UNSAVED', null); return { ok: true, state: W.state, reason: null, unchanged: true }; }
     W.busy = true; const was = W.state; set('PUBLISHING', null);
     try {
       // an earlier head write whose confirmation could not be read: find out what storage holds before writing anything
@@ -353,7 +354,7 @@
   }
   function committed(slot, gen, canon, env, kind) {
     const fresh = env.transactions.map(e => e.id).filter(id => !W.txns[id]);
-    W.base = gen; W.keep = { slot, generation: gen }; W.headPending = false; W.headLost = false; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null;
+    W.base = gen; W.keep = { slot, generation: gen }; W.headPending = false; W.headLost = false; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null;
     env.transactions.forEach(e => { W.txns[e.id] = true; }); W.owed = {}; env.outbox.forEach(e => { W.owed[e.txn] = true; });
     W.lastSaved = { generation: gen, checkpoint: env.cursor.checkpoint || null }; set('SAVED', null);
     try { window.sessionStorage.removeItem(SS.REFUSAL); } catch (_) { /* ignore */ }
