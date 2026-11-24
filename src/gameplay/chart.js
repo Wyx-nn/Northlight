@@ -190,6 +190,30 @@
   // and puts back anything newDayState wrote to Voyage.persistent meanwhile: looking must not change anything.
   function newDayStateShape(k, x) { const keep = JSON.stringify(V.persistent), st = newDayState(k, x), now = JSON.parse(keep); Object.keys(V.persistent).forEach(p => { if (!(p in now)) delete V.persistent[p]; }); return st; }
   useDay(X23 ? 'd23' : Object.keys(DAYS)[0]);
+  /* ── Transaction ledger [Save/Load stage 2 · §8.1, G2] ─────────────────────────────────────────────────────
+     One entry per committing action that has been applied, named after its decision opportunity, never after a count,
+     a click or a moment:  <day>:plan_commit · <day>:settle:<step> · <day>:revision:1410 · <day>:route_commit · <day>:end.
+     The results in the day state are the record of WHAT was decided; the ledger says THAT it was, so a second click, a
+     second call or a list entered twice can be refused, and so a recorded state can be cross-checked when it is read
+     back (bootProblems). Private: nothing outside this file can add to it. */
+  const LEDGER = [];
+  const TXN = { plan: k => k + ':plan_commit', settle: (k, step) => k + ':settle:' + step, revision: k => k + ':revision:1410', route: k => k + ':route_commit', end: k => k + ':end' };
+  const applied = id => LEDGER.some(e => e.id === id);
+  const record = id => { if (!applied(id)) LEDGER.push({ id, at_ms: now() }); };
+  // What a day state proves has been applied (Day 23 in full; another day only its confirmed plan: its settlement steps
+  // are named by its own content and cannot be read back from the result).
+  function provenLedger(days) {
+    const out = [];
+    Object.keys(days).forEach(k => { const d = days[k] || {};
+      if (d.committed) out.push(TXN.plan(k));
+      if (k !== 'd23') return;
+      if (d.mid) out.push(TXN.settle(k, 'mid'));
+      if (d.revisionDecision) out.push(TXN.revision(k));
+      if (d.end) out.push(TXN.settle(k, 'end'));
+      if (d.route) out.push(TXN.route(k));
+      if (d.ended) out.push(TXN.end(k)); });
+    return out;
+  }
   const phaseOf = d => (d.committed ? 'turn' : d.briefingDone ? 'explore' : 'briefing');
   const phase = () => phaseOf(D);
 
@@ -1263,6 +1287,7 @@
       schematic_opens_during_route: V.log.events.filter(x => x.type === 'schematic_open' && x.t >= (B.routeAt || 0)).length
     };
     D.route = { id, decide_ms: snapshot.decide_ms, selections: snapshot.selections, t: now(), read: readCopy() };
+    record(TXN.route(curDay));
     D.recap = typeof X.recap === 'function' ? X.recap(D) : null;
     V.persistent.route_id = id;
     Object.assign(V.state.flags, { route_outer: id === 'OUTER_PELAGIC', route_inner: id === 'SHERRARD_SOUND' });
@@ -1344,7 +1369,7 @@
 
   function commit() {
     if (replay()) {
-      D.plan.committedAt = now(); D.committed = true;
+      D.plan.committedAt = now(); D.committed = true; record(TXN.plan(curDay));
       V.state.flags[X.committedFlag || 'plan_committed'] = true;
       openTasks().forEach(task => { if (D.assign[task.id].length) D.status[task.id] = 'IN_PROGRESS'; });
       D.rpDone = { ms: now() - (D.rpOpenedAt || now()), redirects: D.rpRedirects || 0 };
@@ -1355,7 +1380,7 @@
     D.plan.committedAt = now();
     D.plan.chartMs += now() - (D.plan.visitStart || now());
     const facts = exploreFacts();
-    D.committed = true;
+    D.committed = true; record(TXN.plan(curDay));
     V.state.flags[X.committedFlag || 'plan_committed'] = true;
     // Decision-time snapshot: what was assigned, what else was possible, and what the player had seen.
     const alternatives = Object.fromEntries(openTasks().map(task => [task.id, Object.keys(task.roles).filter(id => crewById[id] && crewById[id].assignable && !usedToday(id))]));
@@ -1409,6 +1434,7 @@
       if (rkind === 'EXTRA_WORK') D.revisionDecision.extra_work_requested = false;
       D.changes.push({ kind: 'kept', rkind, t: now(), read: readCopy() });
     }
+    record(TXN.revision(curDay));
     log('revision_decision', Object.assign({ decide_ms }, D.revisionDecision));
     // [telemetry v2] What stood at the 14:10 decision, in one place (linked to revision_decision by decide_ms and seq order).
     // Player-visible information only; the hidden world is not in here. Accepting is not treated as the "right" answer.
@@ -1482,6 +1508,7 @@
       D.commitments.push(...r.commitments);
       Object.assign(V.state.flags, r.flags);
       D.revision = r.revision;
+      record(TXN.settle(curDay, 'mid'));
       D.mid = { status: D.midStatus, evidence_new: r.evidence, knowledge: Object.assign({}, D.knowledge), cargo: D.cargo, revision: { available: r.revision.available, reason: r.revision.reason || null, conditions: r.revision.conditions } };
       log('resolution', Object.assign({ phase: '14:00' }, D.mid));
       if (!r.revision.available) { log('revision_not_offered', { reason: r.revision.reason, conditions: r.revision.conditions });
@@ -1495,6 +1522,7 @@
       D.status = r.status; D.results = r.results; D.cargo = r.cargo;
       if (r.flags) Object.assign(V.state.flags, r.flags);   // dialogue gating at 17:30 and 18:00
       D.end = { status: Object.assign({}, r.status), cargo: D.cargo, results: r.results, commitments: D.commitments.slice() };
+      record(TXN.settle(curDay, 'end'));
       log('outcome', Object.assign({ phase: '17:30' }, D.end));
       return;
     }
@@ -1502,6 +1530,7 @@
     // knowledge are updated separately, so a card can only report what someone actually established.
     if (typeof X.resolve !== 'function') return;
     const r = X.resolve(which, D) || {};
+    record(TXN.settle(curDay, String(which)));
     const lg = X.replay ? (ty, d) => V.log.log('tutorial_' + ty, Object.assign({ guided: true }, d)) : log;
     if (r.commitments) D.commitments.push(...r.commitments);
     if (r.status) Object.assign(D.status, r.status);
@@ -1520,7 +1549,7 @@
   V.registerAction('endSlice', async o => {
     useDay('d23');
     await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
-    V.state.ended = true; D.ended = true;
+    V.state.ended = true; D.ended = true; record(TXN.end('d23'));
     const rec = runRecord();
     log('slice_end', rec);
     D.saved = addRun(rec);
@@ -1925,6 +1954,93 @@
      Not restored here: cards, the Journal's own view state and every board (stage 2). */
   let bootRestored = false;
   const isPlain = o => !!o && typeof o === 'object' && !Array.isArray(o);
+  /* ── Writing side [Save/Load stage 2 · §4, G1] ─────────────────────────────────────────────────────────────
+     serialize() takes nothing and returns copies of what this file owns: Voyage.persistent, the hidden world in its
+     canonical five fields (`hidden` and `key` are derived and never stored), every day state, and the ledger.
+     A plan that has not been confirmed is a draft and is not written: such a day goes out with nobody placed (the
+     counters that describe the planning so far stay, they are a record of what the player did). Nothing here is text
+     in a language, a picture, a board, a timer or the log. */
+  const copyOf = o => JSON.parse(JSON.stringify(o));
+  const initialAssign = k => Object.fromEntries(DAYS[k].tasks.map(task => [task.id, task.pre ? task.pre.crew.slice() : (task.fixed || []).slice()]));
+  function serialize() {
+    const days = copyOf(S);
+    Object.keys(days).forEach(k => { const d = days[k]; if (!d.committed) { d.assign = initialAssign(k); d.plan.order = []; d.plan.lastAssign = {}; d.barks = {}; } });
+    return { persistent: copyOf(V.persistent), world: { seed: world.seed, seedFixed: world.seedFixed, roll: world.roll, hold2: world.hold2, source: world.source }, days, transactions: copyOf(LEDGER) };
+  }
+  if (V.addSaveBlocker) V.addSaveBlocker(() => (!board.hidden ? 'BOARD_OPEN' : SHEETS.some(id => !el(id).hidden) ? 'SHEET_OPEN' : guided ? 'GUIDED_REPLAY' : null));
+  /* Structural checks of a recorded Day 23 and prologue [G1]: the order in which things can have happened, the ids
+     the record names, agreement with the flags, the ledger and the cards recorded beside it, and (once the 17:30
+     settlement is in it) the same consistency the handoff demands. Reads only. */
+  function structureProblems(sv, bad) {
+    const flags = isPlain(sv.engine) && isPlain(sv.engine.flags) ? sv.engine.flags : {}, P = sv.persistent;
+    const allEv = {}; Object.keys(DAYS).forEach(k => Object.keys(DAYS[k].evidence || {}).forEach(id => { allEv[id] = k; }));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    Object.keys(S).forEach(k => {
+      const d = sv.days[k], x = DAYS[k]; if (!isPlain(d)) return;
+      const tasks = x.tasks.map(t => t.id), crew = x.crew.map(c => c.id), isTask = v => tasks.includes(v), isCrew = v => crew.includes(v);
+      const keys = (o, ok, what) => { if (isPlain(o)) Object.keys(o).forEach(v => { if (!ok(v)) bad(k + ': unknown ' + what + ' ' + v); }); };
+      keys(d.lines, isTask, 'task in lines'); keys(d.results, isTask, 'task in results'); keys(d.midStatus, isTask, 'task in midStatus'); keys(d.barks, isTask, 'task in barks');
+      if (isPlain(d.barks)) Object.values(d.barks).forEach(v => { if (!isCrew(v)) bad(k + ': unknown crew in barks ' + String(v)); });
+      (Array.isArray(d.areas) ? d.areas : []).forEach(v => { if (!C.scenes[v]) bad(k + ': unknown scene ' + String(v)); });
+      (Array.isArray(d.commitments) ? d.commitments : []).forEach(v => { if (typeof v !== 'string') bad(k + ': commitment is not an id'); });
+      const ids = (Array.isArray(d.evidence) ? d.evidence : []).map(e => e && e.id);
+      if (new Set(ids).size !== ids.length) bad(k + ': evidence listed twice');
+      (Array.isArray(d.evidence) ? d.evidence : []).forEach(e => { if (isPlain(e) && (typeof e.t !== 'number' || !(e.type === 'EVIDENCE' || e.type === 'MEMORY'))) bad(k + ': evidence record ' + String(e.id)); if (isPlain(e) && flags['seen_' + e.id] !== true) bad(k + ': evidence ' + e.id + ' without its flag'); });
+      if (isPlain(d.opened)) Object.keys(d.opened).forEach(id => { if (!Array.isArray(d.opened[id]) || d.opened[id].some(o => !isPlain(o) || typeof o.t !== 'number')) bad(k + ': opened record of ' + id); });
+      (Array.isArray(d.reads) ? d.reads : []).forEach(r => { if (!isPlain(r) || typeof r.words !== 'string' || !Array.isArray(r.based)) return bad(k + ': read record'); r.based.forEach(id => { if (!allEv[id]) bad(k + ': read names unknown evidence ' + String(id)); }); });
+      if (!!flags[x.committedFlag || 'plan_committed'] !== !!d.committed) bad(k + ': committed and its flag disagree');
+      if (!d.committed) { if (isPlain(d.assign) && !same(d.assign, initialAssign(k))) bad(k + ': an unconfirmed plan is in the record'); if (d.mid || d.end || d.revisionDecision || d.route || d.ended) bad(k + ': results without a confirmed plan'); }
+      const snap = isPlain(d.plan) ? d.plan.snapshot : null;
+      if (d.committed && !x.replay && !(isPlain(snap) && isPlain(snap.assignments))) bad(k + ': confirmed plan without its snapshot');
+      if (isPlain(snap) && isPlain(snap.assignments)) { keys(snap.assignments, isTask, 'task in the plan snapshot'); Object.values(snap.assignments).forEach(l => (Array.isArray(l) ? l : []).forEach(v => { if (!isCrew(v)) bad(k + ': unknown crew in the plan snapshot ' + String(v)); })); }
+    });
+    const d = sv.days.d23;
+    if (isPlain(d) && X23) {
+      const tasks = X23.tasks.map(t => t.id), crew = X23.crew.map(c => c.id);
+      if (d.end && !d.mid) bad('d23: final settlement without the 14:00 settlement');
+      if (d.revisionDecision && !d.mid) bad('d23: a 14:10 decision without the 14:00 settlement');
+      if (d.route && !d.end) bad('d23: a route without the final settlement');
+      if (d.ended && !d.route) bad('d23: ended without a route');
+      if (d.mid) { if (!isPlain(d.mid) || !isPlain(d.mid.status) || !isPlain(d.midStatus) || !isPlain(d.revision) || !Array.isArray(d.mid.evidence_new)) bad('d23: 14:00 settlement record');
+        else { d.mid.evidence_new.forEach(id => { if (!(X23.evidence || {})[id]) bad('d23: unknown evidence in the 14:00 settlement ' + String(id)); }); tasks.forEach(t => { if (typeof d.midStatus[t] !== 'string') bad('d23: 14:00 status of ' + t); }); } }
+      const R = d.revisionDecision;
+      if (R) { if (!isPlain(R) || typeof R.kept !== 'boolean') bad('d23: 14:10 decision record');
+        else {
+          if (!isPlain(d.revision) || d.revision.available !== true) bad('d23: a 14:10 decision that was never offered');
+          if (!R.kept && (!crew.includes(R.moved) || !tasks.includes(R.to) || (R.from != null && !tasks.includes(R.from)) || (R.displaced != null && !crew.includes(R.displaced)))) bad('d23: 14:10 decision names an unknown crew member or task');
+          if (!!flags.revision_kept !== R.kept || !!flags.revision_moved !== !R.kept) bad('d23: 14:10 decision and its flags disagree');
+          if (!!R.reassignment_quota_used !== !!P.reassignment_used) bad('d23: reassignment allowance and the 14:10 decision disagree');
+          if (!Array.isArray(d.changes) || d.changes.length !== 1) bad('d23: 14:10 decision without exactly one change record'); } }
+      else { if (flags.revision_kept || flags.revision_moved) bad('d23: revision flags without a decision'); if (P.reassignment_used) bad('d23: reassignment allowance used without a decision'); if (Array.isArray(d.changes) && d.changes.length) bad('d23: change records without a decision'); }
+      if (!!flags.reassignment_used !== !!P.reassignment_used) bad('d23: reassignment allowance and its flag disagree');
+      const rid = d.route && d.route.id;
+      if (!!flags.route_outer !== (rid === 'OUTER_PELAGIC') || !!flags.route_inner !== (rid === 'SHERRARD_SOUND')) bad('d23: route and its flags disagree');
+      if (d.route && d.recap === undefined) bad('d23: route without its recap');
+      if (d.end) { const E = d.end;
+        if (!isPlain(E) || !isPlain(E.status) || !isPlain(E.results) || !Array.isArray(E.commitments) || typeof E.cargo !== 'string') bad('d23: final settlement record');
+        else { tasks.forEach(t => { if (typeof E.status[t] !== 'string' || E.status[t] !== (d.status || {})[t]) bad('d23: final status of ' + t + ' differs from the live status'); if (E.results[t] == null) bad('d23: no final result for ' + t); });
+          if (E.cargo !== d.cargo) bad('d23: final cargo differs from the reported state');
+          if (!same(E.results, d.results) || !same(E.commitments, d.commitments) || new Set(d.commitments).size !== d.commitments.length) bad('d23: final results or commitments differ from the live ones'); } }
+    }
+    // the ledger: only known entries, each once, and exactly what the results prove (Day 23) / allow (another day)
+    const proven = provenLedger(sv.days), T = sv.transactions;
+    if (T !== undefined) {
+      if (!Array.isArray(T) || T.some(e => !isPlain(e) || typeof e.id !== 'string' || typeof e.at_ms !== 'number' || !Number.isFinite(e.at_ms) || e.at_ms < 0)) bad('transactions: not a ledger');
+      else { const got = T.map(e => e.id);
+        if (new Set(got).size !== got.length) bad('transactions: an entry twice');
+        proven.forEach(id => { if (!got.includes(id)) bad('transactions: ' + id + ' is in the results but not in the ledger'); });
+        got.forEach(id => { if (proven.includes(id)) return; const m = /^([a-z0-9]+):settle:([A-Za-z0-9_]+)$/.exec(id);
+          if (!m || m[1] === 'd23' || !sv.days[m[1]] || !sv.days[m[1]].committed) bad('transactions: ' + id + ' is in the ledger but not in the results'); });
+        Object.keys(sv.days).forEach(k => { if (k !== 'd23' && isPlain(sv.days[k]) && sv.days[k].end && !got.some(id => id.indexOf(k + ':settle:') === 0)) bad('transactions: ' + k + ' is settled but no settlement is in the ledger'); }); }
+    }
+    // the cards recorded beside the days: the same cards, in the same order within each day
+    const K = sv.cards;
+    if (K !== undefined && isPlain(K) && Array.isArray(K.order)) {
+      const listed = [].concat(...Object.keys(sv.days).map(k => (Array.isArray((sv.days[k] || {}).evidence) ? sv.days[k].evidence : []).map(e => e && e.id)));
+      if (listed.slice().sort().join() !== K.order.slice().sort().join()) bad('cards: not the cards the days list');
+      else Object.keys(sv.days).forEach(k => { const mine = sv.days[k].evidence.map(e => e.id); if (!same(mine, K.order.filter(id => mine.includes(id)))) bad('cards: order differs from ' + k); });
+    }
+  }
   function bootProblems() {
     const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = BOOT;
     if (!sv) return ['no boot record'];
@@ -1955,6 +2071,7 @@
       if (d23.route != null && (!isPlain(d23.route) || !X23.route || !(X23.route.options || []).some(o => o.id === d23.route.id))) bad('d23.route: unknown route');
       if ((sv.persistent.route_id || null) !== ((d23.route && d23.route.id) || null)) bad('persistent.route_id differs from d23.route');
     }
+    if (!errs.length) { try { structureProblems(sv, bad); } catch (x) { bad('days: could not be checked (' + String(x && x.message || x) + ')'); } }
     return errs;
   }
   function bootRestore() {
@@ -1967,8 +2084,12 @@
     const fill = (into, from) => { Object.keys(into).forEach(f => { delete into[f]; }); Object.assign(into, JSON.parse(JSON.stringify(from))); };
     Object.keys(S).forEach(k => fill(S[k], BOOT.days[k]));
     fill(V.persistent, BOOT.persistent);
+    // the ledger as recorded; a record without one (the stage 1 fixture) gets what its results prove
+    LEDGER.length = 0;
+    (Array.isArray(BOOT.transactions) ? copyOf(BOOT.transactions) : provenLedger(BOOT.days).map(id => ({ id, at_ms: 0 }))).forEach(e => LEDGER.push({ id: e.id, at_ms: e.at_ms }));
     syncHud();
     return { ok: true, reason: null, errors: [] };
   }
-  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore };
+  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore,
+    serialize: function () { return arguments.length ? null : serialize(); }, ledger: () => copyOf(LEDGER) };
 })();
