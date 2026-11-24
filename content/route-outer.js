@@ -28,6 +28,8 @@ window.VOYAGE_CONTENT = {
       audio: { engine: 0.2, sea: 0.4, wind: 0.4 },
       actors: [], hotspots: [],
       onFirstEnter: [
+        // [Save/Load stage 2] Checkpoint: the Day 24 handoff has happened (on entering this scene). Everything below is presentation.
+        { checkpoint: 'd24_outer_open' },
         // [11-20] The morning title rides on the dawn; the line stays long enough to read and the end card follows by
         // itself with a slow fade, the sea still behind it. No button on the view.
         { title: { kicker: 'Day 24 · Morning', text: 'OUTER PELAGIC', ms: 2300, pass: true } },
