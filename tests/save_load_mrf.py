@@ -1,0 +1,211 @@
+"""Save/Load stage 1: the Minimal Resume Foundation (docs/save-load-architecture.md, sections 5, 6.1, 6.2, 8.4).
+
+E  the engine: frames, goto ending its list, checkpoint placement, Scene.restore for a rest and a marker cursor
+   (on scenes registered by the test: no production scene carries a checkpoint).
+R  a real close and reopen: Day 23 is played to the Day 24 opening, a TEST FIXTURE is written from the page, the
+   browser is closed completely and started again on the same profile, and the page resumes from the fixture.
+V  every way the record can be wrong is refused before anything is applied (each on a newly loaded page).
+
+A fixture is assembled by this test. It is not a player save: the game cannot write one yet, and nothing here shows
+that Save / Continue works for a player."""
+import json, pathlib, shutil, tempfile
+from playwright.sync_api import sync_playwright
+HERE = pathlib.Path(__file__).parent
+exec(open(HERE / '_helpers.py').read())
+KEY = 'northlight.test.fixture'
+FIX = URL + '?fixture=1#en'
+K = 'VoyageCampaign'
+# test scenes, registered in the page before the session starts
+SCENES = """() => { const S = Voyage.content.scenes, base = { period: 'present', day: 'Day 30', place: 'Test', time: '10:00 ST', art: S.d23_mess.art, audio: {}, actors: [] };
+  window.__probe = []; window.__sink = [];
+  Voyage.registerAction('probe', tag => { window.__probe.push([tag, Voyage.frames().map(f => f.kind + ':' + (f.list || '')).join('>')]); });
+  Voyage.onCheckpoint(c => window.__sink.push(c));
+  S.t_a = Object.assign({}, base, { onFirstEnter: [{ set: { a_first: true } }, { probe: 'a.first' }, { run2: [{ probe: 'a.nested' }, { checkpoint: 'cp_nested' }] }, { goto: 't_b' }, { set: { after_goto: true } }, { probe: 'a.after_goto' }], onEnter: [{ set: { a_enter_after_goto: true } }],
+    hotspots: [] });
+  S.t_b = Object.assign({}, base, { onFirstEnter: [{ probe: 'b.first' }, { checkpoint: 'cp_b' }, { set: { b_first: true } }], onEnter: [{ probe: 'b.enter' }, { set: { b_enter: true } }],
+    hotspots: [{ id: 'hs1', label: 'Test', rect: [10, 10, 20, 20], onClick: [{ probe: 'b.hotspot' }, { checkpoint: 'cp_hotspot' }, { set: { hs_done: true } }] }] });
+  S.t_m = Object.assign({}, base, { onFirstEnter: [{ set: { m_before: true } }, { probe: 'm.before' }, { checkpoint: 'cp_m' }, { set: { m_after: true } }, { probe: 'm.after' }, { set: { m_other: true }, if: 'never_set' }], onEnter: [{ set: { m_enter: true } }, { probe: 'm.enter' }],
+    hotspots: [{ id: 'hs_m', label: 'Test', rect: [10, 10, 20, 20], onClick: [{ set: { m_hs: true } }] }] });
+  S.t_dup = Object.assign({}, base, { onFirstEnter: [{ checkpoint: 'cp_m' }, { checkpoint: 'cp_x' }, { checkpoint: 'cp_x' }], hotspots: [{ id: 'hsd', label: 'T', rect: [1, 1, 2, 2], onClick: [{ checkpoint: 'cp_in_hotspot' }] }] });
+  Voyage.registerAction('run2', list => Voyage.run(list)); return Object.keys(S).filter(k => /^t_/.test(k)); }"""
+EVS = "Voyage.log.events.map(e => e.type)"
+def fresh(br, url):
+    cx = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); pg = cx.new_page(); pg.errs = []
+    pg.on('pageerror', lambda e: pg.errs.append(str(e))); pg.goto(url); pg.wait_for_timeout(350); return cx, pg
+def play_to_day24(pg, plan, route='SHERRARD_SOUND'):
+    pg.wait_for_timeout(300); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button')
+    until(pg, lambda s: s['scene'] == 'd23_bridge' and not s['busy'] and s['hs'] and not s['dlg'])
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+    for c, tk in plan:
+        pg.click(f'.cb-crew[data-crew="{c}"]'); pg.wait_for_timeout(60); pg.click(f'.cb-slot[data-task="{tk}"].can-drop:not(.is-filled) >> nth=0'); pg.wait_for_timeout(60)
+    pg.click('[data-act="run"]'); pg.wait_for_timeout(200)
+    if st(pg)['sheet']: pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'report_mid'); pg.wait_for_timeout(600); pg.click('[data-act="continue"]'); pg.wait_for_timeout(300)
+    s = until(pg, lambda s: s['board'] in ('revise', 'report_end'))
+    if s['board'] == 'revise':
+        pg.wait_for_timeout(500); pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(200); pg.click('[data-act="confirm"]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(600); pg.click('#cb [data-act="continue"]'); pg.wait_for_timeout(300)
+    until(pg, lambda s: s['board'] == 'route', 1500); pg.wait_for_timeout(900)
+    pg.click(f'button[data-route="{route}"]'); pg.wait_for_timeout(200); pg.click('[data-act="route_commit"]'); pg.wait_for_timeout(300); pg.click('#cb-confirm [data-go]')
+    pg.wait_for_timeout(500); until(pg, lambda s: pg.evaluate("VoyageDays.S.d23.ended === true"), 2000); pg.wait_for_timeout(900)
+    if pg.evaluate("!document.getElementById('cb-recap').hidden"): pg.click('#cb-recap [data-close]'); pg.wait_for_timeout(300)
+    pg.click('#title [data-d24]'); pg.wait_for_function("/^d24_/.test(Voyage.state.scene || '')", timeout=60000)
+    pg.wait_for_function("!Voyage.state.busy && Voyage.frames().length === 0", timeout=60000); pg.wait_for_timeout(500)
+# The fixture, exactly as section 8.4 lists it: read through existing read-only access, the world cut to its five fields.
+FIXTURE = """() => { const W = VoyageWorld, c = o => JSON.parse(JSON.stringify(o)), S = Voyage.state, K = VoyageCampaign;
+  return { format: 'northlight.save', save_version: 1, origin: 'test-fixture', authority: 'CAMPAIGN',
+    cursor: { kind: 'rest', scene: S.scene },
+    engine: { flags: c(S.flags), visited: c(S.visited), clock: c(S.clock), artPatch: c(S.artPatch), actorPatch: c(S.actorPatch), availSeen: c(S.availSeen), docs: c(S.docs), onboarding: c(S.onboarding), guide: null, guideNext: null },
+    world: { seed: W.seed, seedFixed: W.seedFixed, roll: W.roll, hold2: W.hold2, source: W.source },
+    persistent: c(Voyage.persistent), days: c(VoyageDays.S), campaign: JSON.parse(JSON.stringify(K.serialize(K.active()))) }; }"""
+LIVE = """() => { const K = VoyageCampaign; return { world: JSON.stringify(VoyageWorld), day23world: JSON.stringify(Day23.world), hidden: VoyageDays.S.d23.hidden.hold2, days: JSON.stringify(VoyageDays.S), persistent: JSON.stringify(Voyage.persistent),
+  campaign: K.handoffStatus().active ? K.serialize(K.active()) : null, status: K.handoffStatus(), scene: Voyage.state.scene, started: Voyage.state.started, busy: Voyage.state.busy, ended: Voyage.state.ended, frames: Voyage.frames().length,
+  session: Voyage.log.session, events: Voyage.log.events.map(e => [e.seq, e.type]), boot: { mode: VoyageBoot.mode, reason: VoyageBoot.reason, fixture: VoyageBoot.fixture }, morale: [VoyageMorale.value, VoyageMorale.band, VoyageMorale.authority || null],
+  startCard: !document.getElementById('start').hidden, title: document.getElementById('title').hidden ? null : document.getElementById('title').innerText.replace(/\\s+/g, ' ').trim(), sceneDay: Voyage.day() }; }"""
+INIT = """window.__win = []; ['voyage:campaign', 'voyage:restored'].forEach(n => window.addEventListener(n, e => window.__win.push([n, e.detail && e.detail.type || null, (window.Voyage && Voyage.log.events.length) || 0])));
+  window.__pulse = 0; document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('hud-morale'); if (b) new MutationObserver(() => { if (b.classList.contains('is-up') || b.classList.contains('is-down')) window.__pulse++; }).observe(b, { attributes: true, attributeFilter: ['class'] }); });"""
+def put(pg, fx): pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, json.dumps(fx)])
+def load(cx, url=FIX):
+    pg = cx.new_page(); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e))); pg.add_init_script(INIT); pg.goto(url); pg.wait_for_timeout(450); return pg
+def variant(cx, base, change, url=FIX):
+    """A newly loaded page on the fixture changed by `change`; returns (page, what resumeFromBoot answered, state after)."""
+    fx = json.loads(json.dumps(base)); change(fx)
+    pg = load(cx, URL + '#en'); put(pg, fx); pg.close()
+    pg = load(cx, url); boot = pg.evaluate("({ mode: VoyageBoot.mode, reason: VoyageBoot.reason })")
+    r = pg.evaluate("Voyage.resumeFromBoot()") if boot['mode'] == 'resume' else None
+    pg.wait_for_timeout(250); return pg, boot, r, pg.evaluate(LIVE)
+UNTOUCHED = lambda s: (not s['started']) and s['campaign'] is None and s['session'] is None and s['events'] == [] and s['startCard']
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    # ══ E · engine ═══════════════════════════════════════════════════════════════════════════════════
+    cx, pg = fresh(br, URL + '?start=t_a#en'); names = pg.evaluate(SCENES)
+    cps = pg.evaluate("Voyage.checkpoints()")
+    cx2, pg2 = fresh(br, URL + '#en'); prod = pg2.evaluate("Voyage.checkpoints()"); cx2.close()
+    ck('E1 no production scene, hotspot or dialogue carries a checkpoint at this stage', prod == {'found': [], 'problems': []}, prod)
+    ck('E2 checkpoint ids are checked for the whole content: a reused id and a marker inside a hotspot are both reported', sorted(x['problem'] + ':' + str(x['id']) for x in cps['problems']) == ['DUPLICATE_ID:cp_m', 'DUPLICATE_ID:cp_x', 'NOT_IN_ENTRY_LIST:cp_hotspot', 'NOT_IN_ENTRY_LIST:cp_in_hotspot'] and {'id': 'cp_b', 'scene': 't_b', 'list': 'onFirstEnter', 'index': 1} in cps['found'], cps)
+    pg.reload(); pg.wait_for_timeout(350); pg.evaluate(SCENES); pg.evaluate("delete Voyage.content.scenes.t_dup"); pg.click('#start button')
+    pg.wait_for_function("Voyage.state.scene === 't_b' && !Voyage.state.busy", timeout=30000); pg.wait_for_timeout(200)
+    fl = pg.evaluate("Voyage.state.flags"); pr = pg.evaluate("window.__probe"); sink = pg.evaluate("window.__sink"); ev = pg.evaluate(EVS)
+    ck('E3 goto ends its list: nothing after it runs (the flag and the probe after the goto never happen); the next scene runs in full', fl.get('a_first') and not fl.get('after_goto') and not any(t == 'a.after_goto' for t, _ in pr) and fl.get('b_first') and fl.get('b_enter'), (fl, pr))
+    ck('E3b the scene left by a goto still finishes as a scene: its onEnter runs when control comes back (that list is another frame)', fl.get('a_enter_after_goto') is True, fl)
+    ck('E4 frames follow the lists: an entry list, a list nested inside an action, and the next scene\'s lists running inside the goto', dict(pr).get('a.first') == 'entry:onFirstEnter' and dict(pr).get('a.nested') == 'entry:onFirstEnter>list:' and dict(pr).get('b.first') == 'entry:onFirstEnter>entry:onFirstEnter' and dict(pr).get('b.enter') == 'entry:onFirstEnter>entry:onEnter', pr)
+    ck('E5 a checkpoint at the top level of an entry list reaches the sink with a stable cursor (scene, list, id); one nested in another list does not', sink == [{'kind': 'marker', 'scene': 't_b', 'list': 'onFirstEnter', 'checkpoint': 'cp_b'}] and ev.count('checkpoint_reached') == 1 and ev.count('checkpoint_ignored') == 1, (sink, ev))
+    pg.click('.hs[data-id="hs1"]'); pg.wait_for_function("Voyage.state.flags.hs_done === true && !Voyage.state.busy", timeout=10000)
+    ck('E6 a checkpoint in a hotspot list is ignored (logged, no sink call) and the list carries on; when everything has finished no frame is left open', pg.evaluate("window.__sink.length") == 1 and pg.evaluate(EVS).count('checkpoint_ignored') == 2 and dict(pg.evaluate("window.__probe")).get('b.hotspot') == 'hotspot:' and pg.evaluate("Voyage.frames()") == [], pg.evaluate("window.__probe"))
+    r = pg.evaluate("Voyage.restoreScene({ kind: 'rest', scene: 't_b' })")
+    ck('E7 once a scene has been entered, Scene.restore refuses', r == {'ok': False, 'reason': 'SCENE_ALREADY_ENTERED'}, r); ck('E no page errors (1)', not pg.errs, pg.errs); cx.close()
+    # marker resume and rest restore, each on a newly loaded page
+    def page_for_restore():
+        cx, pg = fresh(br, URL + '#en'); pg.evaluate(SCENES); pg.evaluate("delete Voyage.content.scenes.t_dup"); return cx, pg
+    cx, pg = page_for_restore()
+    r0 = pg.evaluate("Voyage.restoreScene({ kind: 'rest', scene: 't_m' })")
+    pg.evaluate("Voyage.log.start(); Voyage.state.started = true")
+    bad = pg.evaluate("""(async () => { const o = {}; for (const [k, c] of Object.entries({ none: null, kind: { kind: 'x', scene: 't_m' }, scene: { kind: 'rest', scene: 'nowhere' }, unvisited: { kind: 'rest', scene: 't_m' },
+      })) o[k] = (await Voyage.restoreScene(c)).reason; Voyage.state.visited.t_m = true;
+      for (const [k, c] of Object.entries({ list: { kind: 'marker', scene: 't_m', list: 'hotspots', checkpoint: 'cp_m' }, cp: { kind: 'marker', scene: 't_m', list: 'onFirstEnter', checkpoint: 'nope' }, cp_other_list: { kind: 'marker', scene: 't_m', list: 'onEnter', checkpoint: 'cp_m' } })) o[k] = (await Voyage.restoreScene(c)).reason;
+      return [o, Voyage.state.scene, Voyage.log.events.length, Object.keys(Voyage.state.flags).length, window.__probe.length]; })()""")
+    ck('E8 Scene.restore needs a started session, and refuses an unknown kind, scene, list or checkpoint and a scene never visited; a refusal changes nothing', r0['reason'] == 'SESSION_NOT_STARTED' and bad[0] == {'none': 'NO_CURSOR', 'kind': 'UNKNOWN_KIND', 'scene': 'UNKNOWN_SCENE', 'unvisited': 'SCENE_NOT_VISITED', 'list': 'UNKNOWN_LIST', 'cp': 'UNKNOWN_CHECKPOINT', 'cp_other_list': 'UNKNOWN_CHECKPOINT'} and bad[2:] == [0, 0, 0], (r0, bad))
+    r = pg.evaluate("Voyage.restoreScene({ kind: 'marker', scene: 't_m', list: 'onFirstEnter', checkpoint: 'cp_m' })"); pg.wait_for_timeout(200)
+    m = pg.evaluate("({ flags: Voyage.state.flags, probe: window.__probe, ev: Voyage.log.events.map(e => e.type), scene: Voyage.state.scene, busy: Voyage.state.busy, hs: document.querySelectorAll('.hs[data-id=hs_m]').length, frames: Voyage.frames().length, sink: window.__sink.length, visited: Voyage.state.visited.t_m })")
+    ck('E9 marker resume: the list continues with the action after the checkpoint (nothing before it runs, the checkpoint itself is not reported again), conditions are read from the flags, then onEnter runs as on an ordinary entry', r['ok'] and m['flags'] == {'m_after': True, 'm_enter': True} and [t for t, _ in m['probe']] == ['m.after', 'm.enter'] and dict(m['probe'])['m.after'] == 'entry:onFirstEnter' and dict(m['probe'])['m.enter'] == 'entry:onEnter' and m['sink'] == 0, m)
+    ck('E10 it is logged as scene_restore and never as scene_enter; afterwards the scene is at rest with its hotspots and no frame open', 'scene_restore' in m['ev'] and 'scene_enter' not in m['ev'] and 'scene_exit' not in m['ev'] and m['scene'] == 't_m' and not m['busy'] and m['hs'] == 1 and m['frames'] == 0, m)
+    r2 = pg.evaluate("Voyage.restoreScene({ kind: 'rest', scene: 't_m' })"); ck('E11 Scene.restore works once per page', r2 == {'ok': False, 'reason': 'ALREADY_RESTORED'}, r2); ck('E no page errors (2)', not pg.errs, pg.errs); cx.close()
+    cx, pg = page_for_restore(); pg.evaluate("Voyage.log.start(); Voyage.state.started = true; Voyage.state.visited.t_m = true")
+    r = pg.evaluate("Voyage.restoreScene({ kind: 'rest', scene: 't_m' })"); pg.wait_for_timeout(200)
+    m = pg.evaluate("({ flags: Voyage.state.flags, probe: window.__probe, ev: Voyage.log.events.map(e => e.type), scene: Voyage.state.scene, busy: Voyage.state.busy, hs: document.querySelectorAll('.hs[data-id=hs_m]').length, frames: Voyage.frames().length })")
+    ck('E12 rest restore: the scene is painted and offered, and nothing at all is run (no entry list, no flag, no probe); the only events are scene_restore and the hotspot being offered', r['ok'] and m['flags'] == {} and m['probe'] == [] and m['ev'][0] == 'scene_restore' and set(m['ev']) <= {'scene_restore', 'hotspot_available'} and m['scene'] == 't_m' and not m['busy'] and m['hs'] == 1 and m['frames'] == 0, m)
+    pg.evaluate("document.getElementById('start').hidden = true"); pg.click('.hs[data-id="hs_m"]'); pg.wait_for_timeout(300); ck('E13 play carries on from the restored scene (its hotspot works)', pg.evaluate("Voyage.state.flags.m_hs === true")); ck('E no page errors (3)', not pg.errs, pg.errs); cx.close()
+    br.close()
+    # ══ R · a real close and reopen ══════════════════════════════════════════════════════════════════
+    prof = tempfile.mkdtemp(prefix='northlight-mrf-')
+    def launch(): return p.chromium.launch_persistent_context(prof, viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+    cx = launch(); pg = load(cx, URL + '?start=d23_brief#en')
+    pg.evaluate("localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'new', seed: '', hold2: 'LATENT_SLACK' }))"); pg.close()
+    pg = load(cx, URL + '?start=d23_brief#en'); play_to_day24(pg, PLANS['A'])
+    fx = pg.evaluate(FIXTURE); before = pg.evaluate(LIVE); put(pg, fx)
+    ck('R0 the played page: Day 24 reached by the ordinary handoff, a world set by hand (source manual) on a random seed, the Campaign State active', before['status']['active'] and before['scene'] == 'd24_inner' and json.loads(before['world'])['source'] == 'manual' and json.loads(before['world'])['seedFixed'] is False and sorted(fx['world']) == ['hold2', 'roll', 'seed', 'seedFixed', 'source'], (before['scene'], before['world']))
+    cfg_before = pg.evaluate("localStorage.getItem('voyage.d23.world')")
+    cx.close()                                                                       # the browser is closed completely
+    cx = launch()                                                                    # and started again on the same profile
+    pg = load(cx, URL + '#en'); o = pg.evaluate(LIVE)
+    ck('R1 an ordinary page load ignores the fixture: fresh boot, the start card, a world of its own, nothing active, no Continue of any kind', o['boot'] == {'mode': 'fresh', 'reason': 'NO_SAVE_SOURCE', 'fixture': False} and o['startCard'] and o['campaign'] is None and json.loads(o['world'])['seed'] != fx['world']['seed'] and pg.evaluate("localStorage.getItem('%s') !== null" % KEY), o['boot'])
+    r = pg.evaluate("Voyage.resumeFromBoot()"); kr = pg.evaluate(K + ".restoreAtBoot()")
+    ck('R2 on an ordinary page the resume entry and restoreAtBoot() refuse and change nothing', r['reason'] == 'NOT_RESUMING' and kr['reason'] == 'NOT_RESUMING' and UNTOUCHED(pg.evaluate(LIVE)), (r, kr))
+    pg.click('#start button'); pg.wait_for_function("!!Voyage.state.scene && Voyage.log.events.some(e => e.type === 'scene_enter')", timeout=20000)
+    ck('R3 and an ordinary game starts from it as always (session_start without `resumed`, a scene entered)', pg.evaluate("Voyage.log.events[0].type === 'session_start' && !('resumed' in Voyage.log.events[0])") and not pg.errs, pg.errs); pg.close()
+    # the facilitator changes the stored configuration after the fixture was made: it must not reach the restored world
+    pg = load(cx, URL + '#en'); pg.evaluate("localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'fixed', seed: '1', hold2: 'NOMINAL_TENSION' }))"); cfg_changed = pg.evaluate("localStorage.getItem('voyage.d23.world')"); pg.close()
+    pg = load(cx); o = pg.evaluate(LIVE); W = json.loads(o['world'])
+    ck('R4 with the test flag the page resumes from the fixture: the world is the recorded one in every consumer, derived fields rebuilt, before anything was started', o['boot'] == {'mode': 'resume', 'reason': None, 'fixture': True} and o['world'] == before['world'] and o['day23world'] == before['world'] and o['hidden'] == fx['world']['hold2'] and W['hidden'] == {'hold2': fx['world']['hold2']} and W['key'] == 'Hold 2 ' + fx['world']['hold2'] and not o['started'], (o['boot'], o['world'], before['world']))
+    ck('R5 the changed facilitator configuration (fixed seed 1, the other Hold 2 state) did not override it, and was neither rewritten nor deleted', W['seed'] == fx['world']['seed'] and W['hold2'] == 'LATENT_SLACK' and W['source'] == 'manual' and pg.evaluate("localStorage.getItem('voyage.d23.world')") == cfg_changed and cfg_changed != cfg_before, W)
+    h0 = pg.evaluate(K + ".handoffToDay24()"); r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(400); a = pg.evaluate(LIVE)
+    ck('R6 before the restore a handoff is refused (RESTORE_IN_PROGRESS): the state is restored, never rebuilt', h0['ok'] is False and h0['reason'] == 'RESTORE_IN_PROGRESS', h0)
+    ck('R7 resume succeeds: Day 23 and prologue history, Voyage.persistent and the Campaign State are exactly the recorded ones', r['ok'] and a['days'] == json.dumps(fx['days'], separators=(',', ':'), ensure_ascii=False) and a['persistent'] == json.dumps(fx['persistent'], separators=(',', ':'), ensure_ascii=False) and a['campaign'] == before['campaign'] and a['status']['active'] and a['status']['day'] == 24, (r, a['status']))
+    types = [t for _, t in a['events']]
+    ck('R8 the restore is recorded in the NEW session, from seq 1, in this actual order: session_start (resumed), then what the existing session_start listeners add (hidden_state with the restored world, hud_cargo_status), then session_resume, campaign_restore, scene_restore', types[:6] == ['session_start', 'hidden_state', 'hud_cargo_status', 'session_resume', 'campaign_restore', 'scene_restore'] and [s for s, _ in a['events'][:6]] == [1, 2, 3, 4, 5, 6] and a['session'] != before['session'] and pg.evaluate("Voyage.log.events[0].resumed === true && Voyage.log.events[1].restored === true && Voyage.log.events[1].hold2 === VoyageWorld.hold2"), a['events'][:8])
+    GAME = {'scene_enter', 'scene_exit', 'campaign_transaction', 'run_turn', 'revision_decision', 'route_commit', 'slice_end', 'resolution', 'outcome', 'evidence_opened', 'card_obtained', 'day24_opening_start', 'flag_set'}
+    win = pg.evaluate("window.__win")
+    ck('R9 nothing that records play or a decision is produced by a restore, and no handoff: no scene_enter, no DAY_HANDOFF', not (set(types) & GAME) and [w[:2] for w in win] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]] and all(w[2] >= 3 for w in win), (types, win))
+    ck('R10 the route scene is back, at rest, with nothing run: Day 24, not busy, no frame, start card gone (the preview\'s end card is not shown again: expected at this stage)', a['scene'] == 'd24_inner' and not a['busy'] and not a['ended'] and a['frames'] == 0 and not a['startCard'] and a['title'] is None, (a['scene'], a['busy'], a['title']))
+    ck('R11 afterwards: a second restoreAtBoot() and a second resume are refused, a handoff answers ALREADY_ACTIVE, and the state has not moved', pg.evaluate(K + ".restoreAtBoot().reason") == 'ALREADY_ACTIVE' and pg.evaluate("Voyage.resumeFromBoot()")['reason'] == 'SESSION_STARTED' and pg.evaluate(K + ".handoffToDay24().reason") == 'ALREADY_ACTIVE' and pg.evaluate(K + ".serialize(" + K + ".active())") == before['campaign'])
+    ck('R12 restoreAtBoot takes no state (no parameters; an argument is refused) and the fixture, frozen at boot, cannot be altered from the page', pg.evaluate(K + ".restoreAtBoot.length") == 0 and pg.evaluate(K + ".restoreAtBoot({})")['reason'] == 'NO_ARGUMENTS_ACCEPTED' and pg.evaluate("(() => { try { VoyageBoot.save.campaign.shared.morale.value = 0; VoyageBoot.mode = 'fresh'; window.VoyageBoot = null; } catch (e) {} return Object.isFrozen(VoyageBoot.save.campaign.shared.morale) && VoyageBoot.mode === 'resume'; })()"))
+    ck('R13 restoring wrote nothing: the fixture and the facilitator key are byte-identical, and no save key exists', pg.evaluate("localStorage.getItem('%s')" % KEY) == json.dumps(fx) and pg.evaluate("localStorage.getItem('voyage.d23.world')") == cfg_changed and pg.evaluate("Object.keys(localStorage).filter(k => /^northlight\\.save/.test(k)).length") == 0)
+    ck('R no page errors', not pg.errs, pg.errs); pg.close()
+    worlds = []
+    for i in range(2):
+        pg = load(cx); worlds.append(pg.evaluate("JSON.stringify(VoyageWorld)")); pg.close()
+    ck('R14 repeated reloads give the same world every time (a rolled world would differ)', worlds == [before['world']] * 2, worlds)
+    # morale: a restored value that differs from the default must be shown without the change pulse
+    def m5(f): f['campaign']['shared']['morale']['value'] = 4
+    pg, boot, r, s = variant(cx, fx, m5); pg.wait_for_timeout(1300)
+    ck('R15 a restored morale of 4 (default 6) is the value shown, from the Campaign State, with no change pulse', r and r['ok'] and s['morale'][0] == 4 and pg.evaluate("window.__pulse") == 0 and pg.evaluate("VoyageMorale.value") == 4, (r, s['morale'], pg.evaluate("window.__pulse")))
+    pulse_ok = pg.evaluate("(() => { const b = document.getElementById('hud-morale'); window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'INCIDENT_REGISTER', day: 24, morale_changed: false } })); return window.__pulse; })()")
+    ck('R15b (control) an ordinary campaign event with an unchanged value does not pulse either; the pulse is still tied to a real change', pulse_ok == 0, pulse_ok); pg.close()
+    # ══ V · wrong records are refused before anything is applied ═════════════════════════════════════
+    def world(k, v):
+        def f(x):
+            if v is DROP: del x['world'][k]
+            else: x['world'][k] = v
+        return f
+    DROP = object()
+    WORLDS = { 'missing block': lambda x: x.pop('world'), 'hold2 unknown': world('hold2', 'X'), 'seed negative': world('seed', -1), 'seed text': world('seed', 'abc'), 'seed too large': world('seed', 1000000000), 'roll 2': world('roll', 2), 'roll with 5 decimals': world('roll', 0.12345),
+               'source unknown': world('source', 'x'), 'seedFixed not boolean': world('seedFixed', 1), 'a field missing': world('roll', DROP), 'extra hidden': world('hidden', {'hold2': 'LATENT_SLACK'}), 'extra key': world('key', 'Hold 2 LATENT_SLACK'), 'an array': lambda x: x.__setitem__('world', [1, 2]) }
+    res = {}
+    for name, ch in WORLDS.items():
+        pg, boot, r, s = variant(cx, fx, ch); res[name] = (boot, s['startCard'], pg.errs, s['campaign'], json.loads(s['world'])['seed'] != fx['world']['seed']); pg.close()
+    ck('V1 an invalid world block never reaches chart.js: fresh boot with reason WORLD_INVALID, no page error, the start card, a new world, nothing active (13 variants: missing, wrong values, a missing field, extra hidden / key, an array)', all(v[0] == {'mode': 'fresh', 'reason': 'WORLD_INVALID'} and v[1] and not v[2] and v[3] is None for v in res.values()), {k: v for k, v in res.items() if v[0] != {'mode': 'fresh', 'reason': 'WORLD_INVALID'} or v[2]})
+    pg, boot, r, s = variant(cx, fx, world('roll', 1)); ok1 = boot['mode'] == 'resume' and r['ok'] and json.loads(s['world'])['roll'] == 1; pg.close()
+    def seeded(x):   # recorded as decided by the seed, with an outcome today's slack chance would not give for that roll
+        x['world'].update({'source': 'seed', 'roll': 0.5, 'hold2': 'NOMINAL_TENSION'}); x['days']['d23']['hidden']['hold2'] = 'NOMINAL_TENSION'; x['campaign']['world']['hidden']['hold2'] = 'NOMINAL_TENSION'
+    pg, boot, r, s = variant(cx, fx, seeded); W = json.loads(s['world'])
+    ck('V2 roll === 1 is a valid recorded roll; and a world recorded as seeded with a roll that would not give its outcome today is restored as recorded (the outcome is not recomputed)', ok1 and boot['mode'] == 'resume' and r['ok'] and W['source'] == 'seed' and W['roll'] == 0.5 and W['hold2'] == 'NOMINAL_TENSION' and W['key'] == 'Hold 2 NOMINAL_TENSION' and pg.evaluate("0.5 < VOYAGE_CONTENT.days.d23.slackChance") and s['hidden'] == 'NOMINAL_TENSION', (ok1, boot, r, W)); pg.close()
+    for name, ch, why in [('not valid JSON', None, 'BOOT_ERROR'), ('another origin', lambda x: x.__setitem__('origin', 'game'), 'NOT_A_FIXTURE'), ('another save_version', lambda x: x.__setitem__('save_version', 2), 'SAVE_VERSION'), ('another format', lambda x: x.__setitem__('format', 'x'), 'NOT_A_SAVE')]:
+        if ch is None:
+            pg = load(cx, URL + '#en'); pg.evaluate("localStorage.setItem('%s', '{not json')" % KEY); pg.close(); pg = load(cx); b = pg.evaluate("({ mode: VoyageBoot.mode, reason: VoyageBoot.reason })"); e = pg.errs
+        else: pg, b, r, s = variant(cx, fx, ch); e = pg.errs
+        ck(f'V3 fixture key holding {name}: fresh boot ({why}), no page error', b == {'mode': 'fresh', 'reason': why} and not e, (b, e)); pg.close()
+    def cur(c): return lambda x: x.__setitem__('cursor', c)
+    def unvisit(x): x['engine']['visited']['d24_inner'] = False
+    CASES = { 'cursor: unknown scene': cur({'kind': 'rest', 'scene': 'nowhere'}), 'cursor: scene never visited': unvisit, 'cursor: a Day 23 scene under the Campaign State': cur({'kind': 'rest', 'scene': 'd23_bridge'}), 'cursor: a prologue scene': cur({'kind': 'rest', 'scene': 'd22_wheelhouse'}),
+      'cursor: unknown kind': cur({'kind': 'x', 'scene': 'd24_inner'}), 'cursor: marker that does not exist': cur({'kind': 'marker', 'scene': 'd24_inner', 'list': 'onFirstEnter', 'checkpoint': 'nope'}),
+      'authority DAY23 with a Campaign State': lambda x: x.__setitem__('authority', 'DAY23'), 'engine block missing': lambda x: x.pop('engine'), 'engine.flags not an object': lambda x: x['engine'].__setitem__('flags', []),
+      'campaign removed': lambda x: x.__setitem__('campaign', None), 'campaign: a required part missing': lambda x: x['campaign'].pop('crew'), 'campaign: unknown crew member': lambda x: x['campaign']['crew'].__setitem__('NOBODY', x['campaign']['crew']['SAM']),
+      'campaign: version 99': lambda x: x['campaign'].__setitem__('version', 99), 'campaign: another route': lambda x: x['campaign']['voyage']['route'].__setitem__('id', 'OUTER_PELAGIC'), 'campaign: another hidden Hold 2 state': lambda x: x['campaign']['world']['hidden'].__setitem__('hold2', 'NOMINAL_TENSION'),
+      'campaign: day 23': lambda x: x['campaign']['voyage'].__setitem__('day', 23), 'campaign: morale outside the scale': lambda x: x['campaign']['shared']['morale'].__setitem__('value', 99),
+      'Day 23 not ended': lambda x: x['days']['d23'].__setitem__('ended', False), 'Day 23 without its 17:30 settlement': lambda x: x['days']['d23'].__setitem__('end', None), 'Day 23: another hidden Hold 2 state': lambda x: x['days']['d23']['hidden'].__setitem__('hold2', 'NOMINAL_TENSION'),
+      'Day 23: unknown crew in an assignment': lambda x: x['days']['d23']['assign']['HOLD2'].append('NOBODY'), 'Day 23: unknown evidence': lambda x: x['days']['d23']['evidence'].append({'id': 'EV_NOPE', 'origin': 'HOLD2', 't': 1}),
+      'Day 23: a field missing': lambda x: x['days']['d23'].pop('assign'), 'days: prologue missing': lambda x: x['days'].pop('prologue'), 'persistent: another route': lambda x: x['persistent'].__setitem__('route_id', 'OUTER_PELAGIC') }
+    out = {}
+    for name, ch in CASES.items():
+        pg, boot, r, s = variant(cx, fx, ch); out[name] = (boot['mode'], r and r['reason'], r and r.get('discard'), UNTOUCHED(s), pg.errs, r and r['errors'][:2]); pg.close()
+    badc = {k: v for k, v in out.items() if not (v[0] == 'resume' and v[1] == 'INVALID_RECORD' and v[2] is False and v[3] and not v[4])}
+    ck(f'V4 {len(CASES)} wrong records (cursor, authority, engine block, Campaign State, Day 23 history, persistent) are each refused as INVALID_RECORD before anything is applied: no session, no log, nothing active, start card still up, page not spoiled', not badc, badc)
+    ck('V5 each refusal says what is wrong (for example the scene, the route, the hidden world)', 'unknown scene' in str(out['cursor: unknown scene'][5]) and 'route' in str(out['campaign: another route'][5]) and 'hidden' in str(out['campaign: another hidden Hold 2 state'][5]) and 'Day 23' in str(out['cursor: a Day 23 scene under the Campaign State'][5]), {k: v[5] for k, v in out.items()})
+    # restoreAtBoot() by itself: its own checks, atomic refusal, one shot
+    pg = load(cx, URL + '#en'); put(pg, fx); pg.close(); pg = load(cx)
+    d = pg.evaluate("(() => { const K = VoyageCampaign, a = K.restoreAtBoot(), b = K.restoreAtBoot(), s = K.handoffStatus(); return { a, b, s, started: Voyage.state.started, ev: Voyage.log.events.length }; })()")
+    ck('V6 restoreAtBoot() called before the Day 23 history is back refuses (DAY23_NOT_RESTORED) and leaves nothing active; it is one shot, so a second call is refused too (ALREADY_TRIED) and the page stays empty', d['a']['ok'] is False and d['a']['reason'] == 'DAY23_NOT_RESTORED' and d['b']['reason'] == 'ALREADY_TRIED' and not d['s']['active'] and not d['started'] and d['ev'] == 0, d)
+    r = pg.evaluate("Voyage.resumeFromBoot()"); s = pg.evaluate(LIVE)
+    ck('V7 after that the resume is refused inside the campaign step and reports the page as spent (discard); the Campaign State is still not active and no session was started', r['ok'] is False and r['reason'].startswith('CAMPAIGN_REFUSED') and r['discard'] is True and s['campaign'] is None and not s['started'] and s['events'] == [], (r, s['status'])); pg.close()
+    cx.close(); shutil.rmtree(prof, ignore_errors=True)
+print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
