@@ -59,6 +59,15 @@
   // [Save/Load stage 2 · voyage clock] The three stored card times (availableAt, obtainedAt, firstViewedAt) are voyage
   // time, so they stay in order across a reload. Equal to the session time in a voyage that was never resumed.
   const vnow = () => (V.voyageNow ? V.voyageNow() : V.log.now());
+  // The log's card fields (card_obtained.available_ms, and available_ms / obtained_ms / first_viewed_ms in snapshot(),
+  // which run_turn, route_commit and the run record carry) have always been ms from the start of the play session. They
+  // keep that meaning [stage 2 review, fix 4]: a stored voyage time is put back on this session's clock for the log. A
+  // time from an EARLIER play session has no place on it: it is logged as null and the record says `prior_session`
+  // (never a negative or a voyage-clock number under a session-clock name). In a voyage that was never resumed nothing
+  // changes: same numbers, no extra field.
+  const sessionBase = () => vnow() - V.log.now();
+  const sessionMs = v => (v == null ? null : v - sessionBase() >= 0 ? v - sessionBase() : null);
+  const prior = v => v != null && v - sessionBase() < 0;
   const here = () => { const id = V.state.scene, sc = (id && C.scenes[id]) || {}; return { scene: id || null, period: sc.period || 'present' }; };
   const notify = () => listeners.forEach(fn => { try { fn(); } catch (_) { /* never stop the game */ } });
 
@@ -81,7 +90,7 @@
     r.obtainedAt = vnow(); r.obtainedShip = V.shipTime();
     const h = here(); r.obtainedScene = h.scene; r.obtainedPeriod = h.period;
     order.push(id);
-    V.log.log('card_obtained', { card_id: id, card_type: r.type, day: r.day, via: r.via, auto_recorded: true, ship_time: r.obtainedShip, period: h.period, available_ms: r.availableAt });
+    V.log.log('card_obtained', Object.assign({ card_id: id, card_type: r.type, day: r.day, via: r.via, auto_recorded: true, ship_time: r.obtainedShip, period: h.period, available_ms: sessionMs(r.availableAt) }, prior(r.availableAt) ? { available_prior_session: true } : {}));
     notify();
     const title = typeof o.title === 'function' ? o.title() : (o.title || id);
     return r.type === 'EVIDENCE' ? revealEvidence(r, title) : stamp(r, title);
@@ -154,8 +163,9 @@
 
   const snapshot = () => order.concat(Object.keys(cards).filter(id => !order.includes(id))).map(id => {
     const r = cards[id];
-    return { id, type: r.type, day: r.day, via: r.via, available_ms: r.availableAt, available_ship: r.availableShip,
-      obtained_ms: r.obtainedAt, obtained_ship: r.obtainedShip, obtained_scene: r.obtainedScene, obtained_period: r.obtainedPeriod, first_viewed_ms: r.firstViewedAt, first_viewed_where: r.firstViewedWhere, views: r.views };
+    return Object.assign({ id, type: r.type, day: r.day, via: r.via, available_ms: sessionMs(r.availableAt), available_ship: r.availableShip,
+      obtained_ms: sessionMs(r.obtainedAt), obtained_ship: r.obtainedShip, obtained_scene: r.obtainedScene, obtained_period: r.obtainedPeriod, first_viewed_ms: sessionMs(r.firstViewedAt), first_viewed_where: r.firstViewedWhere, views: r.views },
+      [r.availableAt, r.obtainedAt, r.firstViewedAt].some(prior) ? { prior_session: true } : {});
   });
 
   const reveal = document.createElement('dialog');
