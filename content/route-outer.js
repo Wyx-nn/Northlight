@@ -28,8 +28,10 @@
  *   Foredeck / 前甲板, Cormorant 号, Meridian 岬, Northlight 研究站, 第 24 天 / 第 25 天, 船时 HH:MM. There is no Bridge
  *   Wing location: outdoor beats (sea, sunset, photographs to come) are on the Foredeck. Lines that differ from the
  *   catalogue for this reason: NL_D24_00_001 (zh), NL_D24_02_018 (zh), NL_D25_01_001 (zh), NL_D25_07_010 (en:
- *   "wheelhouse"), and NL_D24_03_016 (en + zh: the coffee stands on the mess's drip machine with its glass carafe,
- *   as the shared scenery shows it). Every remaining catalogue line needs the same names when it is brought in.
+ *   "wheelhouse"), and NL_D24_03_016 (en + zh: the coffee stands on the mess's drip machine with its glass carafe and
+ *   the mugs hang on hooks, as the shared scenery shows it). Every remaining catalogue line needs the same names when
+ *   it is brought in; in narration inside the room "bridge intercom" becomes "wheelhouse intercom" and "bridge glass"
+ *   becomes "wheelhouse windows", while spoken calls ("Bridge—Marek.") stay as they are.
  *   NOT CONNECTED. No scene below is reachable from `d24_outer`, from Day 23 or from the board: they are entered only
  *   with `?start=<scene id>` for review. `d24_outer` itself is unchanged (Save/Load stage 2 adds its checkpoint).
  *   ONLY WHAT NEEDS NO STATE. These scenes play the lines that are the same in every voyage. Every line that depends on
@@ -125,8 +127,10 @@ window.VOYAGE_CONTENT = {
       ]
     },
 
-    /* V3.3 · D24-11 · Night · Jonas takes the wheel: NO SCENE. The shared wheelhouse has a day and an evening look only;
-       a night look needs an approved draft first (see the integration matrix). His first line is held ready below. */
+    /* V3.3 · D24-11 · Night · Jonas takes the wheel: NO SCENE YET. The beat is part of the approved story; only its picture
+       is missing. The shared wheelhouse has a day and an evening look; the night look is an optional lighting variant of
+       the shared art, built on a shared branch (decided 2026-11-24; never redrawn in the route's own art file). When it
+       is approved, the scene comes back under its id `outer_d24_night` with the line held ready below, unchanged. */
 
     /* ── V3.3 · D25-01 · 07:30 · Day 25 morning: the opening narration, Jonas, and Claire's line about the 11:30 radio
        window. Marek's line (mandatory work) and Claire's line about the arrival estimate depend on the Campaign
@@ -145,7 +149,9 @@ window.VOYAGE_CONTENT = {
     },
 
     /* ── V3.3 · D25-07 · Evening · Wheelhouse: Jonas before the night watch (hotspot C, the two lines that are the same in
-       every voyage; his line about Marek depends on the Day 25 lock). ─────────────────────────────── */
+       every voyage; his line about Marek depends on the Day 25 lock). It stays an Evening beat and does not wait for
+       the night look. TO CHECK WHEN CONNECTED: the narration says the night lamps come on; the evening picture shows
+       no lamp being lit yet, so the picture and that sentence have to agree before players see it. ───── */
     outer_d25_evening_bridge: {
       period: 'present', day: 'Day 25', place: 'Wheelhouse', time: 'Evening',
       art: 'wheelhouse', artState: { logOpen: false, mug: false, day23: true, evening: true },
@@ -188,7 +194,7 @@ window.VOYAGE_CONTENT = {
     ],
     /* D24-03 · hotspot D, coffee corner */
     outer_d24_03_coffee: [
-      { src: 'NL_D24_03_016', text: 'Half a carafe of strong early-morning coffee sits on the drip machine, mugs snug in the wooden fiddles while the gray-blue horizon lifts and falls outside the porthole.' }
+      { src: 'NL_D24_03_016', text: 'Half a carafe of strong early-morning coffee sits on the drip machine, mugs hanging on their hooks while the gray-blue horizon lifts and falls outside the porthole.' }
     ],
     /* D24-10 · mandatory opening: held ready, shown by no scene (no dusk scenery yet) */
     outer_d24_10_sunset: [
