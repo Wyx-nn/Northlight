@@ -207,6 +207,30 @@
     log('evidence_opened', { id, where, phase: ph, at_chart: atChart, day: k, initiated_by: auto ? 'auto' : 'user' });
     if (atChart) d.plan.chartOpened.push(id);
     if (Cards && (where === 'journal' || where === 'chart')) Cards.viewed(id, where);
+    refreshUnread();
+  }
+  // [UX 11-23] A card is unread until the PLAYER opens it. Being given a card, opening a board, and a record the
+  // Journal put on screen by itself (`auto`) leave it unread. One source for every "new" mark and every count.
+  const playerOpened = (d, id) => (d.opened[id] || []).some(o => !o.auto);
+  const unreadCount = () => Object.keys(S).reduce((n, k) => n + S[k].evidence.filter(e => !playerOpened(S[k], e.id)).length, 0);
+  // Brings the marks and counts on screen in line with the records, in place. Nothing is redrawn, so an unconfirmed
+  // change on the board, the scroll position and the focus stay exactly where they are.
+  function refreshUnread() {
+    syncHud();
+    if (board.hidden) return;
+    const n = unreadCount();
+    board.querySelectorAll('.jb-tab[data-act="journal"]').forEach(b => {
+      let c = b.querySelector('.cb-count');
+      if (!n) { if (c) c.remove(); return; }
+      if (!c) { b.insertAdjacentHTML('beforeend', ' <span class="cb-count"></span>'); c = b.querySelector('.cb-count'); }
+      c.textContent = n;
+    });
+    board.querySelectorAll('[data-ev][data-unread]').forEach(b => {
+      const d = S[cardDay(b.dataset.ev) || curDay]; if (!d || !playerOpened(d, b.dataset.ev)) return;
+      b.removeAttribute('data-unread'); b.classList.remove('is-new');
+      const m = b.querySelector('.rp-mark'); if (m) { m.className = 'rp-mark is-seen'; m.textContent = t('ev_opened'); }
+      const i = b.querySelector(':scope > i'); if (i) i.remove();
+    });
   }
   // Records a card for the current day. New cards return a promise for the end of their presentation.
   function discover(id, via) {
@@ -279,7 +303,7 @@
   btnTrace.addEventListener('click', () => openTrace());
   function syncHud() {
     btnTrace.hidden = !V.settings.testMode;
-    const n = Cards ? Cards.unseen() : 0;
+    const n = unreadCount();   // [UX 11-23] cards the player has not opened yet (the same count as the Records & Log tab)
     btnJournal.innerHTML = `${navset ? JOURNAL_ICON + '<span class="nav-l">' : ''}${esc(t('btn_journal'))}${navset ? '</span>' : ''}${n ? ` <span class="cb-count cb-new" aria-label="${n}">${n}</span>` : ''}`;
     btnTrace.textContent = t('btn_trace');
   }
@@ -311,7 +335,7 @@
   function closeSheet(id, how) {
     const s = el(id); if (s.hidden) return;
     s.hidden = true; s.innerHTML = ''; redraws[id] = null;
-    if (id === 'cb-doc') log('document_closed', {});
+    if (id === 'cb-doc') { log('document_closed', {}); if (docFrom && docFrom.isConnected && !docFrom.closest('[hidden]')) docFrom.focus({ preventScroll: true }); }
     if (id === 'cb-journal') {
       jViewEnd('journal_close');
       const open_ms = now() - (journalOpenedAt || now());
@@ -358,19 +382,21 @@
       <rect x="128" y="34" width="22" height="64" class="nf-ghost"/><rect x="134" y="34" width="22" height="64" class="nf-post"/>
       <rect x="120" y="96" width="50" height="9" class="nf-fit"/><circle cx="127" cy="100.5" r="2.2" class="nf-bolt"/><circle cx="163" cy="100.5" r="2.2" class="nf-bolt"/>
       <line x1="122" y1="22" x2="164" y2="22" class="nf-arrow"/><path d="M122,22 l6,-4 M122,22 l6,4 M164,22 l-6,-4 M164,22 l-6,4" class="nf-arrow"/>
-      <text x="172" y="26" class="nf-t">${esc(say('fig_gap'))}</text>
+      <text x="143" y="12" text-anchor="middle" class="nf-t">${esc(say('fig_gap'))}</text>
       <text x="166" y="66" class="nf-t">← ${esc(say('fig_support'))}</text>
       <text x="176" y="96" class="nf-t">← ${esc(say('fig_fitting'))}</text>
       <text x="10" y="128" class="nf-t nf-s">${esc(say('fig_note'))}</text></svg></figure>`;
   }
+  // [UX 11-23] Closing a card puts the focus back on the control that opened it (the board underneath is not redrawn).
+  let docFrom = null, docFromNext = null;
   function openDoc(id, where, silent) {
     if (!C.notes[id]) return;
     const k = cardDay(id) || curDay;
-    if (!silent) markOpened(id, where);
+    if (!silent) { docFrom = docFromNext || document.activeElement; docFromNext = null; markOpened(id, where); }
     withDay(k, () => {
       const n = note(id), def = X.evidence[id] || {}, titled = !!def.header;
       sheet('cb-doc', `<div class="note-card note--${esc(n.style || 'pencil')} cb-note" role="document" aria-label="${esc(t('doc'))}">${titled ? `<div class="note-kind">${esc(t('kind_' + (def.type === 'MEMORY' ? 'MEMORY' : 'EVIDENCE')))}</div><h3 class="note-title">${esc(evTitle(id))}</h3>` : ''}<div class="note-head">${esc(n.heading)}</div>${figureHtml(def.figure)}<p class="note-text">${esc(n.text)}</p></div>
-        <div class="cb-sheet-foot">${h2State(id) ? `<button type="button" class="cb-btn" data-h2open>${esc(L(['h2model', 'open'], X23.h2model.open, 'd23'))}</button>` : ''}<button type="button" class="cb-btn ghost" data-close>${esc(t('close'))}</button></div>`,
+        <div class="cb-sheet-foot">${h2State(id) ? `<button type="button" class="cb-btn ghost" data-h2open>${esc(L(['h2model', 'open'], X23.h2model.open, 'd23'))}</button>` : ''}<button type="button" class="cb-btn ghost" data-close>${esc(t('close'))}</button></div>`,
       e => { if (e.target.closest('[data-h2open]')) return openH2(id, where); if (e.target.closest('[data-close]')) closeSheet('cb-doc'); }, () => openDoc(id, where, true), silent);
     });
   }
@@ -512,7 +538,7 @@
     render();
   }
   function head() {
-    if (B.mode === 'revise') return extraKind() ? [t('when_mid'), revText('extra', 'header'), revText('extra', 'prompt')] : [t('when_mid'), revText('header'), ''];
+    if (B.mode === 'revise') return extraKind() ? [t('when_mid'), revText('extra', 'header'), revText('extra', 'prompt')] : [t('when_mid'), revText('header'), X.revision.sub ? revText('sub') : ''];
     if (B.mode === 'route') return [t('when_route'), routeT('header'), routeT('prompt')];
     const k = { plan: 'plan', report_mid: 'mid', report_end: 'end' }[B.mode];
     return [t('when_' + k), t('h_' + k), t('sub_' + k)];
@@ -552,8 +578,9 @@
       const label = who ? t('slot_on', { name: crewName(who), task: title }) : t('slot_assign', { task: title, n: i + 1 });
       const swap = open && !plan && who === 'CAPTAIN';
       const fixedTag = rp && (task.fixed || []).includes(who) ? `<span class="cb-donewhen cb-fixed">${esc(t('rp_fixed_tag'))}</span>` : '';
-      if (who) slots += `<div class="cb-slot is-filled${open ? ' is-open' : ''}${swap ? ' is-swap' : ''}${fixedTag ? ' is-locked' : ''}" data-task="${task.id}" data-slot="${i}">${chip(who, plan && !rp, rp)}${task.roles[who] ? `<span class="cb-roletag">${esc(roleLabel(task.id, who))}</span>` : ''}${fixedTag}${swap ? `<span class="cb-swap">${esc(t('swap_hint'))}</span>` : ''}${open && !plan ? `<button type="button" class="cb-slot-hit" data-task="${task.id}" data-slot="${i}" aria-label="${esc(swap ? t('swap_aria') : label)}"></button>` : ''}</div>`;
-      else slots += `<button type="button" class="cb-slot${open ? ' is-open' : ''}${rpOpen ? ' cb-guide' : ''}" data-task="${task.id}" data-slot="${i}" ${open ? '' : 'disabled'} aria-label="${esc(label)}"><span>${esc(plan || open ? t('add') : t('empty'))}</span></button>`;
+      const draft = revise && target && B.move && B.move.crew === who;   // placed on the board, not confirmed yet
+      if (who) slots += `<div class="cb-slot is-filled${open ? ' is-open' : ''}${swap ? ' is-swap' : ''}${fixedTag ? ' is-locked' : ''}${draft ? ' is-draft' : ''}"${draft ? ` data-draft="${esc(t('draft_tag'))}"` : ''} data-task="${task.id}" data-slot="${i}">${chip(who, plan && !rp, rp)}${task.roles[who] ? `<span class="cb-roletag">${esc(roleLabel(task.id, who))}</span>` : ''}${fixedTag}${swap ? `<span class="cb-swap">${esc(t('swap_hint'))}</span>` : ''}${open && !plan ? `<button type="button" class="cb-slot-hit" data-task="${task.id}" data-slot="${i}" aria-label="${esc(swap ? t('swap_aria') : label)}"></button>` : ''}</div>`;
+      else slots += `<button type="button" class="cb-slot${open ? ' is-open' : ''}${rpOpen ? ' cb-guide' : ''}" data-task="${task.id}" data-slot="${i}" ${open ? '' : 'disabled'} aria-label="${esc(label)}"><span>${esc(plan || open ? t('add') : revise && source && B.move ? t('empty_if') : t('empty'))}</span></button>`;
     }
     const roles = Object.keys(task.roles).map(id => `<li><b>${esc(crewName(id))}</b> ${esc(roleLabel(task.id, id))}</li>`).join('');
     let status = '';
@@ -575,12 +602,13 @@
     let report = '';
     if (!plan) {
       const lines = m === 'report_end' ? '' : (D.lines[task.id] || []).map(k => `<li>${esc(say(k))}</li>`).join('');
-      const evs = D.evidence.filter(e => e.origin === task.id).map(e => `<button type="button" class="cb-ev-chip${D.opened[e.id] ? '' : ' is-new'}" data-ev="${e.id}">${esc(evTitle(e.id))}${D.opened[e.id] ? '' : ` <i>${esc(t('new'))}</i>`}</button>`).join('');
+      const evs = D.evidence.filter(e => e.origin === task.id).map(e => { const un = !playerOpened(D, e.id); return `<button type="button" class="cb-ev-chip${un ? ' is-new' : ''}" data-ev="${e.id}"${un ? ' data-unread' : ''}>${esc(evTitle(e.id))}${un ? ` <i>${esc(t('new'))}</i>` : ''}</button>`; }).join('');
       const rs = m === 'report_end' ? [].concat(D.results[task.id] || []) : [];
       const res = rs.length ? `<p class="cb-result"><b>${esc(t('confirmed'))}</b> ${rs.map(k => esc(say(k))).join('<br>')}</p>` : '';
       report = `<div class="cb-report">${lines ? `<ul class="cb-lines">${lines}</ul>` : ''}${evs ? `<div class="cb-evs">${evs}</div>` : ''}${res}</div>`;
     }
     const dim = revise && !target && !source ? ' is-dim' : '';
+    if (reportLayout()) return reportTaskHtml(task, { slots, status, dim, target, source, list });
     const wide = '';
     const where = task.where ? `<span class="cb-where">${esc(taskF(task.id, 'where'))}</span>` : '';
     const full = taskF(task.id, 'desc'), short = taskF(task.id, 'cardDesc') || full;
@@ -601,6 +629,57 @@
     </article>`;
   }
 
+  /* ── 14:00 report and 14:10 board: the work report layout [UX 11-23] ──────────────────────────────
+     Unfinished work first, each task under the same four headings (found · done · still open · crew), finished work as
+     one line each. Presentation only: every line is one the resolution reported (D.lines) or a shorter form of it
+     (content: day.report); status, risk label, crew and cards are read exactly as before. Slots stay on the two tasks a
+     reassignment can touch, so dragging and the draft work as they did. */
+  const reportLayout = () => (B.mode === 'report_mid' || B.mode === 'revise') && !!X.report && !replay();
+  const CARD_ICON = '<svg class="rp-ic" viewBox="0 0 26 20" aria-hidden="true"><path d="M1.5 3.5h17l6 5v10h-23z"/><path d="M18.5 3.5v5h6M5 9h9M5 12.5h14M5 15.5h11"/></svg>';
+  function reportParts(task) {
+    const R = X.report, out = { found: [], done: [], open: [], none: [] };
+    (D.lines[task.id] || []).forEach(k => {
+      const sp = R.split && R.split[k] ? R.split[k](D) : null;
+      if (sp) return ['found', 'done', 'open'].forEach(f => (sp[f] || []).forEach(x => out[f].push(x)));
+      out[['found', 'open', 'none'].find(f => (R[f] || []).includes(k)) || 'done'].push(k);
+    });
+    return out;
+  }
+  const evMark = e => { const un = !playerOpened(D, e.id); return { un, attr: `data-ev="${e.id}"${un ? ' data-unread' : ''}`, mark: `<span class="rp-mark ${un ? 'is-new' : 'is-seen'}">${esc(t(un ? 'new' : 'ev_opened'))}</span>` }; };
+  const evMini = (e, bare) => { const m = evMark(e); return `<button type="button" class="rp-mini" ${m.attr}>${CARD_ICON}<span>${esc(evTitle(e.id))}</span>${bare ? '' : m.mark}</button>`; };
+  function reportTaskHtml(task, o) {
+    const P = reportParts(task), rk = riskOf(task.id, 'mid'), openRisk = rk && (rk.tone === 'risk' || rk.tone === 'unknown');
+    const evs = D.evidence.filter(e => e.origin === task.id), title = taskF(task.id, 'title');
+    const crew = o.list.map(who => `<span class="rp-crew" style="--c:${crewById[who].color}"><b>${esc(crewName(who))}</b>${task.roles[who] ? ' ' + esc(roleLabel(task.id, who)) : ''}</span>`).join('');
+    if (D.status[task.id] === 'COMPLETED') {
+      const lines = P.found.concat(P.done, P.open), none = P.none;
+      return `<article class="cb-task rp-row${o.dim}" data-task-card="${task.id}"><h3>${esc(title)}</h3>${o.status}
+        <div class="rp-line"><span class="rp-l ${lines.length ? 'is-done' : 'is-none'}">${(lines.length ? lines : none).map(k => esc(say(k))).join(' ')}</span>${rk && !openRisk ? riskHtml(rk) : ''}${crew}${evs.map(e => evMini(e)).join('')}</div></article>`;
+    }
+    const sec = (label, cls, keys) => (keys.length ? `<div><dt>${esc(t(label))}</dt><dd class="${cls}">${keys.map(k => `<span class="rp-l">${esc(say(k))}</span>`).join('')}</dd></div>` : '');
+    const still = (openRisk || P.open.length) ? `<div><dt>${esc(t('rs_open'))}</dt><dd class="is-open">${openRisk ? `<span class="rp-l is-flag">${esc(say(rk.key))}</span>` : ''}${P.open.map(k => `<span class="rp-l">${esc(say(k))}</span>`).join('')}</dd></div>` : '';
+    const withSlots = B.mode === 'revise' && (o.target || o.source);
+    const full = taskF(task.id, 'desc'), short = taskF(task.id, 'cardDesc') || full;
+    return `<article class="cb-task rp-entry${o.target ? ' is-target' : ''}${o.source ? ' is-source' : ''}${o.dim}${evs.length ? '' : ' no-ev'}" data-task-card="${task.id}">
+      <div class="cb-task-top"><div><h3>${esc(title)}</h3></div>${o.status}</div>
+      <p class="cb-desc"${short !== full ? ` title="${esc(full)}"` : ''}>${esc(short)}</p>
+      ${withSlots ? `<div class="cb-slots">${o.slots}</div>` : ''}
+      <dl class="rp-secs">${sec('rs_found', 'is-found', P.found)}${sec('rs_done', 'is-done', P.done)}${P.none.length ? `<div class="is-solo"><dd class="is-none">${P.none.map(k => esc(say(k))).join(' ')}</dd></div>` : ''}${still}${!withSlots && crew ? `<div><dt>${esc(t('rs_crew'))}</dt><dd class="is-crew">${crew}</dd></div>` : ''}</dl>
+      ${evs.map(e => { const m = evMark(e), h = (note(e.id) || {}).heading; return `<button type="button" class="rp-ev" ${m.attr}>${CARD_ICON}<span><span class="rp-ev-t">${esc(evTitle(e.id))}</span><span class="rp-ev-s">${esc(t('ev_card'))}${h ? ' · ' + esc(h) : ''}</span></span>${m.mark}</button>`; }).join('')}
+    </article>`;
+  }
+  function tasksHtml(tasks) {
+    if (!reportLayout()) return `<section class="cb-tasks" aria-label="${esc(t('tasks'))}">${tasks.map(taskHtml).join('')}</section>`;
+    const fin = tasks.filter(x => x.pre || D.status[x.id] === 'COMPLETED'), open = tasks.filter(x => !fin.includes(x));
+    const grp = (k, list, cls) => (list.length ? `<h2 class="rp-group">${esc(t(k))} <b>${list.length}</b></h2><div class="${cls}">${list.map(taskHtml).join('')}</div>` : '');
+    return `<section class="cb-tasks rp-report" aria-label="${esc(t('tasks'))}">${grp('rg_open', open, 'rp-open')}${grp('rg_done', fin, 'rp-fin')}</section>`;
+  }
+  // The records the decision can be checked against, beside the decision. Opening one changes nothing on the board.
+  function recordsHtml() {
+    const evs = D.evidence.filter(e => e.origin === D.revision.target);
+    return `<div class="rp-recs"><h3>${esc(t('recs_h'))}</h3><div class="rp-recs-l">${evs.map(e => evMini(e, true)).join('')}<button type="button" class="rp-mini" data-act="journal">${CARD_ICON}<span>${esc(t('tab_records'))}</span></button></div><p>${esc(t('recs_note'))}</p></div>`;
+  }
+
   function crewHtml(c) {
     if (!c.assignable) return '';   // [V2.3] Off Duty crew are a line under the cards, not a card
     const m = B.mode, A = m === 'revise' && B.draft ? B.draft : D.assign, at = taskOf(c.id, A);
@@ -613,7 +692,9 @@
     if (used) { const done = X.tasks.find(x => x.pre && x.pre.crew.includes(c.id)); where = t('done_today', { task: done ? (taskF(done.id, 'short') || taskF(done.id, 'title')) : '' }); st = 'done'; }
     else if (m === 'plan') { where = at ? t('at_task', { task: taskF(at, 'title') }) : t('free'); st = at ? 'plan' : 'avail'; }
     else { where = at ? t('st_assigned', { short: UI['short_' + at] ? shortTask(at) : taskF(at, 'title') }) : t('routine'); st = at ? 'on' : 'routine'; }
-    const cls = `${rst && rst.crew === c.id && B.sel !== c.id ? ' cb-guide' : ''}${B.sel === c.id ? ' is-sel' : ''}${movable ? ' is-movable' : ''}${at && !used ? ' is-placed' : ''}${used ? ' is-done' : ''} s-${st}`;
+    const moving = m === 'revise' && reportLayout() && B.move && B.move.crew === c.id && at;   // on the board, not confirmed
+    if (moving) where = t('st_moving', { short: UI['short_' + at] ? shortTask(at) : taskF(at, 'title') });
+    const cls = `${moving ? ' is-moving' : ''}${rst && rst.crew === c.id && B.sel !== c.id ? ' cb-guide' : ''}${B.sel === c.id ? ' is-sel' : ''}${movable ? ' is-movable' : ''}${at && !used ? ' is-placed' : ''}${used ? ' is-done' : ''} s-${st}`;
     const tags = String(crewRole(c.id)).split(/\s*·\s*/).filter(Boolean).map(x => `<i>${esc(x)}</i>`).join('');
     return `<button type="button" class="cb-crew${cls}" data-crew="${c.id}" style="--c:${c.color}" ${movable ? '' : 'aria-disabled="true"'} aria-pressed="${B.sel === c.id}">
       <span class="cb-crew-pic" aria-hidden="true">${glyph(c)}</span><span class="cb-crew-body"><b class="cb-crew-n">${esc(crewName(c.id))}</b>${c.id === 'CAPTAIN' ? `<span class="cb-crew-you">${esc(t('you'))}</span>` : ''}<span class="cb-crew-tags">${tags}</span></span><span class="cb-crew-where">${esc(where)}</span></button>`;
@@ -654,14 +735,17 @@
       // Decision board: what the player commits to, and what stays unresolved if not. The finding itself is in the dialogue and card. [v0.8 C]
       const extra = extraKind();
       const capt = (D.assign[D.revision.target] || []).includes('CAPTAIN') && D.assign[D.revision.target].length >= taskById[D.revision.target].cap;
-      const cost = extra ? revText('extra', 'consequence') : revText('consequence', D.revision.from);
-      const disp = ' ' + revText('consequence', 'displaceCaptain');
       const how = extra ? revText('extra', capt ? 'how_capt' : 'how') : t(capt ? 'how_capt' : 'how_free');
-      const cons = B.move ? cost + (B.move.displaced ? disp : '')
-        : (B.sel === 'MAREK' ? cost + (capt ? disp : '') : B.msg ? msgText(B.msg) : how);
-      const keepTxt = extra ? revText('extra', 'keep') : revText('keep');
       const qk = B.move ? quotaKey(moveEffects(D.assign, B.draft)) : null, blocked = qk === 'quota_used';
-      return `<div class="cb-msgs"><p class="cb-msg" aria-live="polite">${esc(cons)}</p>${qk ? `<p class="cb-msg cb-msg-quota" data-quota="${qk}">${esc(t(qk))}</p>` : ''}${keepTxt ? `<p class="cb-msg cb-msg-keep">${esc(keepTxt)}</p>` : ''}</div><div class="cb-foot-btns">${B.move ? `<button type="button" class="cb-btn ghost" data-act="undo">${esc(t('undo'))}</button>` : ''}<button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move && !blocked ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
+      // [UX 11-23] Both choices side by side, with the same weight, before and after a card is placed. What each one
+      // leaves done and undone (content: revision.cons); the allowance is a rule cost and stands on its own line, where
+      // it also says when the Captain is replaced. The earlier texts (consequence.*, keep, extra.consequence, extra.keep)
+      // were removed from content [11-23, Xi Hu].
+      const needs = !extra || capt, pk = needs ? (quotaUsed() ? 'quota_used' : extra ? 'quota_d' : capt ? 'quota_b' : 'quota_a') : null, rk = qk || pk;
+      const moveTxt = revText('cons', extra ? (capt ? 'extra_capt_move' : 'extra_move') : 'move'), keepTxt2 = revText('cons', extra ? 'extra_keep' : 'keep');
+      const moveH = extra ? revText('extra', 'confirm') : revText('cons', 'move_h'), keepH = extra ? revText('extra', 'not') : revText('cons', 'keep_h');
+      const guide = B.move ? '' : (B.msg ? msgText(B.msg) : how);
+      return `<div class="cb-msgs"><p class="cb-msg rp-how" aria-live="polite">${esc(guide)}</p><div class="rp-cons"><h3>${esc(t('cons_h'))}</h3><div class="rp-cons-2"><div data-con="move"><b>${esc(moveH)}</b><p>${esc(moveTxt)}</p></div><div data-con="keep"><b>${esc(keepH)}</b><p class="cb-msg-keep">${esc(keepTxt2)}</p></div></div>${rk ? `<p class="cb-msg cb-msg-quota rp-rule"${qk ? ` data-quota="${qk}"` : ''}>${esc(t(rk))}</p>` : ''}</div></div><div class="cb-foot-btns">${B.move ? `<button type="button" class="cb-btn ghost" data-act="undo">${esc(t('undo'))}</button>` : ''}<button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move && !blocked ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
     }
     return `<p class="cb-msg">${m === 'report_end' && D.commitments.length ? esc(t('commitment', { text: D.commitments.map(say).join(' ') })) : ''}</p><button type="button" class="cb-btn primary" data-act="continue">${esc(t('continue'))}</button>`;
   }
@@ -681,14 +765,14 @@
       const m = B.mode, rp = replay(), plan = m === 'plan';
       const n = assignableNow().length, off = rp ? [] : X.crew.filter(c => !c.assignable);
       const csub = plan ? t('crew_sub', { n }) : m === 'revise' ? (rp ? '' : revNow()) : m === 'report_end' ? t('crew_end') : '';
-      const unseen = Cards ? Cards.unseen() : 0;
+      const unseen = unreadCount();
       board.innerHTML = `<div class="jb">
         <nav class="jb-tabs" aria-label="${esc(t('btn_journal'))}"><button type="button" class="jb-tab is-on" aria-current="page">${esc(curDay === 'd23' ? t('tab_work') : t('h_plan'))}</button>${rp ? '' : `<button type="button" class="jb-tab" data-act="journal">${esc(t('tab_records'))}${unseen ? ` <span class="cb-count">${unseen}</span>` : ''}</button>`}${plan && !rp ? `<button type="button" class="jb-close" data-act="back">${esc(t('close'))} ✕</button>` : ''}</nav>
         <div class="jb-frame"><div class="jb-paper">
           <section class="jb-left">
             ${plan && !rp ? `<div><button type="button" class="cb-back" data-act="back">${esc(t('back_explore'))}</button></div>` : ''}
             <div class="jb-headrow"><div><p class="cb-when">${esc(when)}</p><h1 id="cb-title">${esc(title)}</h1><p class="cb-sub">${esc(sub)}</p></div>${plan && !rp && UI.hand_note && curDay === 'd23' ? `<p class="jb-hand">${esc(t('hand_note'))}</p>` : ''}</div>
-            <section class="cb-tasks" aria-label="${esc(t('tasks'))}">${tasks.map(taskHtml).join('')}</section>
+            ${tasksHtml(tasks)}
             ${plan ? `<footer class="cb-foot is-left">${footHtml()}</footer>` : ''}
           </section>
           <section class="jb-right">
@@ -696,7 +780,8 @@
             ${hintHtml()}
             <section class="cb-crewbar" aria-label="${esc(t('crew_cards'))}">${X.crew.map(crewHtml).join('')}</section>
             ${off.map(c => `<p class="jb-off"><b>${esc(crewName(c.id))}</b> · ${esc(t('off_duty'))} · ${esc(t('off_line'))}</p>`).join('')}
-            ${rp ? '' : `<div class="jb-box"><h3>${esc(t('routine'))}</h3><p>${esc(t(plan ? 'routine_pre' : 'routine_post'))}</p></div>`}
+            ${rp || (m === 'revise' && reportLayout()) ? '' : `<div class="jb-box"><h3>${esc(t('routine'))}</h3><p>${esc(t(plan ? 'routine_pre' : 'routine_post'))}</p></div>`}
+            ${m === 'revise' && reportLayout() ? recordsHtml() : ''}
             ${plan ? '' : `<footer class="cb-foot">${footHtml()}</footer>`}
             <div class="jb-tools">${V.settings.testMode ? `<button type="button" class="cb-btn ghost test" data-act="trace">${esc(t('trace'))}</button>` : ''}</div>
           </section>
@@ -964,7 +1049,7 @@
     const rc = e.target.closest('[data-col]');
     if (rc && B.mode === 'route' && !e.target.closest('button')) { if (performance.now() - B.openedAt < 450) return; return selectRoute(rc.dataset.col); }
     const ev = e.target.closest('[data-ev]');
-    if (ev) return openDoc(ev.dataset.ev, 'chart');
+    if (ev) { docFromNext = ev; return openDoc(ev.dataset.ev, 'chart'); }
     const rm = e.target.closest('[data-remove]');
     if (rm && B.mode === 'plan') { const crew = rm.dataset.remove, k = taskOf(crew); if (k) { removeFrom(crew, k, 'removed'); D.plan.changes++; B.sel = null; render(); } return; }
     const card = e.target.closest('.cb-crew');
@@ -1531,7 +1616,7 @@
       const out = [];
       // Cards produced by the day's work are filed with the 14:00 report (the scene clock still reads 09:00 while the work resolves).
       const shipOf = e => { if (k === 'd23' && e.phase === 'turn') return '14:00'; const c = Cards && Cards.get ? Cards.get(e.id) : null; return (c && c.obtainedShip) || ''; };
-      D.evidence.forEach(e => { const c = evCat(e.id); out.push({ id: e.id, day: k, kind: e.type === 'MEMORY' ? 'MEMORY' : 'EVIDENCE', cat: c.cat, sec: c.sec, t: e.t, ship: shipOf(e), title: evTitle(e.id), isNew: !D.opened[e.id] }); });
+      D.evidence.forEach(e => { const c = evCat(e.id); out.push({ id: e.id, day: k, kind: e.type === 'MEMORY' ? 'MEMORY' : 'EVIDENCE', cat: c.cat, sec: c.sec, t: e.t, ship: shipOf(e), title: evTitle(e.id), isNew: !playerOpened(D, e.id) }); });
       if (X.replay) return out.sort((a, b) => a.t - b.t);
       if (D.committed && D.plan.snapshot) out.push({ id: k + ':start', day: k, kind: 'DECISION', cat: 'crew', sec: [], t: D.plan.committedAt || 0, ship: '09:00', title: t('rec_start') });
       if (D.mid) openTasks().forEach(task => {
@@ -1687,8 +1772,8 @@
     const recs = allRecords(), cardView = J.view === 'cards', shown = recs.filter(recMatch).filter(r => !cardView || r.kind === 'EVIDENCE');
     if (!J.edit && (!J.sel || !shown.some(r => r.id === J.sel))) { const top = shown.filter(r => r.day === jDays().find(k => shown.some(x => x.day === k))); J.sel = top.length ? top[top.length - 1].id : null; J.selBy = 'auto'; }
     const sel = recs.find(r => r.id === J.sel) || null;
-    // The record shown by default counts as opened (it is on screen), so its "new" mark clears.
-    if (sel && sel.isNew && !J.edit && J.tab === 'records' && J.selBy !== 'user') { withDay(sel.day, () => markOpened(sel.id, 'journal', true)); sel.isNew = false; }
+    // The record shown by default is logged once as exposure (auto). It stays "new" until the player opens it. [UX 11-23]
+    if (sel && sel.isNew && !J.edit && J.tab === 'records' && J.selBy !== 'user' && !(S[sel.day].opened[sel.id] || []).length) withDay(sel.day, () => markOpened(sel.id, 'journal', true));
     jView(J.tab === 'records' && !J.edit && sel ? sel : null);
     const filters = `<div class="jr-filters" role="group" aria-label="${esc(t('jr_filter'))}"><button type="button" class="jr-f is-all" data-jf="all" aria-pressed="${J.filter === 'all'}">${esc(t('cat_all'))}</button>${CATS.map(k => `<button type="button" class="jr-f k-${k}" style="--k:var(--cat-${k})" data-jf="${k}" aria-pressed="${J.filter === k}">${ICON[k]}${esc(t('cat_' + k))}</button>`).join('')}</div>`;
     const list = jDays().map(k => { const rs = shown.filter(r => r.day === k); if (!rs.length) return '';

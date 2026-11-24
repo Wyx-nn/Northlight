@@ -1107,6 +1107,13 @@ window.VOYAGE_CONTENT = {
       h2_marek_slack: 'Marek found a loose support and refastened it.',
       h2_marek_ok: 'Marek checked the fittings and tensioners. All tight.',
       h2_found: 'Sam found a loose support at 13:50. Hand-tightened only.',
+      // [UX 11-23] The same report as two lines on the 14:00 work report (day.report below): what was found, what was
+      // done. rp_h2_hand is the wording approved for Sam inspecting alone (it follows his record EV_HOLD2_FOUND:
+      // tensioners hand-tightened, the deck fitting needs tools). rp_h2_hand_only is the second sentence of h2_found,
+      // unchanged, and is used where the Captain assisted until that wording is reviewed.
+      rp_h2_found: 'Sam found a loose support at 13:50.',
+      rp_h2_hand: 'Strap tensioners hand-tightened; the deck fitting still needs tools.',
+      rp_h2_hand_only: 'Hand-tightened only.',
       h2_ok: 'Every support and strap checked. Nothing loose.',
       // Sea-chest, two stages [SPEC §7.2 “滤网／校准”; team decision E4]. Same statuses and times as before:
       // stage 1 is done by 14:00; stage 2 runs in the afternoon and finishes at 17:10, or is lost if Marek is moved at 14:10.
@@ -1118,7 +1125,7 @@ window.VOYAGE_CONTENT = {
       sc_none: 'Not started: filter not cleaned, cooling flow not checked.',
       // Status words shown on the board (presentation only; the internal statuses are unchanged). [v0.8 B]
       st_none: 'Not assigned today',
-      st_h2_none: 'Not inspected', st_h2_on: 'Inspection under way', st_h2_done: 'Inspection finished',
+      st_h2_none: 'Not inspected', st_h2_on: 'Inspection under way', st_h2_done: 'Inspection finished', st_h2_secure: 'Securing incomplete',
       st_sc_none: 'Not started', st_sc_on: 'Stage 1 done', st_sc_done: 'Both stages done', st_sc_int: 'Stopped after stage 1',
       // Risk label beside the status: what the work did, or did not do, about the risk. Never "safe".
       risk_h: 'Risk',
@@ -1223,22 +1230,38 @@ window.VOYAGE_CONTENT = {
     },
 
     /* ── BOARD · 14:10 reassignment wording ────────────────────────────────────────────────────────── */
+    /* ── 14:00 WORK REPORT LAYOUT (presentation only; chart.js reportParts) [UX 11-23] ──────────────────
+       Which heading each reported line (D.lines, from resolveMid) stands under. Anything not listed is "done". `split`
+       shows one reported line as two shorter ones. Nothing here is read by the settlement, and no line says more than
+       the report or the record it comes from. */
+    report: {
+      found: ['h2_ok', 'h2_team_ok', 'h2_marek_ok', 'h2_team_slack', 'h2_marek_slack'],
+      open: ['sc_mid_2'],
+      none: ['nobody', 'h2_none'],
+      split: { h2_found: D => ({ found: ['rp_h2_found'], done: [D.cargo === 'HAND_TIGHTENED' ? 'rp_h2_hand' : 'rp_h2_hand_only'] }) }
+    },
+
     revision: {
-      header: 'Move Marek to Hold 2?',
+      header: 'Review crew reassignment',
+      sub: 'Keep the current plan or move Marek to Hold 2.',
+      // [UX 11-23] The two choices side by side on the 14:10 page (approved wording). move / keep: Marek leaves the
+      // sea-chest (with or without the Captain in Hold 2). extra_*: Marek had no task (Late Assignment); extra_capt_move
+      // when he takes the Captain's place. What each choice leaves done and undone, nothing about which is better.
+      cons: {
+        move_h: 'Move Marek', keep_h: 'Keep the plan',
+        move: 'Hold 2 securing can continue. Sea-chest Stage 1 is preserved; Stage 2 remains unfinished today.',
+        keep: 'Marek continues Sea-chest maintenance. The Hold 2 support remains not fully secured today.',
+        extra_move: 'Marek works with Sam in Hold 2 this afternoon and securing can continue. This is his one task for today; his routine rounds run late.',
+        extra_capt_move: 'Hold 2 securing can continue. This is Marek’s one task for today; his routine rounds run late.',
+        extra_keep: 'Marek stays on routine duties. The Hold 2 support remains not fully secured today.'
+      },
       prompt: 'One reassignment is possible. You can also keep the current plan.',
       // [11-20] Shown once on the 14:10 page, in the crew column, in place of `prompt` (chart.js revNow). Only while the allowance is unused.
       now: 'You can make one reassignment or keep the current plan. Work already completed will be kept.',
-      consequence: {
-        SEA_CHEST: 'Moving Marek interrupts the sea-chest work. What he has finished is kept: the seawater filter is cleaned and refitted. The cooling-flow check will not be done today.',
-        displaceCaptain: 'Marek takes your place in Hold 2. You return to routine bridge duties.'
-      },
-      keep: 'Keeping the plan: Marek finishes the engine work. The support stays not fully secured.',
       // Extra-work kind: Marek had no primary task, so nothing is interrupted and the sea-chest stays not started. [v0.8 A3]
       extra: {
         header: 'Assign Marek to Hold 2?',
         prompt: 'Marek has not been given a task today. He is on routine duties.',
-        consequence: 'Marek works with Sam in Hold 2 this afternoon to secure the support. This is his one task for today; his routine rounds run late.',
-        keep: 'Not sending Marek: he stays on routine duties. The support stays not fully secured.',
         how: 'Drag Marek to Hold 2 to assign him (or tap Marek, then the place), or leave him on routine duties.',
         how_capt: 'Drag Marek onto your place in Hold 2 to assign him (or tap Marek, then that place), or leave him on routine duties.',
         confirm: 'Assign Marek to Hold 2', not: 'Don’t Send Marek'
@@ -1371,6 +1394,8 @@ window.VOYAGE_CONTENT = {
     // Status word for a task card (presentation only) [v0.8 B]. Returns a text key or null (generic word).
     statusKey(taskId, st, D) {
       if (st === 'PENDING' && !(D.assign[taskId] || []).length) return taskId === 'HOLD2' ? 'st_h2_none' : taskId === 'SEA_CHEST' ? 'st_sc_none' : 'st_none';
+      // [UX 11-23] The inspection has reported (support found loose, hand-tightened): what is unfinished is the securing.
+      if (taskId === 'HOLD2' && st === 'IN_PROGRESS' && /^HAND_TIGHTENED/.test(D.cargo || '')) return 'st_h2_secure';
       if (taskId === 'HOLD2') return { IN_PROGRESS: 'st_h2_on', COMPLETED: 'st_h2_done' }[st] || null;
       if (taskId === 'SEA_CHEST') return { IN_PROGRESS: 'st_sc_on', COMPLETED: 'st_sc_done', INTERRUPTED: 'st_sc_int' }[st] || null;
       return null;

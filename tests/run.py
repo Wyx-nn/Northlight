@@ -36,6 +36,8 @@ SUITES = {
                               ['src/playtest/', 'src/gameplay/chart', 'src/core/engine', 'src/gameplay/cards'], True, True),
     'board_parts':           ('Hold 2 schematic, 17:45 weather picture, facilitator Decision trace: each opens and shows its content',
                               ['src/gameplay/chart', 'content/day23', 'styles/chart'], True, True),
+    'day23_report_ux':       ('14:00 work report, Hold 2 evidence link, 14:10 reassignment page: every branch, unread marks, focus and draft kept, settlement unchanged',
+                              ['src/gameplay/chart', 'content/day23', 'styles/chart', 'src/gameplay/chart.text'], True, True),
     'hints':                 ('Top-bar hints (Look Around, Records & Log, Map), Day 23 overview',
                               ['src/ui/coach', 'styles/coach', 'src/ui/hud', 'content/day23', 'src/core/engine'], True, True),
     'day11_recap':           ('Day 11 recap as a Decision Snapshot: content, expand and collapse, records untouched, story carries on',
