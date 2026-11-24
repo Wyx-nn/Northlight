@@ -192,13 +192,50 @@
   }
   const Actions = {};
   function registerAction(name, fn) { Actions[name] = fn; }
-  async function run(list, ctx) {
-    for (const a of list || []) {
-      if (a.if && !test(a.if)) continue;
-      const key = Object.keys(a).find(k => k !== 'if' && Actions[k]);
-      if (!key) { console.warn('[voyage] unknown action', a); continue; }
-      await Actions[key](a[key], a, ctx || {});
-    }
+  /* ── Frames: which action lists are running [Save/Load stage 1 · docs/save-load-architecture.md §5] ──
+     Every list being run is a frame. Only a scene's own entry list (onFirstEnter / onEnter) has an identity that
+     survives a reload (scene id + list name), so only there may a { checkpoint } stand, and only from there can a
+     list be resumed (`from`: the index to start at). `goto` ends its list: the lists of the scenes before it are
+     still on the stack when the next scene runs, and on a resume they no longer exist, so nothing may follow it. */
+  const Frames = { open: [], sink: null };
+  async function run(list, ctx, frame) {
+    const f = { kind: (frame && frame.kind) || 'list', scene: (frame && frame.scene) || null, list: (frame && frame.list) || null };
+    Frames.open.push(f);
+    try {
+      const L = list || [];
+      for (let i = (frame && frame.from) || 0; i < L.length; i++) {
+        const a = L[i];
+        if (a.if && !test(a.if)) continue;
+        const key = Object.keys(a).find(k => k !== 'if' && Actions[k]);
+        if (!key) { console.warn('[voyage] unknown action', a); continue; }
+        await Actions[key](a[key], a, ctx || {}, f);
+        if (key === 'goto') break;
+      }
+    } finally { const i = Frames.open.indexOf(f); if (i >= 0) Frames.open.splice(i, 1); }
+  }
+  // { checkpoint: '<id>' }: everything before it in this entry list is complete. Tells the injected sink where a save
+  // could resume ({ kind: 'marker', scene, list, checkpoint }). Anywhere else it does nothing and says so in the log.
+  registerAction('checkpoint', (id, a, ctx, f) => {
+    const why = typeof id !== 'string' || !id ? 'NO_ID' : !f || f.kind !== 'entry' ? 'NOT_IN_ENTRY_LIST' : f.scene !== State.scene ? 'NOT_CURRENT_SCENE' : null;
+    if (why) { console.warn('[voyage] checkpoint ignored', id, why); Log.log('checkpoint_ignored', { id: typeof id === 'string' ? id : null, reason: why }); return; }
+    const cursor = { kind: 'marker', scene: f.scene, list: f.list, checkpoint: id };
+    Log.log('checkpoint_reached', { id, list: f.list });
+    if (Frames.sink) { try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } }
+  });
+  // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice and markers outside the
+  // top level of a scene entry list (hotspots, dialogue lines). Read-only; used by the tests and, later, by the loader.
+  function checkpoints() {
+    const found = [], problems = [], seen = {};
+    const scan = (list, where, ok) => (list || []).forEach((a, i) => { if (!a || !('checkpoint' in a)) return; const id = a.checkpoint;
+      if (!ok) return problems.push({ id, where, problem: 'NOT_IN_ENTRY_LIST' });
+      if (typeof id !== 'string' || !id) return problems.push({ id, where, problem: 'NO_ID' });
+      if (seen[id]) problems.push({ id, where, problem: 'DUPLICATE_ID' }); seen[id] = true; found.push({ id, scene: where.scene, list: where.list, index: i }); });
+    Object.keys(C.scenes || {}).forEach(sid => { const sc = C.scenes[sid];
+      ['onFirstEnter', 'onEnter'].forEach(n => scan(sc[n], { scene: sid, list: n }, true));
+      (sc.hotspots || []).forEach(h => scan(h.onClick, { scene: sid, hotspot: h.id }, false)); });
+    Object.keys(C.dialogues || {}).forEach(did => { const d = C.dialogues[did], lines = Array.isArray(d) ? d : (d && d.lines) || [];
+      lines.forEach((ln, i) => { if (ln && ln.do) scan(ln.do, { dialogue: did, line: i }, false); (ln && ln.choices || []).forEach(c => { if (c && c.do) scan(c.do, { dialogue: did, line: i }, false); }); }); });
+    return { found, problems };
   }
 
   /* ── Ambient sound (synthesised; no audio files) ────────────────────── */
@@ -524,7 +561,7 @@
     if (kind === 'required') State.stats.required.push({ id: h.id, step: h.step || null, t: Log.now() });
     else { State.stats.optional[h.id] = (State.stats.optional[h.id] || 0) + 1; State.stats.optionalClicks++; repeat = State.stats.optional[h.id] > 1; }
     Log.log('hotspot_click', { id: h.id, kind, label: h.label, step: h.step || null, repeat, as: h.type === 'button' ? 'button' : 'object' });
-    try { await run(h.onClick, { hotspot: h }); } catch (err) { console.error(err); }
+    try { await run(h.onClick, { hotspot: h }, { kind: 'hotspot', scene: State.scene }); } catch (err) { console.error(err); }
     State.busy = false; Guide.flush(); Hotspots.render(); Nudge.start();
   }
 
@@ -1375,6 +1412,7 @@
     async go(id, transition) {
       const sc = C.scenes[id];
       if (!sc) { console.error('[voyage] missing scene', id); return; }
+      this.entered = true;
       State.busy = true; Hotspots.clear(); Nudge.stop();
       await Ambient.stop('scene_change');       // [V2] ambient lines belong to their scene; their state actions stay there
       if (State.guide && State.guide.scene !== id) Guide.clear('scene_change');
@@ -1393,9 +1431,52 @@
       Sound.scene(sc.audio);
       Log.log('scene_enter', { first, period: sc.period || 'present', transition: transition || 'fade' });
       await tr.in(sc);
-      if (first && sc.onFirstEnter) await run(sc.onFirstEnter);
-      if (sc.onEnter) await run(sc.onEnter);
+      if (first && sc.onFirstEnter) await run(sc.onFirstEnter, null, { kind: 'entry', scene: id, list: 'onFirstEnter' });
+      if (sc.onEnter) await run(sc.onEnter, null, { kind: 'entry', scene: id, list: 'onEnter' });
       State.busy = false; Hotspots.render(); Nudge.start();
+    },
+    /* Bring a scene back from a save, without entering it [Save/Load stage 1 · §5.6]. Once per page, after the session
+       has started and before any scene has been entered. A refused cursor changes nothing.
+         { kind: 'rest', scene }                      the scene as it stands: nothing is run
+         { kind: 'marker', scene, list, checkpoint }  the named entry list from the action after that checkpoint, then
+                                                      onEnter if the list was onFirstEnter, exactly as go() continues
+       Logs scene_restore, never scene_enter: nothing that listens for a scene being entered (the Day 24 handoff, the
+       exploration record) reacts. No transition, no dwell time; `visited` is left as the save has it. */
+    entered: false, restored: false,
+    cursorProblem(cur) {
+      if (!cur || typeof cur !== 'object') return 'NO_CURSOR';
+      if (cur.kind !== 'rest' && cur.kind !== 'marker') return 'UNKNOWN_KIND';
+      const sc = typeof cur.scene === 'string' ? C.scenes[cur.scene] : null;
+      if (!sc) return 'UNKNOWN_SCENE';
+      if (State.visited[cur.scene] !== true) return 'SCENE_NOT_VISITED';
+      if (cur.kind === 'marker') {
+        if (cur.list !== 'onFirstEnter' && cur.list !== 'onEnter') return 'UNKNOWN_LIST';
+        const n = (sc[cur.list] || []).filter(a => a && a.checkpoint === cur.checkpoint).length;
+        if (typeof cur.checkpoint !== 'string' || !cur.checkpoint || n === 0) return 'UNKNOWN_CHECKPOINT';
+        if (n > 1) return 'DUPLICATE_CHECKPOINT';
+      }
+      return null;
+    },
+    async restore(cur) {
+      const no = reason => ({ ok: false, reason });
+      if (!State.started) return no('SESSION_NOT_STARTED');
+      if (this.restored) return no('ALREADY_RESTORED');
+      if (this.entered || State.ended) return no('SCENE_ALREADY_ENTERED');
+      const bad = this.cursorProblem(cur); if (bad) return no(bad);
+      this.restored = true;
+      const id = cur.scene, sc = C.scenes[id];
+      State.busy = true; Hotspots.clear(); Nudge.stop();
+      State.scene = id; State.sceneT = Log.now();
+      this.paint(id);
+      Sound.scene(sc.audio);
+      Log.log('scene_restore', { kind: cur.kind, list: cur.kind === 'marker' ? cur.list : null, checkpoint: cur.kind === 'marker' ? cur.checkpoint : null, period: sc.period || 'present' });
+      if (cur.kind === 'marker') {
+        const at = sc[cur.list].findIndex(a => a && a.checkpoint === cur.checkpoint);
+        await run(sc[cur.list], null, { kind: 'entry', scene: id, list: cur.list, from: at + 1 });
+        if (cur.list === 'onFirstEnter' && sc.onEnter && State.scene === id) await run(sc.onEnter, null, { kind: 'entry', scene: id, list: 'onEnter' });
+      }
+      State.busy = false; Hotspots.render(); Nudge.start();
+      return { ok: true, reason: null, scene: State.scene };
     }
   };
 
@@ -1995,7 +2076,13 @@
   /* ── Public API for extension and testing ───────────────────────────── */
   window.Voyage = {
     content: C, i18n: I18N, art: ART, state: State, settings: Settings, log: Log, guide: Guide, guideRefresh: () => Guide.afterAmbient(), docInspect: DocInspect, conditions: Conditions,
-    run, registerAction, test, setLanguage, ambient: Ambient, voice: Voice, readMs, title: Title,
+    run: (list, ctx) => run(list, ctx), registerAction, test, setLanguage,
+    // [Save/Load stage 1] Read-only views of the running lists and the content's checkpoints; the sink a checkpoint is
+    // reported to (one at a time; the function returned removes it); and the one entry that brings a scene back.
+    frames: () => Frames.open.map(f => ({ kind: f.kind, scene: f.scene, list: f.list })),
+    checkpoints,
+    onCheckpoint: fn => { Frames.sink = typeof fn === 'function' ? fn : null; return () => { if (Frames.sink === fn) Frames.sink = null; }; },
+    restoreScene: cur => Scene.restore(cur), ambient: Ambient, voice: Voice, readMs, title: Title,
     go: (id, transition) => Scene.go(id, transition),
     onEvent: fn => Log.on(fn),
     summary: summaryData,
