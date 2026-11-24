@@ -257,7 +257,13 @@
     if (why) { console.warn('[voyage] checkpoint ignored', id, why); Log.log('checkpoint_ignored', { id: typeof id === 'string' ? id : null, reason: why }); return; }
     const cursor = { kind: 'marker', scene: f.scene, list: f.list, checkpoint: id };
     Log.log('checkpoint_reached', { id, list: f.list });
-    if (Frames.sink) { Frames.marking = cursor; try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } finally { Frames.marking = null; } }
+    // [Save/Load stage 3] Two listeners, independent of each other: the save coordinator (src/core/save.js: publishes
+    // here when this page uses the player's slot, does nothing otherwise) and the one observer onCheckpoint() may have
+    // set (the stage 1 / 2 tests). Each reads the state through Voyage.saveState() while `marking` names this marker.
+    Frames.marking = cursor;
+    try { if (window.VoyageSave && typeof window.VoyageSave.atMarker === 'function') window.VoyageSave.atMarker(); } catch (err) { console.error(err); }
+    try { if (Frames.sink) Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); }
+    Frames.marking = null;
   });
   // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice, markers outside the
   // top level of a scene entry list (hotspots, dialogue lines, nested lists), objects that mix a checkpoint with another
@@ -2118,11 +2124,14 @@
     if (RESUME_PAGE || Halt.reason) return;   // a page initialized from a record never starts a new voyage (see Halt)
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
-    Log.log('session_start', {
+    // [Save/Load stage 3] The voyage's identity, where this page uses the player's slot (null everywhere else, and the
+    // event is then exactly what it was). Created once, here; never from Math.random.
+    let voyageId = null; try { voyageId = window.VoyageSave ? window.VoyageSave.begin() : null; } catch (_) { voyageId = null; }
+    Log.log('session_start', Object.assign({
       build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
       touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
       reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg
-    });
+    }, voyageId ? { voyage_id: voyageId } : {}));
     dom.start.classList.add('is-gone');
     await sleep(D(260));
     dom.start.hidden = true;
@@ -2197,7 +2206,13 @@
   function resumeProblems(B) {
     const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = B.save;
     if (sv.format !== 'northlight.save' || sv.save_version !== 1) bad('envelope');
-    if (!(sv.origin === 'test-fixture' && B.fixture === true)) bad('origin: only the test fixture can be resumed at this stage');
+    // Two records can be resumed, both frozen by src/core/boot.js and both checked in full below: the test fixture,
+    // and [stage 3] the player's published save as the boot read normalized it. There is no other way in.
+    if (!((sv.origin === 'test-fixture' && B.fixture === true) || (sv.origin === 'production' && B.production === true && B.fixture === false))) bad('origin: not a record this page may resume');
+    if (sv.origin === 'production') {   // the envelope's own identity must be the one the boot read chose, and its one clock value the one in meta
+      if (!plain(sv.meta) || sv.meta.voyage_id !== B.voyage_id || sv.meta.generation !== B.generation) bad('meta: not the generation the boot read chose');
+      else if (!plain(sv.clock) || sv.clock.active_play_ms !== sv.meta.active_play_ms) bad('clock: differs from meta.active_play_ms');
+    }
     if (sv.authority !== 'CAMPAIGN' && sv.authority !== 'DAY23') bad('authority: ' + String(sv.authority));
     if (sv.authority === 'DAY23' && sv.campaign != null) bad('authority: DAY23 with a Campaign State');
     if (B.checkWorld(sv.world)) bad('world');
@@ -2273,12 +2288,14 @@
     // 3 · the new play session, and the restore recorded in it
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
-    Log.log('session_start', {
+    Log.log('session_start', Object.assign({
       build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
       touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
       reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg, resumed: true
-    });
-    Log.log('session_resume', { origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } });
+    }, sv.origin === 'production' ? { voyage_id: sv.meta.voyage_id } : {}));
+    // [stage 3] which generation of which voyage this play session carries on from (additive; the fixture has none of it)
+    Log.log('session_resume', Object.assign({ origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } },
+      sv.origin === 'production' ? { voyage_id: sv.meta.voyage_id, generation: sv.meta.generation, previous_session: sv.meta.play_session, active_play_ms: sv.meta.active_play_ms, saved_at: sv.meta.saved_at, recovered: !!B.recovered } : {}));
     if (cr) Log.log('campaign_restore', { day: cr.day, status: 'restored', reason: null });
     try {
       if (cr) window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'RESTORE', day: cr.day, morale_changed: false } }));
@@ -2334,4 +2351,7 @@
     },
     day: () => { const sc = C.scenes[State.scene] || {}; return sc.day || null; }
   };
+  // [Save/Load stage 3] The save coordinator starts listening now that the engine exists. On a page that does not use
+  // the player's slot this sets its status to DISABLED and does nothing else.
+  try { if (window.VoyageSave && typeof window.VoyageSave.attach === 'function') window.VoyageSave.attach(); } catch (err) { console.error(err); }
 })();
