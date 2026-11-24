@@ -44,6 +44,8 @@ SUITES = {
                               ['src/core/engine', 'src/core/boot', 'src/gameplay/chart', 'src/gameplay/cards', 'src/gameplay/campaign-state', 'src/ui/hud', 'src/ui/map', 'content/day23', 'content/prologue', 'content/route-', 'index.html'], True, True),
     'save_load_settlement':  ('Save/Load stage 2 (A15): nine Day 23 plans, each closed and resumed after the 14:10 decision, compared with the recorded settlement baseline',
                               ['src/core/engine', 'src/gameplay/chart', 'src/gameplay/cards', 'content/day23'], True, True),
+    'save_load_storage':     ('Save/Load stage 3: the player\'s slot (A / B generations, head pointer, checksum), boot read classes, interrupted and failed publications, New Game and kept save, stale writers, the run-record outbox barrier in every crash window, whole-browser restarts, isolation of fixture / ?start= / test mode / playtest pages',
+                              ['src/core/save', 'src/core/boot', 'src/core/engine', 'src/gameplay/chart', 'src/gameplay/cards', 'src/gameplay/campaign-state', 'content/day23', 'content/prologue', 'index.html'], True, True),
     'hints':                 ('Top-bar hints (Look Around, Records & Log, Map), Day 23 overview',
                               ['src/ui/coach', 'styles/coach', 'src/ui/hud', 'content/day23', 'src/core/engine'], True, True),
     'day11_recap':           ('Day 11 recap as a Decision Snapshot: content, expand and collapse, records untouched, story carries on',
