@@ -1244,12 +1244,16 @@ window.VOYAGE_CONTENT = {
     revision: {
       header: 'Review crew reassignment',
       sub: 'Keep the current plan or move Marek to Hold 2.',
-      // [UX 11-23] The two choices side by side on the 14:10 page, for the plain interruption (Marek leaves the
-      // sea-chest, nobody else moves). The other kinds keep `consequence`, `keep` and the `extra` texts below.
+      // [UX 11-23] The two choices side by side on the 14:10 page (approved wording). move / keep: Marek leaves the
+      // sea-chest (with or without the Captain in Hold 2). extra_*: Marek had no task (Late Assignment); extra_capt_move
+      // when he takes the Captain's place. What each choice leaves done and undone, nothing about which is better.
       cons: {
         move_h: 'Move Marek', keep_h: 'Keep the plan',
         move: 'Hold 2 securing can continue. Sea-chest Stage 1 is preserved; Stage 2 remains unfinished today.',
-        keep: 'Marek continues Sea-chest maintenance. The Hold 2 support remains not fully secured today.'
+        keep: 'Marek continues Sea-chest maintenance. The Hold 2 support remains not fully secured today.',
+        extra_move: 'Marek works with Sam in Hold 2 this afternoon and securing can continue. This is his one task for today; his routine rounds run late.',
+        extra_capt_move: 'Hold 2 securing can continue. This is Marek’s one task for today; his routine rounds run late.',
+        extra_keep: 'Marek stays on routine duties. The Hold 2 support remains not fully secured today.'
       },
       prompt: 'One reassignment is possible. You can also keep the current plan.',
       // [11-20] Shown once on the 14:10 page, in the crew column, in place of `prompt` (chart.js revNow). Only while the allowance is unused.
