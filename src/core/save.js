@@ -265,7 +265,7 @@
      UNCERTAIN (it cannot be read back now) and OTHER (something else is there). An uncertain outcome is settled from
      storage (settle) before this page publishes, flushes an owed record, or replaces a voyage again. */
   const rnd = n => { const a = new Uint8Array(n); try { window.crypto.getRandomValues(a); } catch (_) { for (let i = 0; i < n; i++) a[i] = (Date.now() + i * 7919 + Math.floor(performance.now() * 1000)) & 255; } return Array.from(a).map(x => ('0' + x.toString(36)).slice(-2)).join('').slice(0, n * 2); };
-  const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headRaw: null, headPending: false, headUncertain: null, ng: null,
+  const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headRaw: null, headPending: false, headUncertain: null, ng: null, unpublished: false,
     state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, failErrors: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
   const V = () => window.Voyage, B = () => window.VoyageBoot || {};
   const log = (type, data) => { try { if (V() && V().state.started) V().log.log(type, data); } catch (_) { /* the log never stops a save */ } };
@@ -287,7 +287,7 @@
     if (!W.enabled) { set('DISABLED', el.reason); return; }
     W.headRaw = b.head_raw === undefined ? null : b.head_raw;
     if (b.mode === 'resume' && b.production) {
-      W.voyage = b.voyage_id; W.keep = { slot: b.slot, generation: b.generation };
+      W.voyage = b.voyage_id; W.keep = { slot: b.slot, generation: b.generation, checksum: b.save.meta.checksum, earlier: !!b.recovered };   // what was actually loaded: after a fallback, the earlier generation, not the damaged one the head names
       W.base = b.head.generation;
       W.lastCanon = stateCanon(b.save); b.save.transactions.forEach(e => { W.txns[e.id] = true; });
       set('SAVED', null); W.lastSaved = { generation: b.generation, checkpoint: b.save.cursor.checkpoint || null };
@@ -330,6 +330,38 @@
     return W.voyage;
   }
 
+  /* Storage qualification [stage 3, second review: fixes A, B, C]. One reading of storage that every operation which
+     relies on "what this page loaded or published is still the save" asks before it acts: a publication (before it
+     overwrites the other slot), the answer "nothing changed", and the release of an owed record.
+       1 · the head is read, and is to the character the head this page read at boot or last wrote (none, for a page
+           that has written none). Otherwise: another voyage or another writer's generation → this page is a stale
+           writer; no head, or a head that is not a head → a failure. It never repairs a head.
+       2 · the PROTECTED generation (`keep`: slot, generation, checksum) is read from its slot and must be exactly that
+           generation: readable, its checksum valid, this voyage, that generation number, THAT checksum (an internally
+           valid envelope with the same voyage and number is not it), and loadable by the boot read's own checks.
+           Normally it is the generation the head names, and head and `keep` must agree on slot, number and checksum.
+           After a fallback at boot, or when an uncertain publication's slot did not hold what was written
+           (`keep.earlier`), it is the EARLIER generation in the other slot, and the head names the damaged one.
+     Returns { ok: true, env } (env: the protected envelope, or null when there is no generation yet) or
+     { ok: false, stale, reason }. It reads; it never writes. Anything that cannot be read is a refusal. */
+  function qualify() {
+    const hg = Store.get(K.HEAD); if (!hg.ok) return { ok: false, reason: 'HEAD_READ_' + hg.error };
+    const before = W.headPending ? null : W.headRaw;
+    if (hg.value !== before) {
+      if (W.headPending) return { ok: false, stale: true, reason: 'VOYAGE_REPLACED' };         // this page wrote no head: whatever is there is another voyage's
+      if (hg.value === null) return { ok: false, reason: 'HEAD_MISSING' };
+      if (!headOf(hg.value)) return { ok: false, reason: 'HEAD_UNREADABLE' };
+      return { ok: false, stale: true, reason: elsewhere(hg.value) };
+    }
+    if (!W.keep) return { ok: true, env: null };
+    const k = W.keep, h = hg.value === null ? null : headOf(hg.value);
+    if (!k.earlier && !(h && h.current === k.slot && h.generation === k.generation && h.checksum === k.checksum)) return { ok: false, reason: 'KEPT_GENERATION_NOT_CURRENT' };
+    let sl; try { sl = readSlot(k.slot); } catch (_) { return { ok: false, reason: 'KEPT_SLOT_READ_EXCEPTION' }; }
+    if (sl.status !== 'OK') return { ok: false, reason: 'KEPT_GENERATION_DAMAGED', detail: sl.status };
+    if (sl.voyage_id !== W.voyage || sl.generation !== k.generation || sl.env.meta.checksum !== k.checksum) return { ok: false, reason: 'KEPT_GENERATION_SUBSTITUTED' };
+    if (usable(sl.env)) return { ok: false, reason: 'KEPT_GENERATION_INVALID' };
+    return { ok: true, env: sl.env };
+  }
   /* Publication of generation n + 1 (§7.2). Synchronous from the state to the head.
      Returns { ok, state, reason }. Never throws, never rolls anything back in the game. */
   function publish(kind) {
@@ -339,6 +371,8 @@
     if (!W.voyage) return { ok: false, state: W.state, reason: W.why || 'NO_VOYAGE' };
     if (W.busy) return { ok: false, state: W.state, reason: 'PUBLISHING' };
     if (V().settings.testMode) return { ok: false, state: 'DISABLED', reason: 'TEST_MODE' };   // switched on after boot: this page writes nothing while it is on
+    // a New Game of this page whose outcome is unknown: nothing is published until newGame() has settled it [fix D]
+    if (W.ng) return fail('NEW_GAME_UNCERTAIN');
     // 0 · a head write whose outcome is still unknown is settled from storage first, whatever the game state is now:
     //     the unchanged-state shortcut below must not answer "saved" over an unsettled publication
     if (W.uncertain || W.headUncertain) { W.busy = true; let sr; try { sr = settle(); } catch (x) { sr = fail('ERROR', { detail: String(x && x.message || x) }); } finally { W.busy = false; } if (sr) return sr; }
@@ -346,18 +380,16 @@
     const r = V().saveState();
     if (!r.ok) { if (r.reason === 'NOT_AT_CHECKPOINT') { W.pending = true; if (W.failWhy) set('FAILED', W.failWhy); else set('DEFERRED', r.why || r.reason); return { ok: false, state: 'DEFERRED', reason: r.why || r.reason }; } return fail('SERIALIZER_' + r.reason); }   // a publication that failed stays the status until one succeeds: waiting for a checkpoint does not hide it
     const canon = stateCanon(r.state);
-    if (canon === W.lastCanon) { W.pending = false; W.failWhy = null; W.failErrors = null; W.lastFail = null; if (W.state === 'DEFERRED' || W.state === 'UNSAVED' || W.state === 'FAILED') set(W.lastSaved ? 'SAVED' : 'UNSAVED', null); return { ok: true, state: W.state, reason: null, unchanged: true }; }   // the game is exactly what is published: an earlier failure no longer describes anything
     W.busy = true; const was = W.state; set('PUBLISHING', null);
     try {
-      // 3 · writer rules: the head in storage must still be, to the character, the head this page read or wrote
-      const hg = Store.get(K.HEAD); if (!hg.ok) return fail('HEAD_READ_' + hg.error);
+      // 3 · storage qualification (qualify above): the head is still this page's, and the generation this page protects
+      //     is still, exactly, the one it loaded or published. Before ANY write, and before answering "nothing changed".
+      const q = qualify();
+      if (!q.ok) return q.stale ? goStale(q.reason) : fail(q.reason, q.detail ? { detail: q.detail } : null);
       const before = W.headPending ? null : W.headRaw;
-      if (hg.value !== before) {
-        if (W.headPending) return goStale('VOYAGE_REPLACED');                                  // this page wrote no head: whatever is there is another voyage's
-        if (hg.value === null) return fail('HEAD_MISSING');                                    // not ours to repair from here: nothing is written
-        if (!headOf(hg.value)) return fail('HEAD_UNREADABLE');
-        return goStale(elsewhere(hg.value));
-      }
+      // the game is exactly what is published, and what is published has just been found whole: no new generation.
+      // Not when the head names a generation that is not in its slot (W.unpublished): then the game is published anew.
+      if (canon === W.lastCanon && !W.unpublished) { W.pending = false; W.failWhy = null; W.failErrors = null; W.lastFail = null; set((was === 'DEFERRED' || was === 'UNSAVED' || was === 'FAILED') ? (W.lastSaved ? 'SAVED' : 'UNSAVED') : was, null); return { ok: true, state: W.state, reason: null, unchanged: true }; }
       // 2 · the complete envelope
       const gen = W.base + 1, st = r.state, sc = (V().content.scenes[st.cursor.scene] || {}), dm = /(\d+)/.exec(String(sc.day || ''));
       st.cursor = Object.assign({}, st.cursor, { day: dm ? Number(dm[1]) : null, ship_time: V().shipTime(), route: st.persistent.route_id || null });
@@ -370,7 +402,7 @@
       // that the game could be brought back from them. Nothing is written if anything objects.
       if (typeof V().publishProblems !== 'function') return fail('VALIDATION', { errors: ['no validator'] });
       const vp = V().publishProblems(toRecord(env)); if (vp.length) return fail('VALIDATION', { errors: vp.slice(0, 6) });
-      // 4 · into the slot that is NOT the generation being kept (the one this page loaded or last published)
+      // 4 · into the slot that is NOT the generation being protected (qualified above: it is still there, whole)
       const slot = W.keep ? other(W.keep.slot) : 'A', text = JSON.stringify(env);
       const ws = Store.set(K[slot], text); if (!ws.ok) return fail('SLOT_' + ws.error, { slot });
       // 5–6 · read it back and judge it exactly as the boot read would
@@ -390,7 +422,7 @@
   }
   function committed(slot, gen, canon, env, kind, headText) {
     const fresh = env.transactions.map(e => e.id).filter(id => !W.txns[id]);
-    W.base = gen; W.keep = { slot, generation: gen }; W.headRaw = headText; W.headPending = false; W.headUncertain = null; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null; W.failErrors = null;
+    W.base = gen; W.keep = { slot, generation: gen, checksum: env.meta.checksum, earlier: false }; W.headRaw = headText; W.headPending = false; W.headUncertain = null; W.uncertain = false; W.unpublished = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null; W.failErrors = null;
     env.transactions.forEach(e => { W.txns[e.id] = true; });
     W.lastSaved = { generation: gen, checkpoint: env.cursor.checkpoint || null }; set('SAVED', null);
     try { window.sessionStorage.removeItem(SS.REFUSAL); } catch (_) { /* ignore */ }
@@ -422,7 +454,7 @@
       if (hg.value === u.headText) {
         let s; try { s = readSlot(u.slot); } catch (_) { return fail('PUBLICATION_UNCERTAIN'); }
         if (s.status === 'OK' && s.raw === u.text && s.voyage_id === W.voyage && s.generation === u.gen && s.env.meta.checksum === u.checksum && !usable(s.env)) committed(u.slot, u.gen, u.canon, u.env, u.kind, u.headText);
-        else { W.uncertain = false; W.base = u.gen; W.headRaw = u.headText; W.headPending = false; fail('UNCERTAIN_SLOT_MISMATCH', { slot: u.slot, generation: u.gen }); }
+        else { W.uncertain = false; W.base = u.gen; W.headRaw = u.headText; W.headPending = false; W.unpublished = true; if (W.keep) W.keep.earlier = true; fail('UNCERTAIN_SLOT_MISMATCH', { slot: u.slot, generation: u.gen }); }   // the head names a generation that is not in its slot: what this page protects is the EARLIER one, and the game is not published as it stands
       }
       else if (hg.value === before) W.uncertain = false;                                       // it had not been written: the earlier head stands
       else if (hg.value !== null && !headOf(hg.value)) return fail('HEAD_UNREADABLE');
@@ -444,9 +476,9 @@
        durable(entry)  { ok, reason, awaiting }: may THIS obligation leave the page NOW?
      Established afresh at every call, from storage, never from what this page remembers [stage 3 review, fix 3]:
        · nothing about this page's own head writes is unsettled (settle);
-       · the head in storage is still exactly the head this page read or wrote (so no other page has advanced or
-         replaced the voyage, whether or not a storage event has arrived); otherwise the page becomes a stale writer;
-       · the generation this page loaded or last published is intact in its slot, of this voyage;
+       · no New Game of this page is unsettled;
+       · storage qualifies (qualify above): the head is still exactly the head this page read or wrote, and the
+         generation this page loaded or last published is in its slot as exactly that generation, checksum included;
        · that generation's outbox holds THIS obligation: same kind, same transaction, the same record to the character.
          A new obligation under a transaction id an older save also names is not that obligation.
      Anything that cannot be read is a refusal, not a permission. `awaiting`: only publication is missing. */
@@ -458,12 +490,11 @@
       if (W.stale) return no('STALE_WRITER');
       if (!isObj(e) || !isObj(e.record) || typeof e.txn !== 'string') return no('NOT_AN_OBLIGATION');
       if (e.record.voyage_id !== W.voyage) return no('VOYAGE_MISMATCH');
+      if (W.ng) return no('NEW_GAME_UNCERTAIN');                                                // an unsettled New Game of this page: nothing leaves it [fix D]
       const s = settle(); if (s) return no(s.state === 'STALE' ? 'STALE_WRITER' : s.reason);
       if (!W.keep || W.headPending) return no('NOT_PUBLISHED', true);
-      const hg = Store.get(K.HEAD); if (!hg.ok) return no('HEAD_READ_' + hg.error);
-      if (hg.value !== W.headRaw) { if (hg.value === null) return no('HEAD_MISSING'); if (!headOf(hg.value)) return no('HEAD_UNREADABLE'); goStale(elsewhere(hg.value)); return no('STALE_WRITER'); }
-      let sl; try { sl = readSlot(W.keep.slot); } catch (_) { return no('SLOT_READ_EXCEPTION'); }
-      if (sl.status !== 'OK' || sl.voyage_id !== W.voyage || sl.generation !== W.keep.generation) return no('PUBLISHED_GENERATION_UNREADABLE');
+      const q = qualify(); if (!q.ok) { if (q.stale) { goStale(q.reason); return no('STALE_WRITER'); } return no(q.reason); }
+      const sl = { env: q.env };                                                               // the exact generation this page loaded or published [fix B]
       const same = (sl.env.outbox || []).filter(o => isObj(o) && o.txn === e.txn);
       if (!same.length) return no('NOT_PUBLISHED', true);
       if (!same.some(o => o.kind === e.kind && canonical(o.record) === canonical(e.record))) return no('OBLIGATION_MISMATCH');
