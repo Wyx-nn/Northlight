@@ -18,7 +18,9 @@ This is not a player-facing feature: there is no Save or Continue control. Voyag
 
 C1–C10, C12, C15–C18 · O: the run-record outbox, every crash window · R: whole-browser restarts · X: isolation, checksum
 V: the corrections after the independent source review (head damage, New Game identity, outbox eligibility, uncertain
-   head writes, reconciliation, outbox status, publication validation, world-validator parity)"""
+   head writes, reconciliation, outbox status, publication validation, world-validator parity)
+V8: publication runs the complete restore validation (Day State, cards, Campaign State), the validators are pure, the
+    candidate is judged and not the boot record, and nothing can install a state"""
 import json, pathlib, shutil, tempfile, hashlib
 from playwright.sync_api import sync_playwright
 HERE = pathlib.Path(__file__).parent
@@ -650,5 +652,88 @@ with sync_playwright() as p:
     cx = fresh_from(S_END); pg = page(cx); r = resume3(pg, 1500); to_end(pg); pg.wait_for_timeout(400); pg.evaluate("k => { window.__fault.get[k] = { n: -1 }; }", cur_slot(S_END))
     d_unk = pg.evaluate("VoyageSave.durable({ kind: 'd23_run_record', txn: 'd23:end', record: " + json.dumps(owed_rec) + " })")
     ck('V3 eligibility is refused when the published generation cannot be read (unknown storage state is not permission)', isinstance(d_unk, dict) and d_unk.get('ok') is False and 'SLOT_READ' in str(d_unk.get('reason')), d_unk); cx.close()
+    # ── V8 · fix 7 completed: publication runs the complete restore validation, the owners' part included ────────────
+    S_BR = snap_at(SNAPS, scene='d23_bridge', kind='rest')
+    CAND = "(() => { const e = JSON.parse(window.__raw('northlight.save.' + JSON.parse(window.__raw('northlight.save.head')).current)); return Object.assign(e, { origin: 'production', clock: { active_play_ms: e.meta.active_play_ms } }); })"
+    def refused(pg, do, undo):
+        """Make the game state (or what an owner serializes) invalid, ask for a save, put it right again. What was asked, answered, and written."""
+        before = prod(pg); w0 = len([k for k in pg.evaluate("window.__io.w") if k in PROD]); n0 = len(pubs_of(pg))
+        pg.evaluate("() => { %s }" % do); rq = pg.evaluate("VoyageSave.request('manual')"); st_ = status(pg); boots = pg.evaluate("[VoyageDays.bootProblems().length, VoyageCards.bootProblems().length]"); pg.evaluate("() => { %s }" % undo)
+        clean = rq.get('ok') is False and rq.get('reason') == 'VALIDATION' and prod(pg) == before and len([k for k in pg.evaluate("window.__io.w") if k in PROD]) == w0 and len(pubs_of(pg)) == n0 and st_['state'] == 'FAILED' and boots == [0, 0]
+        return clean, ' | '.join(rq.get('errors') or []), rq
+    cx = fresh_from(S_BR); pg = page(cx); r = resume3(pg, 1200); gen0 = status(pg)['generation']
+    KEEP = "window.__d23 = JSON.stringify(VoyageDays.S.d23);"; BACK = "const o = JSON.parse(window.__d23), d = VoyageDays.S.d23; Object.keys(d).forEach(k => { delete d[k]; }); Object.assign(d, o);"
+    DAYS_BAD = [('an unknown evidence id in the Day 23 evidence list', "VoyageDays.S.d23.evidence.push({ id: 'EV_NOPE', type: 'EVIDENCE', t: 1, phase: 'turn', place: '', origin: 'x' });", 'unknown evidence EV_NOPE'),
+                ('an unknown crew id among those used today', "VoyageDays.S.d23.usedToday.push('NOBODY');", 'unknown crew NOBODY'),
+                ('an unknown task id in the status list', "VoyageDays.S.d23.status.NO_SUCH_TASK = 'OK';", 'unknown task NO_SUCH_TASK'),
+                ('a ledger inconsistency: the plan is marked committed and the ledger holds no plan commit', "VoyageDays.S.d23.committed = true;", 'transactions:'),
+                ('a route the content does not have', "VoyageDays.S.d23.route = { id: 'NO_SUCH_ROUTE' };", 'route')]
+    badA = {}
+    for label, do, want in DAYS_BAD:
+        clean, errs, rq = refused(pg, KEEP + do, BACK)
+        if not (clean and want in errs): badA[label] = (clean, errs, rq)
+    ck(f'V8-A invalid Day State ({len(DAYS_BAD)} cases: ' + '; '.join(x[0] for x in DAYS_BAD) + '): the serializer writes each of them and its checksum would be right, but publication is REFUSED before any write: VALIDATION with the Day owner\'s own reason, no slot or head write, the published generation and its recovery copy byte-identical',
+       r['ok'] and not badA, badA)
+    ck('V8-E candidate isolation: this page was RESUMED from a valid record, and the frozen boot record stays valid throughout (bootProblems() of days and cards: nothing) while each invalid candidate is refused: the candidate is judged, not the boot record',
+       r['ok'] and pg.evaluate("VoyageBoot.mode") == 'resume' and not badA and pg.evaluate("[VoyageDays.bootProblems().length, VoyageCards.bootProblems().length, Voyage.publishProblems(" + CAND + "()).length]") == [0, 0, 0], badA)
+    SER = "window.__cs = window.__cs || VoyageCards.serialize; VoyageCards.serialize = function () { const b = window.__cs.apply(VoyageCards, arguments), id = b.order[0], r = b.records[id]; %s return b; };"; UNSER = "VoyageCards.serialize = window.__cs;"
+    CARDS_BAD = [('an unknown card id', "b.records.EV_NOPE = JSON.parse(JSON.stringify(r));", 'unknown card EV_NOPE'), ('a card twice in the acquisition order', "b.order.push(id);", 'twice in the order'), ('a card obtained before it was available', "r.availableAt = r.obtainedAt + 5;", 'times out of order'),
+                 ('a card record with a field missing', "delete r.views;", 'fields'), ('a card viewed that was never obtained', "const u = Object.keys(b.records).find(k => !b.order.includes(k)); b.records[u].views = 2; b.records[u].firstViewedAt = 9;", 'views')]
+    badB = {}
+    for label, do, want in CARDS_BAD:
+        clean, errs, rq = refused(pg, SER % do, UNSER)
+        if not (clean and 'cards: ' in errs and want in errs): badB[label] = (clean, errs, rq)
+    ck(f'V8-B invalid Card State ({len(CARDS_BAD)} cases, made by a test wrapper on what the card owner serializes: ' + '; '.join(x[0] for x in CARDS_BAD) + '): publication is refused before any write with the card owner\'s own reason; slot, head and recovery copy byte-identical',
+       len(pg.evaluate("VoyageCards.serialize().order")) > 0 and not badB, badB)
+    pg.evaluate("() => { Voyage.state.flags.sound_again = true; }"); rq = pg.evaluate("VoyageSave.request('manual')")
+    ck('V8 once the state is sound again the same page publishes normally (the refusals changed nothing of the game and left no latch behind)', rq['ok'] and rq['generation'] == gen0 + 1 and status(pg)['state'] == 'SAVED' and status(pg)['errors'] is None, rq); cx.close()
+    # Campaign State: the real publication path at the Day 24 marker, with the candidate's Campaign State malformed by a test wrapper
+    CSER = "const K = VoyageCampaign; window.__ks = window.__ks || K.serialize; K.serialize = function () { const st = window.__ks.apply(K, arguments); %s return st; };"
+    CAMP_BAD = [('an unknown crew member', "st.crew.NOBODY = JSON.parse(JSON.stringify(st.crew.SAM));", None), ('morale outside the content\'s bounds', "st.shared.morale.value = 99;", None),
+                ('a route that is not the route Day 23 committed', "st.voyage.route.id = st.voyage.route.id === 'SHERRARD_SOUND' ? 'OUTER_PELAGIC' : 'SHERRARD_SOUND';", 'ROUTE_MISMATCH'), ('a hidden Hold 2 state that is not the world\'s', "st.world.hidden.hold2 = st.world.hidden.hold2 === 'LATENT_SLACK' ? 'NOMINAL_TENSION' : 'LATENT_SLACK';", 'WORLD_MISMATCH')]
+    badC = {}
+    for label, do, want in CAMP_BAD:
+        cx = fresh_from(S_END, {rk: rbody}); pg = page(cx); r = resume3(pg, 1500); to_end(pg); pg.wait_for_timeout(300); before = prod(pg); w0 = len([k for k in pg.evaluate("window.__io.w") if k in PROD])
+        pg.evaluate("() => { %s }" % (CSER % do)); to_day24(pg); pg.wait_for_function("VoyageSave.status().state === 'FAILED' || (VoyageSave.status().saved && /^d24_/.test(VoyageSave.status().saved.checkpoint || ''))", timeout=40000); pg.wait_for_timeout(300)
+        s = status(pg); errs = ' | '.join(s.get('errors') or []); act = pg.evaluate("(() => { const a = VoyageCampaign.active(); return [VoyageCampaign.handoffStatus().active, a.shared.morale.value, a.voyage.route.id, Object.keys(a.crew).length]; })()")
+        if not (s['state'] == 'FAILED' and s['reason'] == 'VALIDATION' and 'campaign: ' in errs and (want is None or want in errs) and prod(pg) == before and len([k for k in pg.evaluate("window.__io.w") if k in PROD]) == w0 and act == [True, 6, 'SHERRARD_SOUND', 5] and not pg.errs): badC[label] = (s, errs, act, pg.errs)
+        cx.close()
+    ck(f'V8-C invalid Campaign State after a legitimate handoff ({len(CAMP_BAD)} cases: ' + '; '.join(x[0] for x in CAMP_BAD) + '): the publication at the Day 24 marker is refused before any write with the Campaign owner\'s own reason; the Day 23 end generation and its recovery copy are byte-identical; the live Campaign State (the real one) is untouched and play goes on',
+       not badC, badC)
+    # purity, and the installation boundary, on a page where the Campaign State is ACTIVE
+    cx = fresh_from(S_D24); pg = page(cx); r = resume3(pg, 2500)
+    pure = pg.evaluate("""() => { const K = VoyageCampaign, cand = %s, J = JSON.stringify, clone = o => JSON.parse(J(o)), freeze = o => { if (o && typeof o === 'object') { Object.freeze(o); Object.keys(o).forEach(k => freeze(o[k])); } return o; };
+      const look = () => J({ days: VoyageDays.S, persistent: Voyage.persistent, cards: VoyageCards.serialize(), active: K.active(), hs: K.handoffStatus(), ev: Voyage.log.events.length, win: (window.__win || []).length, store: window.__all(), started: Voyage.state.started, ledger: VoyageDays.ledger(), outbox: VoyageDays.outbox(), st: VoyageSave.status() });
+      const good = freeze(cand()), text = J(good), before = look(), vnow0 = Voyage.voyageNow();
+      const mk = f => { const c = clone(good); f(c); return freeze(c); };
+      const bad = { days: mk(c => { c.days.d23.assign.HOLD2.push('NOBODY'); }), ledger: mk(c => { c.transactions.pop(); }), cards: mk(c => { c.cards.order.push(c.cards.order[0]); }), crew: mk(c => { c.campaign.shared.morale.value = 99; }), route: mk(c => { c.campaign.voyage.route.id = 'OUTER_PELAGIC'; }), world: mk(c => { c.campaign.world.hidden.hold2 = c.campaign.world.hidden.hold2 === 'LATENT_SLACK' ? 'NOMINAL_TENSION' : 'LATENT_SLACK'; }), none: mk(c => { c.campaign = null; }), schema: mk(c => { c.campaign.version = 4; }) };
+      const texts = Object.fromEntries(Object.keys(bad).map(k => [k, J(bad[k])]));
+      const out = { good: [VoyageDays.recordProblems(good), VoyageCards.recordProblems(good), K.recordProblem(good), Voyage.publishProblems(good)], bad: {} };
+      Object.keys(bad).forEach(k => { out.bad[k] = { days: VoyageDays.recordProblems(bad[k]).length, cards: VoyageCards.recordProblems(bad[k]).length, camp: (K.recordProblem(bad[k]) || {}).reason || null, all: Voyage.publishProblems(bad[k]) }; });
+      out.same = look() === before; out.candSame = J(good) === text && Object.keys(bad).every(k => J(bad[k]) === texts[k]); out.clock = Voyage.voyageNow() >= vnow0;
+      out.noArgs = [VoyageDays.recordProblems(), VoyageCards.recordProblems(), K.recordProblem(), Voyage.publishProblems(), VoyageDays.recordProblems(null), K.recordProblem(good, good)];
+      const act0 = J(K.active()); out.install = [K.restoreAtBoot(), K.restoreAtBoot(clone(bad.crew.campaign)), K.restoreAtBoot.length, VoyageDays.bootRestore(), VoyageCards.bootRestore(), VoyageDays.bootRestore.length, VoyageCards.bootRestore.length].map(x => x && x.reason !== undefined ? x.reason : x); out.actSame = J(K.active()) === act0;
+      out.names = Object.keys(K).concat(Object.keys(VoyageDays), Object.keys(VoyageCards), Object.keys(Voyage), Object.keys(VoyageSave)).filter(n => /install|replace|setActive|restoreFrom|loadState|importState|applyRecord|setState/i.test(n));
+      out.arity = [VoyageDays.bootProblems.length, VoyageCards.bootProblems.length, K.bootProblem.length]; out.boot = [VoyageDays.bootProblems().length, VoyageCards.bootProblems().length, K.bootProblem()];
+      return out; }""" % CAND)
+    b = pure['bad']
+    ck('V8-D validation purity, on a page whose Campaign State is ACTIVE: the three owner validators and the engine\'s publication check are called with a valid candidate and eight invalid ones, every one deep-FROZEN: the valid one has no problem anywhere; nothing they were given changed (bytes identical), and nothing of the page changed: days, persistent, cards, ledger, outbox, the ACTIVE Campaign State, the handoff status and last refusal, the event log, the window events, every key of the browser\'s storage, the save status',
+       r['ok'] and pure['good'] == [[], [], None, []] and pure['same'] and pure['candSame'] and pure['clock'] and not pg.errs, (pure['good'], pure['same'], pure['candSame'], pg.errs))
+    ck('V8-C / D each invalid candidate is refused by the owner it concerns, with that owner\'s reason: Day State (unknown crew; a ledger entry missing), cards (order), Campaign State (morale bounds → INVALID_STATE, route → ROUTE_MISMATCH, world → WORLD_MISMATCH, missing → NO_CAMPAIGN_STATE, schema version 4 → INCOMPATIBLE); and the engine\'s check reports each of them',
+       b['days']['days'] > 0 and b['ledger']['days'] > 0 and b['cards']['cards'] > 0 and b['crew']['camp'] == 'INVALID_STATE' and b['route']['camp'] == 'ROUTE_MISMATCH' and b['world']['camp'] == 'WORLD_MISMATCH' and b['none']['camp'] == 'NO_CAMPAIGN_STATE' and b['schema']['camp'] == 'INCOMPATIBLE' and all(len(b[k]['all']) > 0 for k in b)
+       and any('campaign: ROUTE_MISMATCH' in e for e in b['route']['all']) and any('unknown crew NOBODY' in e for e in b['days']['all']) and any(e.startswith('cards: ') for e in b['cards']['all']), b)
+    ck('V8-F the installation boundary is where it was: a validator called without a record, with null or with two arguments only answers "not a record"; restoreAtBoot() still takes no parameter, refuses a supplied Campaign State (NO_ARGUMENTS_ACCEPTED) and refuses again on an active state (ALREADY_ACTIVE), the day and card restorers are one-shot and take none, and the ACTIVE state is byte-identical after those calls; the boot wrappers take no argument and still judge the frozen boot record (sound); no install / replace / set-state entry exists on any of the five objects',
+       pure['noArgs'][0] == ['days: not a record'] and pure['noArgs'][1] == ['cards: not a record'] and pure['noArgs'][2]['reason'] == 'NOT_A_RECORD' and pure['noArgs'][3] == ['not a record'] and pure['noArgs'][4] == ['days: not a record'] and pure['noArgs'][5]['reason'] == 'NOT_A_RECORD'
+       and pure['install'][0] == 'ALREADY_ACTIVE' and pure['install'][1] == 'NO_ARGUMENTS_ACCEPTED' and pure['install'][2] == 0 and pure['install'][3] in ('SESSION_STARTED', 'ALREADY_RESTORED') and pure['install'][4] in ('SESSION_STARTED', 'ALREADY_RESTORED') and pure['install'][5:] == [0, 0] and pure['actSame'] and pure['names'] == [] and pure['arity'] == [0, 0, 0] and pure['boot'] == [0, 0, None], (pure['noArgs'], pure['install'], pure['names'], pure['boot'])); cx.close()
+    cx = fresh_from({}); pg = page(cx, q='')
+    plain = pg.evaluate("(() => { const K = VoyageCampaign, c = " + json.dumps(dict(env_of(S_D24), origin='production', clock={'active_play_ms': 1})) + ", h0 = JSON.stringify(K.handoffStatus()); const a = [K.recordProblem(c), VoyageDays.recordProblems(c).length > 0, VoyageCards.recordProblems(c)]; return { a, same: JSON.stringify(K.handoffStatus()) === h0, active: K.active(), boot: K.restoreAtBoot().reason }; })()")
+    ck('V8-D on an ordinary page (nothing to resume, saving off) the Campaign validator can be asked about a record without that being an activation: the record is sound, nothing becomes active, the handoff status and last refusal are unchanged and restoreAtBoot() still answers NOT_RESUMING; the Day validator, asked about a record made in ANOTHER world than this page\'s, may object (it keeps its page-world check)',
+       plain['a'][0] is None and plain['a'][2] == [] and plain['same'] and plain['active'] is None and plain['boot'] == 'NOT_RESUMING', plain); cx.close()
+    # healthy publication on the OTHER route, through Day 24, and back
+    cx = fresh_from(S_MER); pg = page(cx); r = resume3(pg, 1200); until(pg, lambda s: s['board'] == 'route'); pg.wait_for_timeout(600); choose_route(pg, 'OUTER_PELAGIC'); to_end_card(pg); pg.wait_for_timeout(500); to_day24(pg)
+    pg.wait_for_function("VoyageSave.status().saved && VoyageSave.status().saved.checkpoint === 'd24_outer_open'", timeout=40000); pg.wait_for_timeout(300); fl = events(pg, 'save_failed'); k_o = prod(pg); cps = [x['cursor']['checkpoint'] for x in pg.evaluate("window.__pub") if x['type'] == 'save_published' and x['cursor']['checkpoint']]; pg.close()
+    pg = page(cx); b = boot(pg); r2 = resume3(pg, 2500); a = snap(pg)
+    ck('V8-G healthy publication on the other route: resumed at 18:00, Outer Pelagic chosen, the day ended and handed off: every marker on the way is published with the complete validation objecting to nothing (route commit, end of Day 23, the Day 24 opening under Campaign authority), no publication failed, and the Day 24 generation resumes with the Campaign State active on that route',
+       r['ok'] and fl == [] and cps == ['d23_route_committed', 'd23_ended', 'd24_outer_open'] and env_of(k_o)['authority'] == 'CAMPAIGN' and env_of(k_o)['campaign']['voyage']['route']['id'] == 'OUTER_PELAGIC' and b['mode'] == 'resume' and r2['ok'] and a['active'] and a['scene'] == 'd24_outer' and not pg.errs, (fl, cps, pg.errs)); cx.close()
     br.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
