@@ -120,9 +120,14 @@
   const isPlain = o => !!o && typeof o === 'object' && !Array.isArray(o);
   const serialize = () => JSON.parse(JSON.stringify({ order, seen_up_to: seenUpTo,
     records: Object.fromEntries(Object.keys(cards).map(id => [id, Object.fromEntries(FIELDS.map(f => [f, cards[id][f]]))])) }));
-  function bootProblems() {
-    const errs = [], bad = m => { if (errs.length < 24) errs.push('cards: ' + m); }, b = BOOT && BOOT.cards;
-    if (!BOOT) return ['cards: no boot record'];
+  /* What is wrong with the card block of a RECORD. Read-only [stage 3 review, fix 7]: it reads the record it is given
+     and the content; it changes neither the record nor any card of the page, obtains nothing and logs nothing.
+       bootProblems()            the record the boot barrier froze (restoration; bootRestore() below asks it)
+       recordProblems(record)    a record about to be published (the save coordinator, through the engine)
+     Only bootRestore() puts cards back, and it takes no record. */
+  function recordProblems(rec) {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push('cards: ' + m); }, b = isPlain(rec) ? rec.cards : null;
+    if (arguments.length !== 1 || !isPlain(rec)) return ['cards: not a record'];
     if (!isPlain(b) || !Array.isArray(b.order) || !isPlain(b.records)) return ['cards: not a card block'];
     const days = C.days || {}, known = {}; Object.keys(days).forEach(k => Object.keys(days[k].evidence || {}).forEach(id => { known[id] = k; }));
     const ms = v => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0), str = v => v === null || typeof v === 'string';
@@ -145,6 +150,7 @@
     });
     return errs;
   }
+  function bootProblems() { return BOOT ? recordProblems(BOOT) : ['cards: no boot record']; }
   let bootRestored = false;
   function bootRestore() {
     const no = (reason, errors) => ({ ok: false, reason, errors: errors || [] });
@@ -345,5 +351,5 @@
     }));
   });
 
-  window.VoyageCards = { art, zoom, unzoom, get zoomOpen() { return !zoomBox.hidden; }, artMap: ARTMAP, label: ui, obtain, viewed, available, snapshot, serialize, bootProblems, bootRestore, unseen, seenAll, onChange: fn => listeners.push(fn), get: id => cards[id] || null };
+  window.VoyageCards = { art, zoom, unzoom, get zoomOpen() { return !zoomBox.hidden; }, artMap: ARTMAP, label: ui, obtain, viewed, available, snapshot, serialize, bootProblems, recordProblems: function (record) { try { return arguments.length === 1 ? recordProblems(record) : ['cards: not a record']; } catch (x) { return ['cards: could not be checked (' + String(x && x.message || x) + ')']; } }, bootRestore, unseen, seenAll, onChange: fn => listeners.push(fn), get: id => cards[id] || null };
 })();

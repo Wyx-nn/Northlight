@@ -549,15 +549,23 @@
   const bootSave = () => { const B = window.VoyageBoot; return B && B.mode === 'resume' && B.save ? B.save : null; };
   let restoreTried = false, restoreDone = false;
   const restorePending = () => { const sv = bootSave(); return !!sv && sv.authority === 'CAMPAIGN' && !restoreDone; };
-  /* Everything that must hold of the RECORD before it may become the active state, in one place. Read-only: it looks at
-     the frozen boot record and at nothing else, changes nothing, and is what both the resume preflight (engine.js,
-     before anything is applied) and restoreAtBoot() (at activation) call, so the two cannot drift apart. Returns null
-     when the record is sound, else { reason, errors }. */
+  /* Everything that must hold of a RECORD before its Campaign State may become the active state, in one place.
+     recordProblem(record) is a VALIDATOR and nothing else [Save/Load stage 3 review, fix 7]: it reads the record it is
+     given (on private copies) and the content's morale bounds; it does not read or change ACTIVE, the restore latches
+     (restoreTried, restoreDone), lastRefusal or the record; it announces and logs nothing. It returns null when the
+     record is sound, else { reason, errors }. Being able to ask "is this record sound?" gives no way to install it:
+     the only activation paths are still the handoff and restoreAtBoot() below, which takes no argument and reads the
+     frozen boot record. Two callers, one list of rules, so they cannot drift apart:
+       restoreProblem()          the frozen boot record: the resume preflight (engine.js) and restoreAtBoot()
+       recordProblem(record)     a record about to be PUBLISHED (the save coordinator, through the engine) */
   function restoreProblem() {
+    const sv = bootSave();
+    return sv ? recordProblem(sv) : { reason: 'NOT_RESUMING', errors: [] };
+  }
+  function recordProblem(sv) {
     const no = (reason, errors) => ({ reason, errors: (errors || []).slice(0, 8) });
     try {
-      const sv = bootSave();
-      if (!sv) return no('NOT_RESUMING');
+      if (arguments.length !== 1 || !isObj(sv)) return no('NOT_A_RECORD');
       if (sv.authority !== 'CAMPAIGN') return no('NOT_CAMPAIGN_AUTHORITY');
       if (!isObj(sv.campaign)) return no('NO_CAMPAIGN_STATE');
       const st = clone(sv.campaign);
@@ -822,5 +830,7 @@
   }
 
   window.VoyageCampaign = { commitIncident, morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
-    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem() };
+    create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
+    // read-only validation of a candidate record (see recordProblem above): never an installation
+    recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };
 })();

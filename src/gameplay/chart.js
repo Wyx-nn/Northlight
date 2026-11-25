@@ -2196,9 +2196,16 @@
       else Object.keys(sv.days).forEach(k => { const mine = sv.days[k].evidence.map(e => e.id); if (!same(mine, K.order.filter(id => mine.includes(id)))) bad('cards: order differs from ' + k); });
     }
   }
-  function bootProblems() {
-    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = BOOT;
-    if (!sv) return ['no boot record'];
+  /* Everything this module requires of a RECORD (days, persistent, ledger, outbox, and the cards beside the days),
+     as a list of what is wrong with it. Read-only [stage 3 review, fix 7]: it reads the record it is given, the
+     content, and the world this page was initialized with; it changes neither the record nor anything of the page,
+     installs nothing, and logs nothing. Two callers, one list of rules:
+       bootProblems()            the record the boot barrier froze (restoration; bootRestore() below asks it)
+       recordProblems(record)    a record about to be PUBLISHED (the save coordinator, through the engine)
+     Only bootRestore() applies a record, and it takes none: it reads the frozen boot record and nothing else. */
+  function recordProblems(sv) {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); };
+    if (arguments.length !== 1 || !isPlain(sv)) return ['days: not a record'];
     if (!isPlain(sv.days)) return ['days: not an object'];
     if (!isPlain(sv.persistent)) return ['persistent: not an object'];
     // required owner blocks [stage 2 review, fix 1]: the ledger and the outbox are part of every record. A missing one
@@ -2233,6 +2240,7 @@
     if (!errs.length) { try { structureProblems(sv, bad); } catch (x) { bad('days: could not be checked (' + String(x && x.message || x) + ')'); } }
     return errs;
   }
+  function bootProblems() { return BOOT ? recordProblems(BOOT) : ['no boot record']; }
   function bootRestore() {
     const no = (reason, errors) => ({ ok: false, reason, errors: errors || [] });
     if (!BOOT) return no('NO_BOOT_RECORD');
@@ -2250,7 +2258,7 @@
     syncHud();
     return { ok: true, reason: null, errors: [] };
   }
-  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore,
+  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, recordProblems: function (record) { try { return arguments.length === 1 ? recordProblems(record) : ['days: not a record']; } catch (x) { return ['days: could not be checked (' + String(x && x.message || x) + ')']; } }, bootRestore,
     serialize: function () { return arguments.length ? null : serialize(); }, ledger: () => copyOf(LEDGER), outbox: () => copyOf(OUTBOX),
     // Writes what the outbox owes (the resume driver calls it once the restored session has started). Takes nothing.
     flushOutbox: function () { if (arguments.length) return; resumeUnsettled = false; flushOutbox(); },
