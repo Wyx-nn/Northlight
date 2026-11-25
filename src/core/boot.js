@@ -3,7 +3,10 @@
    resumes a recorded one, and publishes the answer as window.VoyageBoot (frozen, not replaceable):
 
      { mode: 'fresh' | 'resume', reason, fixture, save, checkWorld,
-       production, saving: { enabled, reason }, class, voyage_id, generation, slot, head, head_unreadable, recovered, exists, refusal }
+       production, saving: { enabled, reason }, class, voyage_id, generation, slot, head, head_raw, head_unreadable, recovered, exists, refusal }
+
+   `head_raw` is the head text exactly as read (null: none; undefined: not read). A missing or unreadable head with
+   anything in a slot is never recovered from the slots (save.js, the boot read).
 
    The hidden world is rolled while chart.js loads, so a recorded world has to be known and checked before that file
    runs: that is the whole reason this script exists.
@@ -42,7 +45,7 @@
   }
   const freeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.keys(o).forEach(k => freeze(o[k])); } return o; };
   const off = { enabled: false, reason: 'NO_SAVE_SOURCE' };
-  const out = { mode: 'fresh', reason: 'NO_SAVE_SOURCE', fixture: false, save: null, checkWorld, production: false, saving: off, class: null, voyage_id: null, generation: null, slot: null, head: null, head_unreadable: false, recovered: false, exists: false, refusal: null };
+  const out = { mode: 'fresh', reason: 'NO_SAVE_SOURCE', fixture: false, save: null, checkWorld, production: false, saving: off, class: null, voyage_id: null, generation: null, slot: null, head: null, head_raw: undefined, head_unreadable: false, recovered: false, exists: false, refusal: null };
   try {
     let flag = false;
     try { flag = new URLSearchParams(location.search).get(FIXTURE_FLAG) === '1'; } catch (_) { flag = false; }
@@ -61,11 +64,11 @@
     } else if (window.VoyageSave && typeof window.VoyageSave.bootRead === 'function') {
       // the player's slot: everything is decided in save.js; a world that is not the five valid fields never gets here as `resume`
       const r = window.VoyageSave.bootRead();
-      ['mode', 'reason', 'save', 'production', 'saving', 'class', 'voyage_id', 'generation', 'slot', 'head', 'head_unreadable', 'recovered', 'exists', 'refusal'].forEach(k => { out[k] = r[k]; });
+      ['mode', 'reason', 'save', 'production', 'saving', 'class', 'voyage_id', 'generation', 'slot', 'head', 'head_raw', 'head_unreadable', 'recovered', 'exists', 'refusal'].forEach(k => { out[k] = r[k]; });
       if (out.mode === 'resume' && (!out.save || checkWorld(out.save.world))) { out.mode = 'fresh'; out.reason = 'WORLD_INVALID'; out.class = 'INVALID'; out.save = null; out.production = false; }
       freeze(out.saving); freeze(out.head); freeze(out.refusal);
     }
-  } catch (_) { out.mode = 'fresh'; out.reason = 'BOOT_ERROR'; out.fixture = false; out.save = null; out.production = false; out.saving = { enabled: false, reason: 'BOOT_ERROR' }; out.class = null; out.voyage_id = null; out.generation = null; out.slot = null; out.head = null; out.recovered = false; }
+  } catch (_) { out.mode = 'fresh'; out.reason = 'BOOT_ERROR'; out.fixture = false; out.save = null; out.production = false; out.saving = { enabled: false, reason: 'BOOT_ERROR' }; out.class = null; out.voyage_id = null; out.generation = null; out.slot = null; out.head = null; out.head_raw = undefined; out.recovered = false; }
   try { Object.defineProperty(window, 'VoyageBoot', { value: Object.freeze(out), writable: false, configurable: false, enumerable: true }); }
   catch (_) { window.VoyageBoot = Object.freeze(out); }
 })();

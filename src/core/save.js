@@ -206,17 +206,23 @@
        INCOMPATIBLE  made by a newer version than this build reads. No fallback.
        INVALID       intact, but not a loadable save (envelope or world). No fallback: the other slot would hide a defect.
        FOREIGN       belongs to another voyage than the head names. Never loaded, in any role.
-     An unreadable or missing head with data in the slots: recovered only when BOTH slots state the same voyage; then
-     the higher intact generation is used and the head is written again once that voyage is running (never here). */
+     A MISSING or UNREADABLE head [stage 3 review, fix 1; a narrow amendment of §7.3]: nothing is recovered. Only the
+     head says which generation was published and which voyage is current; the slots alone cannot (an intact higher
+     generation may be one that was never published; both slots may hold a voyage that a New Game has replaced). So:
+       head and both slots absent          → NO_SAVE, as before
+       head absent, something in a slot    → fresh, class DAMAGE, reason HEAD_MISSING
+       head present but not a head         → fresh, class DAMAGE, reason HEAD_UNREADABLE
+     The slot bytes stay as they are. Only an explicit, confirmed New Game replaces such a head. */
   function bootRead() {
     const el = eligibility();
-    const out = { mode: 'fresh', reason: el.enabled ? null : 'NO_SAVE_SOURCE', class: null, save: null, production: false, saving: el, voyage_id: null, generation: null, slot: null, head: null, head_unreadable: false, recovered: false, exists: false, refusal: null };
+    const out = { mode: 'fresh', reason: el.enabled ? null : 'NO_SAVE_SOURCE', class: null, save: null, production: false, saving: el, voyage_id: null, generation: null, slot: null, head: null, head_raw: undefined, head_unreadable: false, recovered: false, exists: false, refusal: null };
     if (!el.enabled) return out;
     const pr = Store.probe();
     if (!pr.ok) { out.saving = { enabled: false, reason: 'STORAGE_UNAVAILABLE' }; out.reason = 'STORAGE_UNAVAILABLE'; return out; }
     let once = false;
     try { once = window.sessionStorage.getItem(SS.FRESH_ONCE) === '1'; if (once) window.sessionStorage.removeItem(SS.FRESH_ONCE); const r = window.sessionStorage.getItem(SS.REFUSAL); out.refusal = r ? JSON.parse(r) : null; } catch (_) { /* no tab storage: nothing to honour */ }
     const hg = Store.get(K.HEAD); if (!hg.ok) throw new Error('storage: ' + hg.error);
+    out.head_raw = hg.value;                                                                  // exactly what this page saw: the only head a New Game confirmed on this page may replace
     const refuse = (cls, reason) => { out.mode = 'fresh'; out.class = cls; out.reason = reason; out.save = null; out.slot = null; out.generation = null; return out; };
     const take = (s, recovered) => { out.mode = 'resume'; out.reason = null; out.class = null; out.production = true; out.slot = s.slot; out.generation = s.generation; out.voyage_id = s.voyage_id; out.recovered = !!recovered; out.save = toRecord(s.env); return out; };
     const head = hg.value === null ? null : headOf(hg.value);
@@ -224,13 +230,7 @@
       const a = readSlot('A'), b = readSlot('B');
       if (hg.value === null && a.status === 'MISSING' && b.status === 'MISSING') { out.reason = 'NO_SAVE'; return out; }
       out.exists = true; out.head_unreadable = true;
-      if (!a.voyage_id || a.voyage_id !== b.voyage_id) return refuse('DAMAGE', 'HEAD_UNREADABLE');
-      out.voyage_id = a.voyage_id;
-      const best = [a, b].filter(s => s.status === 'OK').sort((x, y) => y.generation - x.generation)[0];
-      if (!best) return refuse('DAMAGE', 'HEAD_UNREADABLE');
-      const u = usable(best.env); if (u) return refuse(u.class, u.reason);
-      if (once) return refuse(out.refusal ? out.refusal.class : 'INVALID', 'RESUME_REFUSED');
-      return take(best, true);
+      return refuse('DAMAGE', hg.value === null ? 'HEAD_MISSING' : 'HEAD_UNREADABLE');          // no generation and no voyage is inferred from the slots
     }
     out.exists = true; out.head = head; out.voyage_id = head.voyage_id;
     if (head.save_version > SAVE_VERSION) return refuse('INCOMPATIBLE', 'SAVE_VERSION_NEWER');
@@ -253,9 +253,19 @@
   /* ══ The coordinator (uses the game; nothing below runs before every script has loaded) ══════════════════════
      One per page. It is this page's WRITER: it knows which voyage the page plays, which generation the head must
      still name for this page to be allowed to write (`base`), and which slot holds the generation that must not be
-     overwritten (`keep`). Those come from what the boot read actually loaded, never from a head that was damaged. */
+     overwritten (`keep`). Those come from what the boot read actually loaded, never from a head that was damaged.
+
+     `headRaw` is the exact text of the head this page read at boot or last wrote and verified. A page may publish,
+     write an owed record, or replace the voyage only while the head in storage is still that text (read again each
+     time: a storage event may not have arrived). localStorage has no compare-and-swap: between that read and the write
+     that follows, another page can still write. Two pages that pass the check in the same instant are not prevented
+     from both writing; the later head wins and the other page finds out at its next read. That race remains.
+
+     Every head write has one of four outcomes (putHead): VERIFIED, NOT_WRITTEN (the head before it still stands),
+     UNCERTAIN (it cannot be read back now) and OTHER (something else is there). An uncertain outcome is settled from
+     storage (settle) before this page publishes, flushes an owed record, or replaces a voyage again. */
   const rnd = n => { const a = new Uint8Array(n); try { window.crypto.getRandomValues(a); } catch (_) { for (let i = 0; i < n; i++) a[i] = (Date.now() + i * 7919 + Math.floor(performance.now() * 1000)) & 255; } return Array.from(a).map(x => ('0' + x.toString(36)).slice(-2)).join('').slice(0, n * 2); };
-  const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headPending: false, headLost: false,
+  const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headRaw: null, headPending: false, headUncertain: null, ng: null,
     state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
   const V = () => window.Voyage, B = () => window.VoyageBoot || {};
   const log = (type, data) => { try { if (V() && V().state.started) V().log.log(type, data); } catch (_) { /* the log never stops a save */ } };
@@ -275,29 +285,48 @@
     const b = B(), el = b.saving || { enabled: false, reason: 'NO_BOOT_RECORD' };
     W.enabled = !!el.enabled; W.reason = el.reason;
     if (!W.enabled) { set('DISABLED', el.reason); return; }
+    W.headRaw = b.head_raw === undefined ? null : b.head_raw;
     if (b.mode === 'resume' && b.production) {
       W.voyage = b.voyage_id; W.keep = { slot: b.slot, generation: b.generation };
-      W.base = b.head ? b.head.generation : b.generation; W.headLost = !!b.head_unreadable;
-      W.lastCanon = stateCanon(b.save); b.save.transactions.forEach(e => { W.txns[e.id] = true; }); b.save.outbox.forEach(e => { W.owed[e.txn] = true; });
+      W.base = b.head.generation;
+      W.lastCanon = stateCanon(b.save); b.save.transactions.forEach(e => { W.txns[e.id] = true; });
       set('SAVED', null); W.lastSaved = { generation: b.generation, checkpoint: b.save.cursor.checkpoint || null };
     } else if (b.reason === 'NEW_VOYAGE') { W.voyage = b.voyage_id; W.base = 0; W.keep = null; set('UNSAVED', null); }
     else if (b.reason === 'NO_SAVE') { set('UNSAVED', null); }                               // the voyage is created when play starts (begin)
     else { W.enabled = false; W.reason = 'EXISTING_SAVE_UNUSABLE'; set('DISABLED', 'EXISTING_SAVE_UNUSABLE'); }   // a save is there and was refused: it is never replaced without a confirmed New Game
     try { V().onEvent(e => { if (e.type === 'save_published' || e.type === 'save_failed') return; if (V().state.started && usableNow()) { W.pending = true; kick(350); } }); } catch (_) { /* no engine: nothing to coordinate */ }
-    try { window.addEventListener('storage', e => { if (e.key !== K.HEAD || !usableNow()) return; const h = e.newValue == null ? null : headOf(e.newValue); if (!h || h.voyage_id !== W.voyage || h.generation !== W.base) goStale(h && h.voyage_id !== W.voyage ? 'VOYAGE_REPLACED' : 'ADVANCED_ELSEWHERE'); }); } catch (_) { /* no storage events: the check before each publication still applies */ }
+    try { window.addEventListener('storage', e => { if (e.key !== K.HEAD || !usableNow() || W.busy) return; if (e.newValue === W.headRaw || (W.headUncertain && e.newValue === W.headUncertain) || (W.uncertain && e.newValue === W.uncertain.headText)) return; const h = e.newValue == null ? null : headOf(e.newValue); goStale(h && h.voyage_id === W.voyage ? 'ADVANCED_ELSEWHERE' : 'VOYAGE_REPLACED'); }); } catch (_) { /* no storage events: the check before each publication still applies */ }
   }
+  /* One write of the head, and what became of it. `before` is the head text that stood until now (null: none).
+       VERIFIED     it reads back as written
+       NOT_WRITTEN  it reads back as `before`: the earlier head stands, whatever setItem reported
+       UNCERTAIN    it cannot be read back now: written or not is unknown until storage reads again
+       OTHER        something else is there: another writer's head, or a head this storage did not keep whole */
+  function putHead(text, before) {
+    const s = Store.area(); if (!s) return { outcome: 'NOT_WRITTEN', threw: true };
+    let threw = false; try { s.setItem(K.HEAD, text); } catch (_) { threw = true; }
+    const hb = Store.get(K.HEAD);
+    if (!hb.ok) return { outcome: 'UNCERTAIN', threw };
+    if (hb.value === text) return { outcome: 'VERIFIED', threw };
+    if (hb.value === before) return { outcome: 'NOT_WRITTEN', threw };
+    return { outcome: 'OTHER', threw, value: hb.value };
+  }
+  const elsewhere = raw => { const h = raw == null ? null : headOf(raw); return h && h.voyage_id === W.voyage ? 'ADVANCED_ELSEWHERE' : 'VOYAGE_REPLACED'; };
   // Play starts on a page with no voyage: this is New Game from a fresh boot (§6.2, last line). One id, one head.
   function begin() {
     if (!W.attached || !W.enabled) return W.voyage;
     if (W.voyage) return W.voyage;
     if (B().reason !== 'NO_SAVE') return null;
     W.voyage = 'nv-' + rnd(8); W.base = 0; W.keep = null;
-    const head = { voyage_id: W.voyage, current: null, generation: 0, checksum: null, save_version: SAVE_VERSION, saved_at: new Date().toISOString(), writer: W.writer };
+    const text = JSON.stringify({ voyage_id: W.voyage, current: null, generation: 0, checksum: null, save_version: SAVE_VERSION, saved_at: new Date().toISOString(), writer: W.writer });
     const now = Store.get(K.HEAD);
     if (!now.ok) { W.headPending = true; W.failWhy = 'HEAD_READ_' + now.error; set('FAILED', W.failWhy); return W.voyage; }   // cannot tell what is there: nothing is written now; the first publication reads the head again and decides
     if (now.value !== null) { W.voyage = null; W.enabled = false; set('DISABLED', 'EXISTING_SAVE_APPEARED'); return null; }   // another page made a voyage since this one booted: not ours to replace
-    const w = Store.set(K.HEAD, JSON.stringify(head));
-    if (!w.ok) { W.headPending = true; W.failWhy = 'HEAD_WRITE_' + w.error; set('FAILED', W.failWhy); }             // play goes on; the first publication writes the head
+    const r = putHead(text, null);
+    if (r.outcome === 'VERIFIED') W.headRaw = text;
+    else if (r.outcome === 'NOT_WRITTEN') { W.headPending = true; W.failWhy = r.threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH'; set('FAILED', W.failWhy); }   // there is still no head; play goes on; the first publication writes it
+    else if (r.outcome === 'UNCERTAIN') { W.headUncertain = text; W.failWhy = 'HEAD_UNCERTAIN'; set('FAILED', W.failWhy); }   // perhaps written: settled from storage before anything else is written (settle)
+    else { W.voyage = null; W.enabled = false; set('DISABLED', 'EXISTING_SAVE_APPEARED'); return null; }
     return W.voyage;
   }
 
@@ -310,6 +339,9 @@
     if (!W.voyage) return { ok: false, state: W.state, reason: W.why || 'NO_VOYAGE' };
     if (W.busy) return { ok: false, state: W.state, reason: 'PUBLISHING' };
     if (V().settings.testMode) return { ok: false, state: 'DISABLED', reason: 'TEST_MODE' };   // switched on after boot: this page writes nothing while it is on
+    // 0 · a head write whose outcome is still unknown is settled from storage first, whatever the game state is now:
+    //     the unchanged-state shortcut below must not answer "saved" over an unsettled publication
+    if (W.uncertain || W.headUncertain) { W.busy = true; let sr; try { sr = settle(); } catch (x) { sr = fail('ERROR', { detail: String(x && x.message || x) }); } finally { W.busy = false; } if (sr) return sr; }
     // 1 · a coherent checkpoint state, from the game's own serializer
     const r = V().saveState();
     if (!r.ok) { if (r.reason === 'NOT_AT_CHECKPOINT') { W.pending = true; if (W.failWhy) set('FAILED', W.failWhy); else set('DEFERRED', r.why || r.reason); return { ok: false, state: 'DEFERRED', reason: r.why || r.reason }; } return fail('SERIALIZER_' + r.reason); }   // a publication that failed stays the status until one succeeds: waiting for a checkpoint does not hide it
@@ -317,21 +349,25 @@
     if (canon === W.lastCanon) { W.pending = false; if (!W.failWhy && (W.state === 'DEFERRED' || W.state === 'UNSAVED')) set(W.lastSaved ? 'SAVED' : 'UNSAVED', null); return { ok: true, state: W.state, reason: null, unchanged: true }; }
     W.busy = true; const was = W.state; set('PUBLISHING', null);
     try {
-      // an earlier head write whose confirmation could not be read: find out what storage holds before writing anything
-      if (W.uncertain) { const rc = reconcile(); if (rc) return rc; }
-      // 3 · writer rules, against the head as it is now
+      // 3 · writer rules: the head in storage must still be, to the character, the head this page read or wrote
       const hg = Store.get(K.HEAD); if (!hg.ok) return fail('HEAD_READ_' + hg.error);
-      if (W.headPending || W.headLost) { if (W.headPending && hg.value !== null) return goStale('VOYAGE_REPLACED'); if (W.headLost && hg.value !== null && headOf(hg.value)) return goStale('ADVANCED_ELSEWHERE'); }
-      else { const h = hg.value === null ? null : headOf(hg.value);
-        if (!h) return fail('HEAD_UNREADABLE');                                                // not ours to repair from here: nothing is written
-        if (h.voyage_id !== W.voyage) return goStale('VOYAGE_REPLACED');
-        if (h.generation !== W.base) return goStale('ADVANCED_ELSEWHERE'); }
+      const before = W.headPending ? null : W.headRaw;
+      if (hg.value !== before) {
+        if (W.headPending) return goStale('VOYAGE_REPLACED');                                  // this page wrote no head: whatever is there is another voyage's
+        if (hg.value === null) return fail('HEAD_MISSING');                                    // not ours to repair from here: nothing is written
+        if (!headOf(hg.value)) return fail('HEAD_UNREADABLE');
+        return goStale(elsewhere(hg.value));
+      }
       // 2 · the complete envelope
       const gen = W.base + 1, st = r.state, sc = (V().content.scenes[st.cursor.scene] || {}), dm = /(\d+)/.exec(String(sc.day || ''));
       st.cursor = Object.assign({}, st.cursor, { day: dm ? Number(dm[1]) : null, ship_time: V().shipTime(), route: st.persistent.route_id || null });
       const env = toEnvelope(st, { voyage_id: W.voyage, generation: gen, saved_at: new Date().toISOString(), saved_by: kind === 'manual' ? 'manual' : 'auto', play_session: V().log.session, lang_at_save: V().settings.lang },
         { build: V().content.meta.build, campaign_schema: (window.VoyageCampaign || {}).VERSION });
       const ep = envelopeProblem(env) || (checkWorld(env.world) ? 'WORLD' : null); if (ep) return fail('ENVELOPE_' + ep);
+      // the engine's own half of the restore validation, read-only, on the record as the boot read would hand it over
+      // (cursor, checkpoint id, scenes, guidance, authority, the world of this page). Nothing is written if it objects.
+      if (typeof V().publishProblems !== 'function') return fail('VALIDATION', { errors: ['no validator'] });
+      const vp = V().publishProblems(toRecord(env)); if (vp.length) return fail('VALIDATION', { errors: vp.slice(0, 6) });
       // 4 · into the slot that is NOT the generation being kept (the one this page loaded or last published)
       const slot = W.keep ? other(W.keep.slot) : 'A', text = JSON.stringify(env);
       const ws = Store.set(K[slot], text); if (!ws.ok) return fail('SLOT_' + ws.error, { slot });
@@ -340,22 +376,20 @@
       if (back.status !== 'OK' || back.raw !== text || back.voyage_id !== W.voyage || back.generation !== gen || usable(back.env)) return fail('SLOT_VERIFY_FAILED', { slot });
       // 7 · THE COMMIT: the head names it
       const head = { voyage_id: W.voyage, current: slot, generation: gen, checksum: env.meta.checksum, save_version: SAVE_VERSION, saved_at: env.meta.saved_at, writer: W.writer }, ht = JSON.stringify(head);
-      let threw = false; try { Store.area().setItem(K.HEAD, ht); } catch (_) { threw = true; }
-      // 8 · is the head ours?
-      const hb = Store.get(K.HEAD);
-      if (!hb.ok) { W.uncertain = { slot, gen, checksum: env.meta.checksum, canon, env }; return fail('PUBLICATION_UNCERTAIN'); }   // written or not: unknown until storage can be read again
-      if (hb.value !== ht) { const h2 = hb.value === null ? null : headOf(hb.value);
-        if (h2 && h2.voyage_id === W.voyage && h2.generation === W.base && !W.headLost && !W.headPending) return fail(threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH');   // the old head stands: generation n is still the save
-        if (h2 && (h2.voyage_id !== W.voyage || h2.writer !== W.writer)) return goStale(h2.voyage_id !== W.voyage ? 'VOYAGE_REPLACED' : 'ADVANCED_ELSEWHERE');
-        return fail(threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH'); }
-      return committed(slot, gen, canon, env, kind);
+      const ph = putHead(ht, before);
+      if (ph.outcome === 'VERIFIED') return committed(slot, gen, canon, env, kind, ht);
+      if (ph.outcome === 'NOT_WRITTEN') return fail(ph.threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH');   // the head before it stands: generation n is still the save
+      if (ph.outcome === 'UNCERTAIN') { W.uncertain = { slot, gen, checksum: env.meta.checksum, canon, env, text, headText: ht, kind }; return fail('PUBLICATION_UNCERTAIN'); }   // written or not: unknown until storage can be read again
+      const h2 = headOf(ph.value);
+      if (h2 && (h2.voyage_id !== W.voyage || h2.writer !== W.writer)) return goStale(elsewhere(ph.value));
+      return fail(ph.threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH');
     } catch (x) { return fail('ERROR', { detail: String(x && x.message || x) }); }
     finally { W.busy = false; if (W.state === 'PUBLISHING') set(was, null); }
   }
-  function committed(slot, gen, canon, env, kind) {
+  function committed(slot, gen, canon, env, kind, headText) {
     const fresh = env.transactions.map(e => e.id).filter(id => !W.txns[id]);
-    W.base = gen; W.keep = { slot, generation: gen }; W.headPending = false; W.headLost = false; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null;
-    env.transactions.forEach(e => { W.txns[e.id] = true; }); W.owed = {}; env.outbox.forEach(e => { W.owed[e.txn] = true; });
+    W.base = gen; W.keep = { slot, generation: gen }; W.headRaw = headText; W.headPending = false; W.headUncertain = null; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null;
+    env.transactions.forEach(e => { W.txns[e.id] = true; });
     W.lastSaved = { generation: gen, checkpoint: env.cursor.checkpoint || null }; set('SAVED', null);
     try { window.sessionStorage.removeItem(SS.REFUSAL); } catch (_) { /* ignore */ }
     log('save_published', { voyage_id: W.voyage, generation: gen, slot, saved_by: kind === 'manual' ? 'manual' : 'auto', cursor: { kind: env.cursor.kind, scene: env.cursor.scene, checkpoint: env.cursor.checkpoint || null }, txns: fresh, outbox: env.outbox.map(e => e.txn), active_play_ms: env.meta.active_play_ms });
@@ -363,32 +397,77 @@
     try { if (env.outbox.length && window.VoyageDays && window.VoyageDays.flushDurable) window.VoyageDays.flushDurable(); } catch (_) { /* a record that could not be written stays owed */ }
     return { ok: true, state: 'SAVED', reason: null, generation: gen, slot };
   }
-  // After PUBLICATION_UNCERTAIN: read storage and settle which generation is the save. null: carry on publishing.
-  function reconcile() {
-    const u = W.uncertain, hg = Store.get(K.HEAD); if (!hg.ok) return fail('PUBLICATION_UNCERTAIN');
-    const h = hg.value === null ? null : headOf(hg.value);
-    if (!h) return fail('HEAD_UNREADABLE');
-    if (h.voyage_id !== W.voyage) return goStale('VOYAGE_REPLACED');
-    if (h.generation === u.gen && h.writer === W.writer && h.current === u.slot && h.checksum === u.checksum) {
-      let s; try { s = readSlot(u.slot); } catch (_) { return fail('PUBLICATION_UNCERTAIN'); }
-      if (s.status !== 'OK' || s.generation !== u.gen) return fail('PUBLICATION_UNCERTAIN');
-      committed(u.slot, u.gen, u.canon, u.env, 'auto'); return null;                           // it had been written: that generation is the save
+  /* A head write whose outcome is unknown, settled from storage. Returns null when nothing is uncertain any more (the
+     caller carries on), else the failure. It never writes.
+     · the generation-zero head of begin(): ours if the head is exactly that text; not written if there is no head;
+       anything else is another voyage's.
+     · a publication (PUBLICATION_UNCERTAIN): generation n + 1 is the save only if the head is exactly the head that
+       was being written (voyage, generation, slot, checksum, writer) AND the slot it names still holds exactly the
+       envelope that was written (bytes, voyage, generation, checksum, and loadable by the boot read's own checks).
+       If the head is ours but the slot is not that envelope, the generation is not adopted and no record it owes is
+       authorized: the head stands as written, the generation this page loaded or last published stays untouched in the
+       other slot, and the next publication goes into the slot that no longer matches. */
+  function settle() {
+    if (W.headUncertain) {
+      const hg = Store.get(K.HEAD); if (!hg.ok) return fail('HEAD_UNCERTAIN');
+      if (hg.value === W.headUncertain) { W.headRaw = hg.value; W.headUncertain = null; W.headPending = false; }
+      else if (hg.value === null) { W.headUncertain = null; W.headPending = true; }
+      else { W.headUncertain = null; return goStale('VOYAGE_REPLACED'); }
     }
-    if (h.generation === W.base) { W.uncertain = false; return null; }                          // it had not: the earlier generation stands
-    return goStale('ADVANCED_ELSEWHERE');
+    if (W.uncertain) {
+      const u = W.uncertain, hg = Store.get(K.HEAD); if (!hg.ok) return fail('PUBLICATION_UNCERTAIN');
+      const before = W.headPending ? null : W.headRaw;
+      if (hg.value === u.headText) {
+        let s; try { s = readSlot(u.slot); } catch (_) { return fail('PUBLICATION_UNCERTAIN'); }
+        if (s.status === 'OK' && s.raw === u.text && s.voyage_id === W.voyage && s.generation === u.gen && s.env.meta.checksum === u.checksum && !usable(s.env)) committed(u.slot, u.gen, u.canon, u.env, u.kind, u.headText);
+        else { W.uncertain = false; W.base = u.gen; W.headRaw = u.headText; W.headPending = false; fail('UNCERTAIN_SLOT_MISMATCH', { slot: u.slot, generation: u.gen }); }
+      }
+      else if (hg.value === before) W.uncertain = false;                                       // it had not been written: the earlier head stands
+      else if (hg.value !== null && !headOf(hg.value)) return fail('HEAD_UNREADABLE');
+      else if (hg.value === null) return fail('HEAD_MISSING');
+      else { W.uncertain = false; return goStale(elsewhere(hg.value)); }
+    }
+    return null;
   }
   function kick(ms) { if (W.timer) return; W.timer = setTimeout(() => { W.timer = null; if (!W.pending || !usableNow()) return; const r = publish('auto'); if (!r.ok && r.state === 'DEFERRED') kick(500); else if (!r.ok) W.pending = false; }, ms); }
   // The checkpoint action reports a marker (engine.js). Publishes now, inside that action: the list waits for nothing.
   function atMarker() { if (!usableNow() || !V().state.started) return; W.pending = true; publish('auto'); }
   // An explicit request (the stage 4 Save control will call this). Saves now at a checkpoint; otherwise says why not
   // and the request is honoured at the next checkpoint.
-  function request(kind) { const r = publish(kind === 'manual' ? 'manual' : 'auto'); if (!r.ok && r.state === 'DEFERRED') kick(500); return r; }
+  // A record the published save still owes is tried again here too (its eligibility is established afresh, below).
+  function request(kind) { const r = publish(kind === 'manual' ? 'manual' : 'auto'); if (!r.ok && r.state === 'DEFERRED') kick(500); try { if (usableNow() && window.VoyageDays && window.VoyageDays.outbox().length) window.VoyageDays.flushDurable(); } catch (_) { /* stays owed */ } return r; }
 
-  // A record owed by the state may be written to its own store only when that state is published (§5.5, K9).
-  //   gating()        does this page publish at all? (if not, the research record is written as it always was)
-  //   durable(entry)  is this obligation in the generation this page loaded or last published, of this voyage?
+  /* A record owed by the state may be written to its own store only when that state is published (§5.5, K9).
+       gating()        does this page publish at all? (if not, the research record is written as it always was)
+       durable(entry)  { ok, reason, awaiting }: may THIS obligation leave the page NOW?
+     Established afresh at every call, from storage, never from what this page remembers [stage 3 review, fix 3]:
+       · nothing about this page's own head writes is unsettled (settle);
+       · the head in storage is still exactly the head this page read or wrote (so no other page has advanced or
+         replaced the voyage, whether or not a storage event has arrived); otherwise the page becomes a stale writer;
+       · the generation this page loaded or last published is intact in its slot, of this voyage;
+       · that generation's outbox holds THIS obligation: same kind, same transaction, the same record to the character.
+         A new obligation under a transaction id an older save also names is not that obligation.
+     Anything that cannot be read is a refusal, not a permission. `awaiting`: only publication is missing. */
   const gating = () => W.attached && W.enabled && !!W.voyage;
-  const durable = e => gating() && !W.stale && !!e && W.owed[e.txn] === true && !!e.record && e.record.voyage_id === W.voyage;
+  function durable(e) {
+    const no = (reason, awaiting) => ({ ok: false, reason, awaiting: !!awaiting });
+    try {
+      if (!gating()) return no('NOT_GATING');
+      if (W.stale) return no('STALE_WRITER');
+      if (!isObj(e) || !isObj(e.record) || typeof e.txn !== 'string') return no('NOT_AN_OBLIGATION');
+      if (e.record.voyage_id !== W.voyage) return no('VOYAGE_MISMATCH');
+      const s = settle(); if (s) return no(s.state === 'STALE' ? 'STALE_WRITER' : s.reason);
+      if (!W.keep || W.headPending) return no('NOT_PUBLISHED', true);
+      const hg = Store.get(K.HEAD); if (!hg.ok) return no('HEAD_READ_' + hg.error);
+      if (hg.value !== W.headRaw) { if (hg.value === null) return no('HEAD_MISSING'); if (!headOf(hg.value)) return no('HEAD_UNREADABLE'); goStale(elsewhere(hg.value)); return no('STALE_WRITER'); }
+      let sl; try { sl = readSlot(W.keep.slot); } catch (_) { return no('SLOT_READ_EXCEPTION'); }
+      if (sl.status !== 'OK' || sl.voyage_id !== W.voyage || sl.generation !== W.keep.generation) return no('PUBLISHED_GENERATION_UNREADABLE');
+      const same = (sl.env.outbox || []).filter(o => isObj(o) && o.txn === e.txn);
+      if (!same.length) return no('NOT_PUBLISHED', true);
+      if (!same.some(o => o.kind === e.kind && canonical(o.record) === canonical(e.record))) return no('OBLIGATION_MISMATCH');
+      return { ok: true, reason: null, awaiting: false, generation: W.keep.generation };
+    } catch (x) { return no('ERROR'); }
+  }
 
   // Continue, internally: the stage 2 restore driver on the record the boot read froze. A refusal leaves the save as
   // it is, notes why for the tab, and reloads once into a fresh page (§6.1 step 6). Nothing loads it again by itself.
@@ -398,13 +477,7 @@
     if (W.resumeUsed) return { ok: false, reason: 'ALREADY_USED' };
     W.resumeUsed = true;
     const r = await V().resumeFromBoot();
-    if (r.ok) {
-      if (W.headLost && !W.stale) {                                                           // the head was unreadable: say again which generation is the save
-        const hg = Store.get(K.HEAD);
-        if (hg.ok && !(hg.value !== null && headOf(hg.value))) { const e = b.save, w = Store.set(K.HEAD, JSON.stringify({ voyage_id: W.voyage, current: b.slot, generation: b.generation, checksum: e.meta.checksum, save_version: e.save_version, saved_at: e.meta.saved_at, writer: W.writer })); if (w.ok) { W.headLost = false; W.base = b.generation; } }
-      }
-      return { ok: true, reason: null, voyage_id: W.voyage, generation: b.generation, scene: r.scene, recovered: !!b.recovered };
-    }
+    if (r.ok) return { ok: true, reason: null, voyage_id: W.voyage, generation: b.generation, scene: r.scene, recovered: !!b.recovered };
     const errs = (r.errors || []).join(' | '), cls = /INCOMPATIBLE|unknown (scene|checkpoint|task|crew|card|evidence)|names unknown|not supported/i.test(errs) ? 'INCOMPATIBLE' : 'INVALID';
     W.enabled = false; set('DISABLED', 'RESUME_REFUSED');
     try { window.sessionStorage.setItem(SS.REFUSAL, JSON.stringify({ class: cls, reason: r.reason, errors: (r.errors || []).slice(0, 8), voyage_id: b.voyage_id, generation: b.generation, at: new Date().toISOString() })); window.sessionStorage.setItem(SS.FRESH_ONCE, '1'); } catch (_) { /* no tab storage: the reload offers the save again; nothing loops, a resume is always asked for */ }
@@ -414,31 +487,67 @@
   /* New Game, internally (§7.1). ONLY with { confirm: true }: the confirmation itself is stage 4's interface.
      Replaces the head by a new voyage with no generation; from then on nothing in either slot can be loaded (§7.3).
      A save this build refused as incompatible or invalid is first set aside in northlight.save.kept; if that cannot be
-     written, nothing is replaced. The page then reloads: it was built around the old voyage's world. */
+     written, nothing is replaced. The page then reloads: it was built around the old voyage's world.
+
+     The confirmation was given for what THIS page showed [stage 3 review, fix 2]. So the head that is replaced must
+     still be, to the character, the head this page read at boot or last wrote (`headRaw`; none, for a page that has
+     written none). A stale writer is refused; so is a head that another page advanced or replaced, with or without a
+     storage event; so is a head that cannot be read (a read error is never permission). The head is read once more
+     after a kept copy has been written, immediately before the replacement. (There is no compare-and-swap in
+     localStorage: another page can still write between that last read and the write.)
+     A replacement whose confirmation could not be read is NEW_GAME_UNCERTAIN, not a failure: the next call reads
+     storage first and either confirms that same replacement (same voyage id, nothing written again), writes that same
+     head if it is certain it was not written, or refuses because another writer's head is there [fix 4]. */
   function newGame(opts) {
     if (!opts || opts.confirm !== true) return { ok: false, reason: 'NOT_CONFIRMED' };
     const b = B(), el = b.saving || {};
     if (!W.attached || !(el.enabled || b.reason === 'STORAGE_UNAVAILABLE')) return { ok: false, reason: el.reason || 'NOT_ATTACHED' };
     if (b.reason === 'STORAGE_UNAVAILABLE') return { ok: false, reason: 'STORAGE_UNAVAILABLE' };
     if (W.newGameUsed) return { ok: false, reason: 'ALREADY_USED' };
-    const hg = Store.get(K.HEAD); if (!hg.ok) return { ok: false, reason: 'HEAD_READ_' + hg.error };
-    const cls = b.class || (b.refusal && b.refusal.voyage_id === b.voyage_id ? b.refusal.class : null);
-    let kept = false;
-    if (cls === 'INCOMPATIBLE' || cls === 'INVALID') {
-      const h = hg.value === null ? null : headOf(hg.value), slot = h && h.current ? h.current : null;
-      let raw = null; if (slot) { const g = Store.get(K[slot]); if (!g.ok) return { ok: false, reason: 'KEPT_READ_FAILED' }; raw = g.value; }
-      const rec = JSON.stringify({ kept_at: new Date().toISOString(), class: cls, reason: (b.refusal && b.refusal.reason) || b.reason, voyage_id: b.voyage_id, head: hg.value, slot, save: raw });
-      const w = Store.set(K.KEPT, rec); if (!w.ok) return { ok: false, reason: 'KEPT_WRITE_FAILED', detail: w.error };   // the old save is not given up for a copy that was not made
-      kept = true;
+    const done = (id, kept) => {
+      W.newGameUsed = true; W.ng = null; W.stale = true; set('STALE', 'NEW_GAME_PENDING_RELOAD');
+      try { window.sessionStorage.removeItem(SS.REFUSAL); window.sessionStorage.removeItem(SS.FRESH_ONCE); } catch (_) { /* ignore */ }
+      if (opts.reload !== false) setTimeout(() => { try { location.reload(); } catch (_) { /* ignore */ } }, 0);
+      return { ok: true, reason: null, voyage_id: id, kept, reloading: opts.reload !== false };
+    };
+    const changed = raw => { const why = W.voyage ? elsewhere(raw) : (raw !== null && headOf(raw) ? 'VOYAGE_REPLACED' : 'HEAD_CHANGED'); if (usableNow()) goStale(why); return { ok: false, reason: why }; };
+    if (W.stale) return { ok: false, reason: 'STALE_WRITER', detail: W.why };
+    let authorized, text, id, kept = false;
+    if (W.ng) {                                                                                // an earlier replacement of this page, outcome unknown
+      const hg = Store.get(K.HEAD); if (!hg.ok) return { ok: false, reason: 'NEW_GAME_UNCERTAIN', detail: 'HEAD_READ_' + hg.error };
+      if (hg.value === W.ng.text) return done(W.ng.id, W.ng.kept);                             // it had been written: that voyage, no second replacement
+      if (hg.value !== W.ng.before) { W.ng = null; return changed(hg.value); }
+      authorized = W.ng.before; text = W.ng.text; id = W.ng.id; kept = W.ng.kept;              // certainly not written: the same head, once
+    } else {
+      if (W.uncertain || W.headUncertain) { const sr = settle(); if (sr) return { ok: false, reason: sr.state === 'STALE' ? 'STALE_WRITER' : sr.reason }; }   // this page's own unsettled head write comes first
+      const hg = Store.get(K.HEAD); if (!hg.ok) return { ok: false, reason: 'HEAD_READ_' + hg.error };
+      authorized = W.headPending ? null : W.headRaw;
+      if (hg.value !== authorized) return changed(hg.value);
+      const cls = b.class || (b.refusal && b.refusal.voyage_id === b.voyage_id ? b.refusal.class : null);
+      if (cls === 'INCOMPATIBLE' || cls === 'INVALID') {
+        const h = hg.value === null ? null : headOf(hg.value), slot = h && h.current ? h.current : null;
+        let raw = null; if (slot) { const g = Store.get(K[slot]); if (!g.ok) return { ok: false, reason: 'KEPT_READ_FAILED' }; raw = g.value; }
+        const rec = JSON.stringify({ kept_at: new Date().toISOString(), class: cls, reason: (b.refusal && b.refusal.reason) || b.reason, voyage_id: b.voyage_id, head: hg.value, slot, save: raw });
+        const w = Store.set(K.KEPT, rec); if (!w.ok) return { ok: false, reason: 'KEPT_WRITE_FAILED', detail: w.error };   // the old save is not given up for a copy that was not made
+        kept = true;
+        const again = Store.get(K.HEAD); if (!again.ok) return { ok: false, reason: 'HEAD_READ_' + again.error, kept };
+        if (again.value !== authorized) return Object.assign(changed(again.value), { kept });   // the head changed while the copy was made: not the head that was confirmed
+      }
+      id = 'nv-' + rnd(8); text = JSON.stringify({ voyage_id: id, current: null, generation: 0, checksum: null, save_version: SAVE_VERSION, saved_at: new Date().toISOString(), writer: W.writer });
     }
-    const id = 'nv-' + rnd(8), head = JSON.stringify({ voyage_id: id, current: null, generation: 0, checksum: null, save_version: SAVE_VERSION, saved_at: new Date().toISOString(), writer: W.writer });
-    const w = Store.set(K.HEAD, head); if (!w.ok) return { ok: false, reason: 'HEAD_WRITE_FAILED', detail: w.error, kept };
-    W.newGameUsed = true; W.stale = true; set('STALE', 'NEW_GAME_PENDING_RELOAD');
-    try { window.sessionStorage.removeItem(SS.REFUSAL); window.sessionStorage.removeItem(SS.FRESH_ONCE); } catch (_) { /* ignore */ }
-    if (opts.reload !== false) setTimeout(() => { try { location.reload(); } catch (_) { /* ignore */ } }, 0);
-    return { ok: true, reason: null, voyage_id: id, kept, reloading: opts.reload !== false };
+    const r = putHead(text, authorized);
+    if (r.outcome === 'VERIFIED') return done(id, kept);
+    if (r.outcome === 'NOT_WRITTEN') { W.ng = null; return { ok: false, reason: 'HEAD_WRITE_FAILED', detail: r.threw ? 'WRITE_EXCEPTION' : 'READBACK_MISMATCH', kept }; }
+    if (r.outcome === 'UNCERTAIN') { W.ng = { text, id, kept, before: authorized }; return { ok: false, reason: 'NEW_GAME_UNCERTAIN', kept }; }
+    W.ng = null; return Object.assign(changed(r.value), { kept });
   }
-  const status = () => ({ state: W.state, reason: W.why, enabled: W.enabled, voyage_id: W.voyage, generation: W.base, saved: W.lastSaved ? Object.assign({}, W.lastSaved) : null, pending: W.pending, stale: W.stale, writer: W.writer });
+  /* What is saved, and separately what is still owed outside the save [stage 3 review, fix 6]:
+       state / reason   the SaveGame publication (a published save stays published whatever becomes of a run record)
+       head             VERIFIED | NOT_WRITTEN | UNCERTAIN: this page's own head writes
+       outbox           VoyageDays.outboxStatus(): { state: NONE | PENDING | FAILED | WRITTEN, reason, owed: [{ txn, kind, state, reason }], last } */
+  const status = () => { let ob = null; try { ob = window.VoyageDays && window.VoyageDays.outboxStatus ? window.VoyageDays.outboxStatus() : null; } catch (_) { ob = null; }
+    return { state: W.state, reason: W.why, enabled: W.enabled, voyage_id: W.voyage, generation: W.base, saved: W.lastSaved ? Object.assign({}, W.lastSaved) : null, pending: W.pending, stale: W.stale, writer: W.writer,
+      head: (W.uncertain || W.headUncertain || W.ng) ? 'UNCERTAIN' : (W.headPending ? 'NOT_WRITTEN' : 'VERIFIED'), outbox: ob }; };
 
   const api = { KEYS: Object.freeze(Object.assign({}, K)), SAVE_VERSION, canonical, sha256, checksum, checkWorld, envelopeProblem, bootRead,
     attach: function () { if (!arguments.length) attach(); }, begin: function () { return arguments.length ? null : begin(); }, atMarker: function () { if (!arguments.length) atMarker(); },

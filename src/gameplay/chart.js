@@ -1612,18 +1612,52 @@
      Run records are never edited or deleted here. */
   const saveCtl = () => { try { const sv = window.VoyageSave; return sv && sv.gating() ? sv : null; } catch (_) { return null; } };
   const owedByRecord = e => !!(BOOT && Array.isArray(BOOT.outbox) && BOOT.outbox.some(o => o && o.txn === e.txn && o.record && o.record.run_id === e.record.run_id));
-  const runOfVoyage = id => { try { return Object.keys(localStorage).filter(k => k.startsWith(RUN_PREFIX)).some(k => { const r = load(k, null); return !!r && r.voyage_id === id; }); } catch (_) { return false; } };
+  /* Is a run record already in its store? EXISTS, ABSENT or UNKNOWN [stage 3 review, fix 3]. A read that throws, an
+     enumeration that throws and a stored record that cannot be read are UNKNOWN, never "absent": a record is written
+     only when its absence has been established, and an existing record is never rewritten or removed. */
+  const runState = id => { try { return localStorage.getItem(RUN_PREFIX + id) != null ? 'EXISTS' : 'ABSENT'; } catch (_) { return 'UNKNOWN'; } };
+  const voyageRunState = id => {
+    let keys; try { keys = Object.keys(localStorage).filter(k => k.startsWith(RUN_PREFIX)); } catch (_) { return 'UNKNOWN'; }
+    let unknown = false;
+    for (let i = 0; i < keys.length; i++) {
+      let raw; try { raw = localStorage.getItem(keys[i]); } catch (_) { unknown = true; continue; }
+      if (raw == null) continue;
+      let r; try { r = JSON.parse(raw); } catch (_) { unknown = true; continue; }
+      if (!r || typeof r !== 'object') { unknown = true; continue; }
+      if (r.voyage_id === id) return 'EXISTS';
+    }
+    return unknown ? 'UNKNOWN' : 'ABSENT';
+  };
+  /* What became of each owed record at the last attempt, apart from the SaveGame's own status [fix 6]:
+       PENDING  not tried, held while a recorded voyage is being brought back (RESTORE_UNSETTLED), or waiting for the
+                generation that owes it to be published (NOT_PUBLISHED)
+       FAILED   could not be written, or may not be: the reason says which (RUN_RECORD_WRITE_FAILED,
+                RUN_RECORD_EXISTENCE_UNKNOWN, STALE_WRITER, a storage read error, OBLIGATION_MISMATCH …)
+     and for the last one that left the outbox: WRITTEN (written and read back) or DEDUPLICATED (it was there already). */
+  const OBSTAT = {}; let OBLAST = null;
+  function outboxStatus() {
+    const owed = OUTBOX.map(e => Object.assign({ txn: e.txn, kind: e.kind }, OBSTAT[e.txn] || { state: 'PENDING', reason: null })), bad = owed.find(o => o.state === 'FAILED');
+    return { state: owed.length ? (bad ? 'FAILED' : 'PENDING') : (OBLAST ? 'WRITTEN' : 'NONE'), reason: bad ? bad.reason : (owed.length ? owed[0].reason : null), owed, last: OBLAST ? Object.assign({}, OBLAST) : null };
+  }
   function flushOutbox() {
     const ctl = saveCtl();
     for (let i = OUTBOX.length - 1; i >= 0; i--) { const e = OUTBOX[i]; if (e.kind !== 'd23_run_record') continue;
-      if (resumeUnsettled && owedByRecord(e)) continue;
-      if (ctl && !ctl.durable(e)) continue;
-      let there = false; try { there = localStorage.getItem(RUN_PREFIX + e.record.run_id) != null; } catch (_) { there = false; }
-      if (!there && e.record.voyage_id) there = runOfVoyage(e.record.voyage_id);
-      if (there && !memoryRuns.some(r => r.run_id === e.record.run_id)) memoryRuns.push(e.record);   // already written (by this voyage, before a reload): listed, never rewritten
-      const ok = there || (memoryRuns.some(r => r.run_id === e.record.run_id) ? save(RUN_PREFIX + e.record.run_id, e.record) : addRun(e.record));
+      const mark = (state, reason) => { OBSTAT[e.txn] = { state, reason }; };
+      if (resumeUnsettled && owedByRecord(e)) { mark('PENDING', 'RESTORE_UNSETTLED'); continue; }
+      // a page that publishes: only when the publication that owes this very record is established now, from storage
+      if (ctl) { let el; try { el = ctl.durable(e); } catch (_) { el = null; } if (!el || el.ok !== true) { mark(el && el.awaiting ? 'PENDING' : 'FAILED', (el && el.reason) || 'ELIGIBILITY_UNKNOWN'); continue; } }
+      const listed = memoryRuns.some(r => r.run_id === e.record.run_id);
+      let there = runState(e.record.run_id);
+      if (there === 'ABSENT' && e.record.voyage_id) there = voyageRunState(e.record.voyage_id);
+      if (there === 'UNKNOWN') { if (!ctl && !listed) memoryRuns.push(e.record); S.d23.saved = false; mark('FAILED', 'RUN_RECORD_EXISTENCE_UNKNOWN'); continue; }   // kept owed; nothing is written over what may be there
+      if (!listed) memoryRuns.push(e.record);                                                  // listed for the comparison view either way
+      let ok = there === 'EXISTS', result = 'DEDUPLICATED';                                    // already written (by this voyage, before a reload): never rewritten
+      if (!ok) { const text = JSON.stringify(e.record); result = 'WRITTEN';
+        try { localStorage.setItem(RUN_PREFIX + e.record.run_id, text); ok = localStorage.getItem(RUN_PREFIX + e.record.run_id) === text; } catch (_) { ok = false; } }
       S.d23.saved = !!ok;
-      if (ok) { OUTBOX.splice(i, 1); if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); } } }   // "Saved" is said when the record IS in its store; one that could not be written stays owed
+      if (!ok) { mark('FAILED', 'RUN_RECORD_WRITE_FAILED'); continue; }
+      OUTBOX.splice(i, 1); delete OBSTAT[e.txn]; OBLAST = { txn: e.txn, kind: e.kind, result };
+      if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); } }   // "Saved" is said when the record IS in its store; one that could not be written stays owed
   }
   function endDay() {
     useDay('d23');
@@ -2223,6 +2257,8 @@
     // [stage 3] The save coordinator calls this after a publication: obligations that publication made durable may go.
     // Unlike the line above it does not end the hold of a restore that is still under way.
     flushDurable: function () { if (!arguments.length) flushOutbox(); },
+    // [stage 3 review, fix 6] read-only: what is still owed outside the save and what became of the last attempt
+    outboxStatus: function () { return outboxStatus(); },
     // The committing actions as the boards call them. Each needs its own decision to be open and not yet taken, so a
     // call from anywhere else can do no more than a click could: it is refused (and says why) or it is that click.
     commands: Object.freeze({ commit: () => commit(), decideRevision: changed => decideRevision(changed === true), commitRoute: () => commitRoute(), endDay: () => endDay() }) };
