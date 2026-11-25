@@ -16,7 +16,9 @@ storage does to it. Every read, write and removal of a key is also logged, to sh
 This is not a player-facing feature: there is no Save or Continue control. VoyageSave.resume(), .request() and
 .newGame({ confirm: true }) are the internal operations stage 4's interface will call.
 
-C1–C10, C12, C15–C18 · O: the run-record outbox, every crash window · R: whole-browser restarts · X: isolation, checksum"""
+C1–C10, C12, C15–C18 · O: the run-record outbox, every crash window · R: whole-browser restarts · X: isolation, checksum
+V: the corrections after the independent source review (head damage, New Game identity, outbox eligibility, uncertain
+   head writes, reconciliation, outbox status, publication validation, world-validator parity)"""
 import json, pathlib, shutil, tempfile, hashlib
 from playwright.sync_api import sync_playwright
 HERE = pathlib.Path(__file__).parent
@@ -94,9 +96,9 @@ RESEARCH = {'voyage.session.vg-old-session': json.dumps({'session_id': 'vg-old-s
 
 with sync_playwright() as p:
     # ══ R · one voyage on a profile on disk; the whole browser is closed three times ═══════════════════
-    prof = tempfile.mkdtemp(prefix='northlight-s3-'); SNAPS = []
+    prof = tempfile.mkdtemp(prefix='northlight-s3-'); SNAPS = []; FAILS = []
     def launch(): cx = p.chromium.launch_persistent_context(prof, viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); cx.add_init_script(FAULT); return cx
-    def keep(pg): SNAPS.extend(pg.evaluate("window.__snaps"))
+    def keep(pg): SNAPS.extend(pg.evaluate("window.__snaps")); FAILS.extend(x for x in pg.evaluate("window.__pub") if x['type'] == 'save_failed')
     cx = launch(); put(cx, {}, RESEARCH)
     pg = page(cx); b0 = boot(pg); s0 = status(pg); io0 = pg.evaluate("window.__io")
     ck('boot on an empty slot: fresh, NO_SAVE, saving enabled; the availability probe used only its own key and no generation, head or kept save was written; no voyage exists before play starts',
@@ -193,6 +195,7 @@ with sync_playwright() as p:
     S_DEC = snap_at(SNAPS, cp='d23_1410_decided'); S_REP = snap_at(SNAPS, cp='d23_1400_report'); S_ROUTE = snap_at(SNAPS, cp='d23_route_committed'); S_END = snap_at(SNAPS, cp='d23_ended'); S_D24 = snap_at(SNAPS, cp='d24_inner_open'); S_MER = snap_at(SNAPS, cp='d23_1800_meridian')
     ck('the voyage left a published generation at every marker it passed (kept, as bytes, for the cases below)', all(x is not None for x in (S_REP, S_DEC, S_MER, S_ROUTE, S_END, S_D24)) and [s['gen'] for s in SNAPS] == sorted(set(s['gen'] for s in SNAPS)), [(s['gen'], s['cp'] or s['scene']) for s in SNAPS])
 
+    ck('in that whole voyage (prologue, Day 23, Day 24, three restarts) no publication failed: the read-only restore validation asked before every write objected to nothing the game itself produced', FAILS == [], FAILS)
     br = p.chromium.launch()
     touched_any = lambda pg: [k for k in pg.evaluate("window.__io.r.concat(window.__io.w, window.__io.x)") if k.startswith('northlight.save')]
     def fresh_from(keys, extra=None): cx = context3(br); put(cx, keys, extra); return cx
@@ -284,12 +287,8 @@ with sync_playwright() as p:
     keys = dict(S2); hh = json.loads(keys[HEAD]); hh['voyage_id'] = 'nv-0000000000000000'; keys[HEAD] = json.dumps(hh); cx, pg, b, s, after, errs = boot_only(keys)
     ck('FOREIGN: the slot the head names is intact but belongs to another voyage than the head: it is not loaded and nothing else is tried', b['mode'] == 'fresh' and b['cls'] == 'FOREIGN' and b['reason'] == 'FOREIGN_GENERATION' and not b['hasSave'] and after == keys and not errs, b); cx.close()
     # ══ unreadable head ═════════════════════════════════════════════════════════════════════════════
-    for label, hv in (('not JSON', '{"voyage_id":'), ('missing', None), ('wrong shape', json.dumps({'voyage_id': VID, 'current': 'C', 'generation': 2}))):
-        keys = dict(S2); keys[HEAD] = hv; cx, pg, b, s, after, errs = boot_only(keys); r = resume3(pg); k = prod(pg); h = json.loads(k[HEAD]) if k[HEAD] else {}
-        ck(f'unreadable head [{label}], both slots of the same voyage: the higher intact generation (2) is used; the boot read itself rewrites nothing; once that voyage is running the head is written again, naming that slot and generation; the slots are byte-identical',
-           b['mode'] == 'resume' and b['head_unreadable'] and b['recovered'] and b['generation'] == 2 and after == keys and r and r['ok'] and h.get('voyage_id') == VID and h.get('generation') == 2 and 'northlight.save.' + h.get('current', '?') == cur_slot(S2) and h.get('checksum') == env_of(S2)['meta']['checksum'] and k[A] == S2[A] and k[B_] == S2[B_] and not errs, (b, r, h))
-        logbook_done = pg.evaluate("Voyage.state.scene"); pg.evaluate("() => { Voyage.state.flags.test_after_head = true; }"); rq = pg.evaluate("VoyageSave.request('manual')")
-        ck(f'unreadable head [{label}]: the next publication is generation 3 in the other slot; the recovered generation is not overwritten', rq['ok'] and rq['generation'] == 3 and prod(pg)[cur_slot(S2)] == S2[cur_slot(S2)], rq); cx.close()
+    # (the three cases that expected the higher intact generation to be RECOVERED when the head is missing or unreadable were
+    #  removed with that behaviour [stage 3 review, fix 1]; the contract that replaces it is checked in V1 below)
     keys = dict(S2); keys[HEAD] = 'garbage'; keys[A] = seal(S2, A, lambda e: e['meta'].__setitem__('voyage_id', 'nv-1111111111111111'), head=False)[A]; cx, pg, b, s, after, errs = boot_only(keys)
     ck('unreadable head, the two slots belong to DIFFERENT voyages: refused (class DAMAGE, HEAD_UNREADABLE), nothing loaded, nothing rewritten', b['mode'] == 'fresh' and b['cls'] == 'DAMAGE' and b['reason'] == 'HEAD_UNREADABLE' and after == keys and not errs, b); cx.close()
     keys = dict(S2); keys[HEAD] = 'garbage'; keys[A] = None; cx, pg, b, s, after, errs = boot_only(keys)
@@ -494,5 +493,162 @@ with sync_playwright() as p:
     ck('X a production envelope placed in the fixture key is not a fixture (no origin mark): the fixture page stays fresh', b['mode'] == 'fresh' and b['reason'] == 'NOT_A_FIXTURE', b); cx.close()
     keys = dict(S2); keys[cur_slot(S2)] = json.dumps(dict(json.loads(S2[cur_slot(S2)]), origin='test-fixture')); cx, pg, b, s, after, errs = boot_only(keys)
     ck('X an envelope with anything added to it (here an origin mark) fails its checksum: damage, and the earlier generation stands in', b['mode'] == 'resume' and b['recovered'] and b['generation'] == 1, b); cx.close()
+    # ══ V · corrections after the independent source review of stage 3 ═══════════════════════════════════════
+    okd = "(r => r === true || !!(r && r.ok === true))"
+    RUNFAULT = "() => { const P = Storage.prototype, s = P.setItem; window.__runFault = true; P.setItem = function (k, v) { if (window.__runFault && String(k).startsWith('voyage.d23.run.')) throw new DOMException('quota', 'QuotaExceededError'); return s.call(this, k, v); }; }"
+    pubs_of = lambda pg: [x['generation'] for x in pg.evaluate("window.__pub") if x['type'] == 'save_published']
+    wrote = lambda pg, key: len([k for k in pg.evaluate("window.__io.w") if k == key])
+    # ── V1 · the head cannot establish what was published: no automatic recovery ─────────────────────────────
+    for label, hv, want in (('missing', None, 'HEAD_MISSING'), ('not JSON', '{"voyage_id":', 'HEAD_UNREADABLE'), ('wrong shape', json.dumps({'voyage_id': VID, 'current': 'C', 'generation': 2}), 'HEAD_UNREADABLE')):
+        keys = dict(S2); keys[HEAD] = hv; cx, pg, b, s, after, errs = boot_only(keys); rs = pg.evaluate("VoyageSave.resume()")
+        ck(f'V1 head {label}, two valid generations of one voyage in the slots: automatic recovery is REFUSED (fresh, class DAMAGE, reason {want}); no generation is chosen from the slot contents, nothing is offered to resume, the slot bytes are untouched, saving is off for the page',
+           b['mode'] == 'fresh' and b['cls'] == 'DAMAGE' and b['reason'] == want and b['head_unreadable'] and not b['hasSave'] and b['generation'] is None and not b['production'] and after == keys and s['state'] == 'DISABLED' and rs['ok'] is False and not errs, (b, rs))
+        sc = playable(pg); pg.wait_for_timeout(700); k_play = prod(pg)
+        ng = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); k = prod(pg); h = json.loads(k[HEAD]) if k[HEAD] else {}
+        ck(f'V1 head {label}: a fresh game is playable there without touching the slot; an explicit, confirmed New Game is still available: it publishes a new voyage with no generation and leaves both old slots byte-identical',
+           sc == 'd22_wheelhouse' and k_play == keys and ng['ok'] and h.get('voyage_id') == ng['voyage_id'] != VID and h.get('current') is None and h.get('generation') == 0 and k[A] == keys[A] and k[B_] == keys[B_] and not pg.errs, (ng, h)); cx.close()
+    cx = fresh_from({}); pg = page(cx); wheelhouse(pg); saved_gen(pg, 1); k_1 = prod(pg)
+    pg.evaluate("() => { window.__fault.set['northlight.save.head'] = { mode: 'throw', n: -1 }; }"); logbook(pg); pg.wait_for_timeout(1200); k_o = prod(pg); pg.close()
+    orphan = json.loads(k_o[B_]); keys = dict(k_o); keys[HEAD] = None; put(cx, keys); pg = page(cx); b = boot(pg)
+    ck('V1 an unpublished higher generation (slot written, head never named it) followed by loss of the head: the orphan is NOT promoted and nothing else is guessed: refused with HEAD_MISSING, slots byte-identical',
+       json.loads(k_o[HEAD])['generation'] == 1 and orphan['meta']['generation'] == 2 and checksum(orphan) == orphan['meta']['checksum'] and b['mode'] == 'fresh' and b['reason'] == 'HEAD_MISSING' and b['cls'] == 'DAMAGE' and not b['hasSave'] and prod(pg) == keys and not pg.errs, b); cx.close()
+    for label, dmg in (('missing', None), ('unreadable', 'x{')):
+        cx = fresh_from(S2); pg = page(cx); ng = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); k_y = prod(pg); pg.close()
+        keys = dict(k_y); keys[HEAD] = dmg; put(cx, keys); pg = page(cx); b = boot(pg); rs = pg.evaluate("VoyageSave.resume()")
+        ck(f'V1 a confirmed New Game replaced voyage X (both slots still hold X); before the new voyage\'s first save its head goes {label}: the replaced voyage is NOT resurrected: fresh, class DAMAGE, nothing to resume, slots byte-identical',
+           ng['ok'] and json.loads(k_y[HEAD])['voyage_id'] != VID and json.loads(k_y[A])['meta']['voyage_id'] == VID and b['mode'] == 'fresh' and b['cls'] == 'DAMAGE' and b['reason'] in ('HEAD_MISSING', 'HEAD_UNREADABLE') and not b['hasSave'] and b['voyage_id'] is None and rs['ok'] is False and prod(pg) == keys and pg.evaluate("Voyage.state.started") is False, (b, rs)); cx.close()
+    keys = {HEAD: 'garbage'}; cx, pg, b, s, after, errs = boot_only(keys)
+    ck('V1 an unreadable head with nothing in either slot is still not "no save": refused (HEAD_UNREADABLE), nothing rewritten', b['mode'] == 'fresh' and b['reason'] == 'HEAD_UNREADABLE' and b['cls'] == 'DAMAGE' and after == {A: None, B_: None, HEAD: 'garbage', KEPT: None} and s['state'] == 'DISABLED', b); cx.close()
+    keys = dict(S2); keys[cur_slot(S2)] = keys[cur_slot(S2)][:500]; cx, pg, b, s, after, errs = boot_only(keys)
+    ck('V1 the readable-head fallback is unchanged: head intact, its generation truncated, the earlier generation of the same voyage stands in', b['mode'] == 'resume' and b['recovered'] and b['generation'] == 1 and b['voyage_id'] == VID and after == keys, b); cx.close()
+    # ── V2 · New Game replaces only the head this page was authorized to replace ───────────────────────────────
+    cx = fresh_from(S2); pa = page(cx); pb = page(cx); ra = resume3(pa); rb = resume3(pb)
+    na = pa.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); pa.close(); pa = page(cx); wheelhouse(pa); saved_gen(pa, 1); k_y = prod(pa); all_y = stored(pa)
+    nb = pb.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); nb2 = pb.evaluate("VoyageSave.newGame({ confirm: true, reload: false })")
+    ck('V2 page A replaces voyage X by a confirmed New Game and saves voyage Y; page B, still showing X, then confirms a New Game: REFUSED (it is a stale writer); it writes nothing and voyage Y, its head and its generation are byte-identical; asked again, refused again',
+       na['ok'] and json.loads(k_y[HEAD])['voyage_id'] == na['voyage_id'] and json.loads(k_y[HEAD])['generation'] == 1 and nb['ok'] is False and nb['reason'] in ('STALE_WRITER', 'VOYAGE_REPLACED') and nb2['ok'] is False and prod(pb) == k_y and [k for k in pb.evaluate("window.__io.w") if k in PROD] == [], (na, nb, nb2)); cx.close()
+    cx = fresh_from(S2); pb = page(cx); rb = resume3(pb)
+    pb.evaluate("([keys, names]) => { names.forEach(k => { if (keys[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, keys[k]); }); }", [k_y, PROD]); w0 = len(pb.evaluate("window.__io.w")); sb = status(pb)
+    nb = pb.evaluate("VoyageSave.newGame({ confirm: true, reload: false })")
+    ck('V2 the same without any storage event delivered (page B does not yet know it is stale): the head it would replace is not the head it was showing: refused as VOYAGE_REPLACED; nothing written; voyage Y byte-identical',
+       sb['stale'] is False and nb['ok'] is False and nb['reason'] == 'VOYAGE_REPLACED' and prod(pb) == k_y and len(pb.evaluate("window.__io.w")) == w0, (sb, nb)); cx.close()
+    cx = fresh_from(S2); p1 = page(cx); r1 = resume3(p1); p1.evaluate("() => { Voyage.state.flags.adv = true; }"); q1 = p1.evaluate("VoyageSave.request('manual')"); k_3 = prod(p1); cx.close()
+    cx = fresh_from(S2); pb = page(cx); rb = resume3(pb); pb.evaluate("([keys, names]) => { names.forEach(k => { if (keys[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, keys[k]); }); }", [k_3, PROD]); w0 = len(pb.evaluate("window.__io.w"))
+    nb = pb.evaluate("VoyageSave.newGame({ confirm: true, reload: false })")
+    ck('V2 another page advanced the SAME voyage (generation 3) before the confirmed replacement: refused as ADVANCED_ELSEWHERE: the confirmation was given for generation 2; the newer save is byte-identical',
+       q1['ok'] and json.loads(k_3[HEAD])['generation'] == 3 and nb['ok'] is False and nb['reason'] == 'ADVANCED_ELSEWHERE' and prod(pb) == k_3 and len(pb.evaluate("window.__io.w")) == w0, nb); cx.close()
+    cx = fresh_from(S2); pg = page(cx); pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: -1 }; }"); w0 = len(pg.evaluate("window.__io.w"))
+    n1 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); w1 = len(pg.evaluate("window.__io.w")); pg.evaluate("() => { window.__fault.get = {}; }"); k_mid = prod(pg)
+    n2 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); n3 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })")
+    ck('V2 the head cannot be read when the replacement is asked for: that is not permission: refused with the read error, nothing written, the save byte-identical; the refusal did not use up the operation: once storage reads again the same page\'s confirmed New Game succeeds, and only then is it single-use',
+       n1['ok'] is False and n1['reason'] == 'HEAD_READ_READ_EXCEPTION' and w1 == w0 and k_mid == S2 and n2['ok'] and n3 == {'ok': False, 'reason': 'ALREADY_USED'} and json.loads(prod(pg)[HEAD])['voyage_id'] == n2['voyage_id'], (n1, n2, n3)); cx.close()
+    keys = seal(S2, cur_slot(S2), lambda e: e.__setitem__('save_version', 2)); cx = fresh_from(keys); pg = page(cx); b = boot(pg)
+    elsewhere = json.dumps({'voyage_id': 'nv-4444444444444444', 'current': None, 'generation': 0, 'checksum': None, 'save_version': 1, 'saved_at': '2026-01-01T00:00:00.000Z', 'writer': 'w-elsewhere'})
+    pg.evaluate("([kk, hk, hv]) => { const P = Storage.prototype, s = P.setItem; P.setItem = function (k, v) { const r = s.call(this, k, v); if (k === kk) s.call(this, hk, hv); return r; }; }", [KEPT, HEAD, elsewhere])
+    ng = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); k = prod(pg)
+    ck('V2 a kept copy is needed (the save was refused as incompatible) and the head changes while that copy is written: the head is checked AGAIN before the replacement is published: refused; the other writer\'s head stands',
+       b['cls'] == 'INCOMPATIBLE' and ng['ok'] is False and ng['reason'] in ('VOYAGE_REPLACED', 'HEAD_CHANGED') and k[HEAD] == elsewhere and k[A] == keys[A] and k[B_] == keys[B_], ng); cx.close()
+    # ── V4 · a head whose write could not be confirmed is neither "written" nor "another voyage" ───────────────
+    cx = fresh_from({}); pg = page(cx, fault={'get': {HEAD: {'n': 1, 'skip': 2}}}); begin(pg); pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(300)
+    s_a = status(pg); h_a = prod(pg)[HEAD]; vid = events(pg, 'session_start')[0].get('voyage_id')
+    pg.click('#ambient .amb-x'); pg.wait_for_function("VoyageSave.status().generation >= 1 || VoyageSave.status().stale", timeout=20000); pg.wait_for_timeout(300); s_b = status(pg); k = prod(pg)
+    ck('V4 Start: the generation-zero head is written but its confirmation read fails: reported as uncertain (FAILED, HEAD_UNCERTAIN), not as written and not as failed; the head in storage is this page\'s own',
+       s_a['state'] == 'FAILED' and s_a['reason'] == 'HEAD_UNCERTAIN' and h_a is not None and json.loads(h_a)['voyage_id'] == vid and json.loads(h_a)['writer'] == s_a['writer'] and json.loads(h_a)['generation'] == 0, (s_a, h_a))
+    ck('V4 … at the first publication the uncertain head is reconciled from storage: it IS this writer\'s own head, so the page is not made a stale writer by its own write: generation 1 of the same voyage is published',
+       s_b['state'] == 'SAVED' and s_b['stale'] is False and s_b['generation'] == 1 and json.loads(k[HEAD])['voyage_id'] == vid and env_of(k)['meta']['voyage_id'] == vid and pubs_of(pg) == [1] and not pg.errs, (s_b, pg.errs)); cx.close()
+    cx = fresh_from({}); pg = page(cx, fault={'set': {HEAD: {'mode': 'throw', 'n': 1}}}); begin(pg); pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(300); s_a = status(pg); h_a = prod(pg)[HEAD]
+    pg.click('#ambient .amb-x'); pg.wait_for_function("VoyageSave.status().generation >= 1 || VoyageSave.status().stale", timeout=20000); pg.wait_for_timeout(300); s_b = status(pg)
+    ck('V4 Start: the head write definitely failed (setItem threw and the head reads back absent): reported as not written; the first publication writes slot and head; generation 1 is published', s_a['state'] == 'FAILED' and s_a['reason'] == 'HEAD_WRITE_EXCEPTION' and h_a is None and s_b['state'] == 'SAVED' and s_b['generation'] == 1 and not s_b['stale'], (s_a, s_b)); cx.close()
+    cx = fresh_from({}); pg = page(cx, fault={'get': {HEAD: {'n': 1, 'skip': 2}}}); begin(pg); pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(300)
+    pg.evaluate("([hk, hv]) => { localStorage.setItem(hk, hv); }", [HEAD, elsewhere]); pg.click('#ambient .amb-x'); pg.wait_for_function("VoyageSave.status().generation >= 1 || VoyageSave.status().stale", timeout=20000); s_b = status(pg)
+    ck('V4 Start uncertain, and by the first publication the head belongs to ANOTHER voyage: then, and only then, the page is a stale writer (VOYAGE_REPLACED); nothing is written', s_b['stale'] and s_b['reason'] == 'VOYAGE_REPLACED' and prod(pg) == {A: None, B_: None, HEAD: elsewhere, KEPT: None}, s_b); cx.close()
+    cx = fresh_from(S2); pg = page(cx); pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }; }")
+    n1 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); h1 = prod(pg)[HEAD]; n2 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); h2 = prod(pg)[HEAD]; n3 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })")
+    ck('V4 confirmed New Game: the replacement head is written but its confirmation read fails: the answer is NEW_GAME_UNCERTAIN (not a failure); asked again, storage is read first: the replacement IS there, so it is confirmed with the SAME voyage id and NO second replacement is issued (the head key was written once); then single-use',
+       n1['ok'] is False and n1['reason'] == 'NEW_GAME_UNCERTAIN' and h1 is not None and json.loads(h1)['voyage_id'] != VID and n2['ok'] and n2['voyage_id'] == json.loads(h1)['voyage_id'] and h2 == h1 and wrote(pg, HEAD) == 1 and n3 == {'ok': False, 'reason': 'ALREADY_USED'}, (n1, n2, wrote(pg, HEAD))); cx.close()
+    cx = fresh_from(S2); pg = page(cx); pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }; window.__fault.set['northlight.save.head'] = { mode: 'drop', n: 1 }; }")
+    n1 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); h1 = prod(pg)[HEAD]; n2 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); h2 = prod(pg)[HEAD]
+    ck('V4 confirmed New Game uncertain, and in fact NOT written (the old head still stands): asked again it is found not written and the same replacement is written once; one new voyage', n1['ok'] is False and n1['reason'] == 'NEW_GAME_UNCERTAIN' and h1 == S2[HEAD] and n2['ok'] and json.loads(h2)['voyage_id'] == n2['voyage_id'] and prod(pg)[A] == S2[A] and prod(pg)[B_] == S2[B_], (n1, n2)); cx.close()
+    cx = fresh_from(S2); pg = page(cx); pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }; }")
+    n1 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })"); pg.evaluate("([hk, hv]) => { localStorage.setItem(hk, hv); }", [HEAD, elsewhere]); n2 = pg.evaluate("VoyageSave.newGame({ confirm: true, reload: false })")
+    ck('V4 confirmed New Game uncertain, and meanwhile ANOTHER writer replaced the head: refused; no second replacement over the other voyage', n1['reason'] == 'NEW_GAME_UNCERTAIN' and n2['ok'] is False and prod(pg)[HEAD] == elsewhere, (n1, n2)); cx.close()
+    # ── V5 · an uncertain publication is settled against the head AND the slot before anything else ────────────
+    def uncertain_page():
+        cx = fresh_from({}); pg = page(cx); wheelhouse(pg); saved_gen(pg, 1); k_1 = prod(pg)
+        pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }; }"); logbook(pg); pg.wait_for_timeout(1200)
+        return cx, pg, k_1, prod(pg), status(pg)
+    cx, pg, k_1, k_u, s = uncertain_page(); rq = pg.evaluate("VoyageSave.request('manual')"); s2 = status(pg)
+    ck('V5 head written, confirmation unread (PUBLICATION_UNCERTAIN); retry with UNCHANGED gameplay state: storage is read, head and slot agree with the uncertain publication (voyage, generation, checksum, writer, bytes, envelope), generation 2 is adopted and logged once, and NOTHING further is written: the unchanged state is not published a second time as generation 3',
+       s['state'] == 'FAILED' and s['reason'] == 'PUBLICATION_UNCERTAIN' and rq['ok'] and pubs_of(pg) == [1, 2] and s2['state'] == 'SAVED' and s2['generation'] == 2 and prod(pg) == k_u, (rq, pubs_of(pg), s2)); cx.close()
+    cx, pg, k_1, k_u, s = uncertain_page(); pg.evaluate("() => { Voyage.state.flags.later = true; }"); rq = pg.evaluate("VoyageSave.request('manual')"); k = prod(pg)
+    ck('V5 retry after further gameplay changes: generation 2 is adopted first, then the new state is published as generation 3 into the other slot; generation 2 is not overwritten', rq['ok'] and rq['generation'] == 3 and pubs_of(pg) == [1, 2, 3] and k[B_] == k_u[B_] and json.loads(k[HEAD])['current'] == 'A', (rq, pubs_of(pg))); cx.close()
+    cx, pg, k_1, k_u, s = uncertain_page()
+    swapped = seal(k_u, B_, lambda e: e['engine']['flags'].__setitem__('not_what_was_published', True), head=False)[B_]
+    pg.evaluate("([k, v]) => { localStorage.setItem(k, v); }", [B_, swapped]); pg.evaluate("() => { Voyage.state.flags.later = true; }"); rq = pg.evaluate("VoyageSave.request('manual')"); k = prod(pg); od = pg.evaluate("VoyageSave.status()")
+    ck('V5 the target slot no longer holds what was published (an intact envelope of the same voyage and generation, other content): generation 2 is NOT adopted from the in-memory envelope (no save_published for it); the only healthy generation (1, slot A) is byte-identical; the new state is published as generation 3 into the mismatched slot',
+       rq['ok'] and pubs_of(pg) == [1, 3] and k[A] == k_1[A] and json.loads(k[HEAD])['generation'] == 3 and json.loads(k[HEAD])['current'] == 'B' and env_of(k)['engine']['flags'].get('later') is True and 'not_what_was_published' not in env_of(k)['engine']['flags'], (rq, pubs_of(pg))); cx.close()
+    for label, hv, want in (('advanced the same voyage', lambda h: dict(h, generation=h['generation'] + 3, writer='w-elsewhere'), 'ADVANCED_ELSEWHERE'), ('replaced the voyage', lambda h: json.loads(elsewhere), 'VOYAGE_REPLACED')):
+        cx, pg, k_1, k_u, s = uncertain_page(); nh = json.dumps(hv(json.loads(k_u[HEAD]))); pg.evaluate("([hk, hv]) => { localStorage.setItem(hk, hv); }", [HEAD, nh]); w0 = len(pg.evaluate("window.__io.w"))
+        pg.evaluate("() => { Voyage.state.flags.later = true; }"); rq = pg.evaluate("VoyageSave.request('manual')"); k = prod(pg)
+        ck(f'V5 uncertain, and another writer {label} meanwhile: the page becomes a stale writer ({want}); it adopts nothing and writes nothing; both slots byte-identical', rq['ok'] is False and rq['state'] == 'STALE' and rq['reason'] == want and pubs_of(pg) == [1] and k[HEAD] == nh and k[A] == k_u[A] and k[B_] == k_u[B_] and len(pg.evaluate("window.__io.w")) == w0, rq); cx.close()
+    cx = fresh_from({}); pg = page(cx); wheelhouse(pg); saved_gen(pg, 1)
+    pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }; Voyage.state.flags.blip = true; }"); r1 = pg.evaluate("VoyageSave.request('manual')")
+    pg.evaluate("() => { delete Voyage.state.flags.blip; }"); r2 = pg.evaluate("VoyageSave.request('manual')"); k = prod(pg); s = status(pg)
+    ck('V5 the unchanged-state shortcut cannot hide an unsettled publication: generation 2 (with a change) is uncertain, the game then returns to exactly the state of generation 1; the request does NOT answer "unchanged, saved": it settles generation 2 first and then publishes the current state as generation 3; head, status and game agree',
+       r1['ok'] is False and r1['reason'] == 'PUBLICATION_UNCERTAIN' and r2['ok'] and pubs_of(pg) == [1, 2, 3] and s['generation'] == 3 and json.loads(k[HEAD])['generation'] == 3 and 'blip' not in env_of(k)['engine']['flags'], (r1, r2, pubs_of(pg))); cx.close()
+    # ── V7 · nothing is published that the restore contract would refuse ───────────────────────────────────────
+    cx = fresh_from({}); pg = page(cx); wheelhouse(pg); saved_gen(pg, 1); k_1 = prod(pg)
+    pg.evaluate("() => { Voyage.state.visited['d99_nowhere'] = true; }"); rq = pg.evaluate("VoyageSave.request('manual')"); s = status(pg); k_bad = prod(pg); fl = events(pg, 'save_failed')
+    pg.evaluate("() => { delete Voyage.state.visited['d99_nowhere']; Voyage.state.flags.fine = true; }"); rq2 = pg.evaluate("VoyageSave.request('manual')")
+    ck('V7 the game state names a scene the content does not have (the serializer writes it; the restore validation would refuse the record): publication is refused BEFORE any write (FAILED, VALIDATION, the reason logged), the slot and head are byte-identical; once the state is restorable again it is published',
+       rq['ok'] is False and rq['reason'] == 'VALIDATION' and s['state'] == 'FAILED' and k_bad == k_1 and len(fl) == 1 and fl[0]['reason'] == 'VALIDATION' and 'unknown scene' in ' '.join(fl[0].get('errors', [])) and rq2['ok'] and rq2['generation'] == 2, (rq, s, fl)); cx.close()
+    cx = fresh_from({}); pg = page(cx); wheelhouse(pg); saved_gen(pg, 1); k_1 = prod(pg)
+    pg.evaluate("() => { Voyage.state.guide = { id: 'no_such_prompt', scene: 'd22_wheelhouse', target: null }; }"); rq = pg.evaluate("VoyageSave.request('manual')")
+    ck('V7 the same for a guidance step that names no prompt of the content: refused before any write', rq['ok'] is False and rq['reason'] == 'VALIDATION' and prod(pg) == k_1, rq); cx.close()
+    # ── the two world validators agree ─────────────────────────────────────────────────────────────────────────
+    cx = fresh_from({}); pg = page(cx)
+    par = pg.evaluate("""() => { const ok = { hold2: 'LATENT_SLACK', roll: 0.123, seed: 42, seedFixed: false, source: 'seed' }, w = (o) => Object.assign({}, ok, o), del = k => { const x = w({}); delete x[k]; return x; };
+      const list = [ok, w({ hold2: 'NOMINAL_TENSION', roll: 1, seed: 0, seedFixed: true, source: 'manual' }), w({ roll: 0 }), w({ seed: 999999999 }), null, undefined, [], 'x', 5, {}, w({ hold2: 'X' }), w({ seed: -1 }), w({ seed: 1.5 }), w({ seed: '1' }), w({ seed: 1000000000 }), w({ roll: 2 }), w({ roll: -0.1 }), w({ roll: 0.12345 }), w({ roll: NaN }), w({ roll: '0.1' }),
+        w({ source: 'x' }), w({ seedFixed: 'yes' }), del('hold2'), del('roll'), del('seed'), del('seedFixed'), del('source'), w({ hidden: { hold2: 'LATENT_SLACK' } }), w({ key: 'Hold 2 LATENT_SLACK' })];
+      const a = list.map(x => VoyageBoot.checkWorld(x)), b = list.map(x => VoyageSave.checkWorld(x)); return { same: JSON.stringify(a) === JSON.stringify(b), valid: a.slice(0, 4), invalid: a.slice(4).filter(x => x === null).length, n: list.length }; }""")
+    ck(f'the two world validators (boot.js, used by the fixture path and the restore driver; save.js, used by the boot read and every publication) give the same verdict on {par["n"]} world blocks, 4 valid and {par["n"] - 4} invalid', par['same'] and par['valid'] == [None] * 4 and par['invalid'] == 0, par); cx.close()
+    # ── V3 / V6 · the run record leaves the page only when its publication is established NOW ─────────────────────
+    def owed_page(extra_js=None):
+        """Day 23 ends on a page resumed from the route marker; d23_ended is published; the run-record store refuses the record."""
+        cx = fresh_from(S_ROUTE); pg = page(cx); r = resume3(pg, 1200); pg.evaluate(RUNFAULT)
+        if extra_js: pg.evaluate(extra_js)
+        to_end(pg); pg.wait_for_timeout(500); return cx, pg
+    cx, pg = owed_page(); a = snap(pg); s = status(pg); ob = s.get('outbox') or {}
+    ck('V6 the save is published (save_published at d23_ended, status naming that generation) while the run record could not be written: the two are reported separately: status().outbox says FAILED with the reason RUN_RECORD_WRITE_FAILED and lists the obligation; it is not hidden behind the checkpoint status',
+       s['saved']['checkpoint'] == 'd23_ended' and a['runs'] == [] and len(a['outbox']) == 1 and ob.get('state') == 'FAILED' and ob.get('reason') == 'RUN_RECORD_WRITE_FAILED' and [o['txn'] for o in ob.get('owed', [])] == ['d23:end'] and a['days']['d23']['saved'] is False, (s,))
+    pg.evaluate("() => { window.__runFault = false; }"); rq = pg.evaluate("VoyageSave.request('manual')"); b_ = snap(pg); s = status(pg); ob = s.get('outbox') or {}
+    ck('V6 … a later request retries the owed record (the save itself is not republished: nothing of the game changed): it is written once, verified, and the outbox status says WRITTEN; the obligation is cleared and Day 23 marked saved',
+       len(b_['runs']) == 1 and b_['outbox'] == [] and b_['days']['d23']['saved'] is True and ob.get('state') == 'WRITTEN' and (ob.get('last') or {}).get('result') == 'WRITTEN' and json.loads(stored(pg)[b_['runs'][0]])['voyage_id'] == VID, (rq, ob)); cx.close()
+    for label, mk, want in (('another page REPLACED the voyage', lambda h: json.loads(elsewhere), 'VOYAGE_REPLACED'), ('another page ADVANCED the same voyage', lambda h: dict(h, generation=h['generation'] + 2, writer='w-elsewhere'), 'ADVANCED_ELSEWHERE')):
+        cx, pg = owed_page(); k_e = prod(pg); nh = json.dumps(mk(json.loads(k_e[HEAD]))); pg.evaluate("([hk, hv]) => { localStorage.setItem(hk, hv); window.__runFault = false; }", [HEAD, nh]); s0 = status(pg)
+        fl = pg.evaluate("(() => { VoyageDays.flushDurable(); return " + RUNS_JS + "; })()"); pg.evaluate("VoyageSave.request('manual')"); a = snap(pg); s = status(pg); ob = s.get('outbox') or {}
+        ck(f'V3 after the publication that owes the record, {label}; no storage event has reached this page (it does not know it is stale): the flush reads the head before writing, finds it is no longer the head this page published, and writes NO run record; the obligation is kept, the page is a stale writer ({want}), the outbox status says why',
+           s0['stale'] is False and fl == [] and a['runs'] == [] and len(a['outbox']) == 1 and s['stale'] and s['reason'] == want and ob.get('state') == 'FAILED' and ob.get('reason') == 'STALE_WRITER' and prod(pg)[HEAD] == nh, (s0['stale'], fl, s, ob)); cx.close()
+    owed_rec = json.loads(S_END[cur_slot(S_END)])['outbox'][0]['record']; rk = 'voyage.d23.run.' + owed_rec['run_id']; rbody = json.dumps(owed_rec)
+    cx = fresh_from(S_END, {rk: rbody}); pg = page(cx); pg.evaluate("k => { window.__fault.get[k] = { n: -1 }; }", rk); r = resume3(pg, 1500); to_end(pg); pg.wait_for_timeout(500); a = snap(pg); ob = status(pg).get('outbox') or {}
+    ck('V3 the run record of this voyage is ALREADY in its store but reading it throws: an unreadable record is not an absent one: nothing is written (the record key is never written), the obligation is kept, the outbox status says FAILED, RUN_RECORD_EXISTENCE_UNKNOWN; the original record is byte-identical',
+       r['ok'] and wrote(pg, rk) == 0 and len(a['outbox']) == 1 and a['days']['d23']['saved'] is False and ob.get('state') == 'FAILED' and ob.get('reason') == 'RUN_RECORD_EXISTENCE_UNKNOWN' and stored(pg)[rk] == rbody, (wrote(pg, rk), ob))
+    pg.evaluate("() => { window.__fault.get = {}; }"); pg.evaluate("VoyageSave.request('manual')"); b_ = snap(pg); ob = status(pg).get('outbox') or {}
+    ck('V3 … once storage reads again the record is found and the obligation is cleared by deduplication WITHOUT rewriting it: still never written by this page, byte-identical', wrote(pg, rk) == 0 and b_['outbox'] == [] and b_['days']['d23']['saved'] is True and (ob.get('last') or {}).get('result') == 'DEDUPLICATED' and stored(pg)[rk] == rbody and pg.evaluate(RUNS_JS) == [rk], (ob,)); cx.close()
+    ok_ = 'voyage.d23.run.vg-some-other-session'; obody = json.dumps(dict(owed_rec, run_id='vg-some-other-session'))
+    cx = fresh_from(S_END, {ok_: obody}); pg = page(cx); pg.evaluate("() => { const k0 = Object.keys; window.__enumFault = true; Object.keys = function (o) { if (window.__enumFault && o === window.localStorage) throw new DOMException('insecure', 'SecurityError'); return k0(o); }; }")
+    r = resume3(pg, 1500); to_end(pg); pg.wait_for_timeout(500); pg.evaluate("() => { window.__enumFault = false; }"); a = snap(pg); ob = status(pg).get('outbox') or {}; runs1 = pg.evaluate(RUNS_JS)   # (the fault is lifted only for this test's own look at the page; nothing is flushed until the request below)
+    ck('V3 the record of this voyage is stored under another play-session key and the enumeration of the store fails: the voyage-identity check is UNKNOWN, not "absent": no second record is written, the obligation is kept and the reason exposed',
+       runs1 == [ok_] and len(a['outbox']) == 1 and ob.get('state') == 'FAILED' and ob.get('reason') == 'RUN_RECORD_EXISTENCE_UNKNOWN' and stored(pg)[ok_] == obody, (runs1, ob))
+    pg.evaluate("VoyageSave.request('manual')"); b_ = snap(pg)
+    ck('V3 … when the store can be enumerated again the existing record deduplicates the obligation; nothing was rewritten', pg.evaluate(RUNS_JS) == [ok_] and b_['outbox'] == [] and stored(pg)[ok_] == obody and wrote(pg, ok_) == 0, pg.evaluate(RUNS_JS))
+    d_same = pg.evaluate(okd + "(VoyageSave.durable({ kind: 'd23_run_record', txn: 'd23:end', record: " + json.dumps(owed_rec) + " }))")
+    d_new = pg.evaluate(okd + "(VoyageSave.durable({ kind: 'd23_run_record', txn: 'd23:end', record: " + json.dumps(dict(owed_rec, run_id='vg-a-new-session', cargo='SOMETHING_ELSE')) + " }))")
+    d_raw = pg.evaluate("VoyageSave.durable({ kind: 'd23_run_record', txn: 'd23:end', record: " + json.dumps(dict(owed_rec, run_id='vg-a-new-session')) + " })")
+    ck('V3 a NEWLY created obligation is not authorized merely because the published save contains the same transaction id: the published obligation itself is eligible; another record under that id (same voyage, another play session) is refused as OBLIGATION_MISMATCH',
+       d_same is True and d_new is False and isinstance(d_raw, dict) and d_raw.get('reason') == 'OBLIGATION_MISMATCH', (d_same, d_new, d_raw)); cx.close()
+    cx = fresh_from(S_END); pg = page(cx); r = resume3(pg, 1500); to_end(pg); pg.wait_for_timeout(400); pg.evaluate("k => { window.__fault.get[k] = { n: -1 }; }", cur_slot(S_END))
+    d_unk = pg.evaluate("VoyageSave.durable({ kind: 'd23_run_record', txn: 'd23:end', record: " + json.dumps(owed_rec) + " })")
+    ck('V3 eligibility is refused when the published generation cannot be read (unknown storage state is not permission)', isinstance(d_unk, dict) and d_unk.get('ok') is False and 'SLOT_READ' in str(d_unk.get('reason')), d_unk); cx.close()
     br.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
