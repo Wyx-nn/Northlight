@@ -266,16 +266,16 @@
      storage (settle) before this page publishes, flushes an owed record, or replaces a voyage again. */
   const rnd = n => { const a = new Uint8Array(n); try { window.crypto.getRandomValues(a); } catch (_) { for (let i = 0; i < n; i++) a[i] = (Date.now() + i * 7919 + Math.floor(performance.now() * 1000)) & 255; } return Array.from(a).map(x => ('0' + x.toString(36)).slice(-2)).join('').slice(0, n * 2); };
   const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headRaw: null, headPending: false, headUncertain: null, ng: null,
-    state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
+    state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, failErrors: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
   const V = () => window.Voyage, B = () => window.VoyageBoot || {};
   const log = (type, data) => { try { if (V() && V().state.started) V().log.log(type, data); } catch (_) { /* the log never stops a save */ } };
   const stateCanon = st => canonical(STATE_KEYS.reduce((o, k) => { o[k] = k === 'cursor' ? { kind: st.cursor.kind, scene: st.cursor.scene, list: st.cursor.list || null, checkpoint: st.cursor.checkpoint || null } : st[k]; return o; }, {}));
   const set = (state, why) => { W.state = state; W.why = why || null; };
   const fail = (why, extra) => {
-    set('FAILED', why); W.failWhy = why;
+    set('FAILED', why); W.failWhy = why; W.failErrors = extra && Array.isArray(extra.errors) ? extra.errors.slice() : null;
     const key = why + '|' + W.base;
     if (W.lastFail !== key) { W.lastFail = key; log('save_failed', Object.assign({ voyage_id: W.voyage, reason: why, base_generation: W.base }, extra || {})); }
-    return { ok: false, state: 'FAILED', reason: why };
+    return W.failErrors ? { ok: false, state: 'FAILED', reason: why, errors: W.failErrors.slice() } : { ok: false, state: 'FAILED', reason: why };   // `errors`: what the validation objected to, owner by owner
   };
   function goStale(why) { W.stale = true; set('STALE', why); if (W.lastFail !== 'STALE') { W.lastFail = 'STALE'; log('save_failed', { voyage_id: W.voyage, reason: why, base_generation: W.base, stale_writer: true }); } return { ok: false, state: 'STALE', reason: why }; }
   const usableNow = () => W.attached && W.enabled && !W.stale && !!W.voyage;
@@ -346,7 +346,7 @@
     const r = V().saveState();
     if (!r.ok) { if (r.reason === 'NOT_AT_CHECKPOINT') { W.pending = true; if (W.failWhy) set('FAILED', W.failWhy); else set('DEFERRED', r.why || r.reason); return { ok: false, state: 'DEFERRED', reason: r.why || r.reason }; } return fail('SERIALIZER_' + r.reason); }   // a publication that failed stays the status until one succeeds: waiting for a checkpoint does not hide it
     const canon = stateCanon(r.state);
-    if (canon === W.lastCanon) { W.pending = false; if (!W.failWhy && (W.state === 'DEFERRED' || W.state === 'UNSAVED')) set(W.lastSaved ? 'SAVED' : 'UNSAVED', null); return { ok: true, state: W.state, reason: null, unchanged: true }; }
+    if (canon === W.lastCanon) { W.pending = false; W.failWhy = null; W.failErrors = null; W.lastFail = null; if (W.state === 'DEFERRED' || W.state === 'UNSAVED' || W.state === 'FAILED') set(W.lastSaved ? 'SAVED' : 'UNSAVED', null); return { ok: true, state: W.state, reason: null, unchanged: true }; }   // the game is exactly what is published: an earlier failure no longer describes anything
     W.busy = true; const was = W.state; set('PUBLISHING', null);
     try {
       // 3 · writer rules: the head in storage must still be, to the character, the head this page read or wrote
@@ -364,8 +364,10 @@
       const env = toEnvelope(st, { voyage_id: W.voyage, generation: gen, saved_at: new Date().toISOString(), saved_by: kind === 'manual' ? 'manual' : 'auto', play_session: V().log.session, lang_at_save: V().settings.lang },
         { build: V().content.meta.build, campaign_schema: (window.VoyageCampaign || {}).VERSION });
       const ep = envelopeProblem(env) || (checkWorld(env.world) ? 'WORLD' : null); if (ep) return fail('ENVELOPE_' + ep);
-      // the engine's own half of the restore validation, read-only, on the record as the boot read would hand it over
-      // (cursor, checkpoint id, scenes, guidance, authority, the world of this page). Nothing is written if it objects.
+      // the complete restore validation, read-only, on the candidate as the boot read would hand it over: the engine's
+      // part (cursor, checkpoint id, scenes, guidance, authority, clock, the world of this page) and each owner's
+      // (days with ledger and outbox, cards, the Campaign State). A valid checksum says the bytes are whole, not
+      // that the game could be brought back from them. Nothing is written if anything objects.
       if (typeof V().publishProblems !== 'function') return fail('VALIDATION', { errors: ['no validator'] });
       const vp = V().publishProblems(toRecord(env)); if (vp.length) return fail('VALIDATION', { errors: vp.slice(0, 6) });
       // 4 · into the slot that is NOT the generation being kept (the one this page loaded or last published)
@@ -388,7 +390,7 @@
   }
   function committed(slot, gen, canon, env, kind, headText) {
     const fresh = env.transactions.map(e => e.id).filter(id => !W.txns[id]);
-    W.base = gen; W.keep = { slot, generation: gen }; W.headRaw = headText; W.headPending = false; W.headUncertain = null; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null;
+    W.base = gen; W.keep = { slot, generation: gen }; W.headRaw = headText; W.headPending = false; W.headUncertain = null; W.uncertain = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null; W.failErrors = null;
     env.transactions.forEach(e => { W.txns[e.id] = true; });
     W.lastSaved = { generation: gen, checkpoint: env.cursor.checkpoint || null }; set('SAVED', null);
     try { window.sessionStorage.removeItem(SS.REFUSAL); } catch (_) { /* ignore */ }
@@ -546,7 +548,7 @@
        head             VERIFIED | NOT_WRITTEN | UNCERTAIN: this page's own head writes
        outbox           VoyageDays.outboxStatus(): { state: NONE | PENDING | FAILED | WRITTEN, reason, owed: [{ txn, kind, state, reason }], last } */
   const status = () => { let ob = null; try { ob = window.VoyageDays && window.VoyageDays.outboxStatus ? window.VoyageDays.outboxStatus() : null; } catch (_) { ob = null; }
-    return { state: W.state, reason: W.why, enabled: W.enabled, voyage_id: W.voyage, generation: W.base, saved: W.lastSaved ? Object.assign({}, W.lastSaved) : null, pending: W.pending, stale: W.stale, writer: W.writer,
+    return { state: W.state, reason: W.why, errors: W.state === 'FAILED' && W.failErrors ? W.failErrors.slice() : null, enabled: W.enabled, voyage_id: W.voyage, generation: W.base, saved: W.lastSaved ? Object.assign({}, W.lastSaved) : null, pending: W.pending, stale: W.stale, writer: W.writer,
       head: (W.uncertain || W.headUncertain || W.ng) ? 'UNCERTAIN' : (W.headPending ? 'NOT_WRITTEN' : 'VERIFIED'), outbox: ob }; };
 
   const api = { KEYS: Object.freeze(Object.assign({}, K)), SAVE_VERSION, canonical, sha256, checksum, checkWorld, envelopeProblem, bootRead,

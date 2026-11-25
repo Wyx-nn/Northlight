@@ -2203,9 +2203,11 @@
       return { ok: true, state: Object.assign({ authority: active ? 'CAMPAIGN' : 'DAY23', cursor, engine }, d, { cards: VC.serialize(), campaign: active ? copy(K.serialize(K.active())) : null, clock: { active_play_ms: voyageNow() } }) };
     } catch (x) { return no('ERROR', String(x && x.message || x)); }
   }
-  // `forPublication` [stage 3 review, fix 7]: the same list, asked of a record that is about to be PUBLISHED. The three
-  // owner readers below (days, cards, Campaign State) take no record: they read the one the boot barrier froze, so they
-  // cannot judge another one and are not asked. Everything the engine itself checks is.
+  // `forPublication` [stage 3 review, fix 7]: the same list, asked of a record that is about to be PUBLISHED. The
+  // rules are the same on both paths; only the way each owner is handed the record differs. Restoring, the owners
+  // read the frozen boot record themselves (bootProblems / bootProblem take nothing). Publishing, they are given THIS
+  // candidate (recordProblems / recordProblem: read-only, the very functions the boot wrappers delegate to). A
+  // candidate is never judged by the boot record, and nothing here installs anything.
   function resumeProblems(B, forPublication) {
     const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = B.save;
     if (sv.format !== 'northlight.save' || sv.save_version !== 1) bad('envelope');
@@ -2248,8 +2250,7 @@
         if (!l || l.filter(a => markerIs(a, cur.checkpoint)).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
     }
     const VD = window.VoyageDays, K = window.VoyageCampaign;
-    if (forPublication) { /* the days block comes from VoyageDays.serialize(); its reader cannot be given a record */ }
-    else if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
+    if (!VD || typeof VD.bootProblems !== 'function' || typeof VD.recordProblems !== 'function') bad('days: no reader'); else (forPublication ? VD.recordProblems(sv) : VD.bootProblems()).forEach(bad);
     // Every owner block is REQUIRED [stage 2 review, fix 1]: a record without its cards, its ledger, its outbox or its
     // play clock is incomplete and is refused. Nothing is rebuilt, assumed empty or reset to zero for a missing block.
     // (The ledger and the outbox are checked with the days, in VoyageDays.bootProblems above.)
@@ -2257,15 +2258,13 @@
     else if (!(plain(sv.clock) && Number.isInteger(sv.clock.active_play_ms) && sv.clock.active_play_ms >= 0)) bad('clock');
     const VC = window.VoyageCards;
     if (sv.cards === undefined || sv.cards === null) bad('cards: missing');
-    else if (forPublication) { /* as above */ }
-    else if (!VC || typeof VC.bootProblems !== 'function') bad('cards: no reader'); else VC.bootProblems().forEach(bad);
+    else if (!VC || typeof VC.bootProblems !== 'function' || typeof VC.recordProblems !== 'function') bad('cards: no reader'); else (forPublication ? VC.recordProblems(sv) : VC.bootProblems()).forEach(bad);
     if (sv.authority === 'CAMPAIGN') {
       const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
       // Every invariant the Campaign State's activation demands of the record is asked of the module itself, here,
       // before anything is applied: the same read-only list restoreAtBoot() runs (VoyageCampaign.bootProblem).
-      if (forPublication) { if (!plain(c)) bad('campaign: missing'); }
-      else if (!K || typeof K.restoreAtBoot !== 'function' || typeof K.bootProblem !== 'function') bad('campaign: no reader');
-      else { const cp = K.bootProblem(); if (cp) bad('campaign: ' + cp.reason + (cp.errors && cp.errors.length ? ' (' + cp.errors.slice(0, 4).join('; ') + ')' : '')); }
+      if (!K || typeof K.restoreAtBoot !== 'function' || typeof K.bootProblem !== 'function' || typeof K.recordProblem !== 'function') bad('campaign: no reader');
+      else { const cp = forPublication ? K.recordProblem(sv) : K.bootProblem(); if (cp) bad('campaign: ' + cp.reason + (cp.errors && cp.errors.length ? ' (' + cp.errors.slice(0, 4).join('; ') + ')' : '')); }
     }
     return errs;
   }
@@ -2339,7 +2338,8 @@
     // to say that something of its own is open (the function returns a reason, or nothing).
     saveState: function () { return saveState.apply(null, arguments); },
     // [stage 3] Read-only: what the restore validation above would object to in this record (a production record as
-    // the boot read hands it over). Applies nothing, keeps nothing; the save coordinator asks before it writes a slot.
+    // the boot read hands it over), the owners' part included: days, cards and, under Campaign authority, the Campaign
+    // State. Applies nothing, keeps nothing; the save coordinator asks before it writes a slot.
     publishProblems: function (rec) { try { if (arguments.length !== 1 || !plain(rec) || !plain(rec.meta)) return ['not a record']; return resumeProblems({ save: rec, fixture: false, production: true, voyage_id: rec.meta.voyage_id, generation: rec.meta.generation, checkWorld: (window.VoyageBoot || {}).checkWorld || (() => 'no validator') }, true); } catch (x) { return ['could not be checked: ' + String(x && x.message || x)]; } },
     voyageNow, voyageAt,
     addSaveBlocker: fn => { if (typeof fn === 'function') SaveBlockers.push(fn); },
