@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Northlight · Save interface design preview (U0)</title>
+<!-- Save/Load stage 4 · U0 static interface design. REVIEW PAGE for the mock frames in frame.html.
+     NOT part of the game and NOT functional: it switches between hard-coded mock states only. It loads no game
+     script, never calls VoyageSave and reads and writes no storage.
+     Open through a local web server from the repository root:
+         python -m http.server 8000 --bind 127.0.0.1      then      http://127.0.0.1:8000/design/save-load-ui/ -->
+<style>
+  :root { --pg: #ecebe4; --ink: #1d2a2e; --mut: #5d6b6e; --line: #c9c7bb; --card: #f7f6f1; --mark: #8a4b00; --mark-bg: #f6dfb4; --sel: #12282d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--pg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .mark { background: repeating-linear-gradient(135deg, var(--mark-bg) 0 14px, #f1d39c 14px 28px); color: var(--mark); font-weight: 700; padding: 9px max(16px, env(safe-area-inset-left, 0px)); border-bottom: 1px solid #c79a4a; }
+  .mark span { font-weight: 400; }
+  .wrap { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: calc(100vh - 42px); }
+  nav { border-right: 1px solid var(--line); padding: 14px 12px 40px 16px; overflow: auto; max-height: calc(100vh - 42px); position: sticky; top: 0; }
+  nav h1 { font-size: 17px; margin: 0 0 2px; } nav p { margin: 0 0 12px; color: var(--mut); font-size: 13px; }
+  nav h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); margin: 16px 0 4px; }
+  nav button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 5px; font: inherit; font-size: 13.5px; color: var(--ink); cursor: pointer; }
+  nav button:hover { background: #e0dfd6; } nav button[aria-current="true"] { background: var(--sel); color: #f5f0e5; }
+  nav button:focus-visible, .bar button:focus-visible { outline: 2px solid #b4690e; outline-offset: 1px; }
+  main { padding: 14px 20px 40px; min-width: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: none; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .seg button + button { border-left: 1px solid var(--line); } .seg button[aria-pressed="true"] { background: var(--sel); color: #f5f0e5; }
+  .what { margin: 0 0 4px; font-size: 16px; font-weight: 700; } .does { margin: 0 0 2px; max-width: 78ch; } .tech { margin: 0 0 12px; color: var(--mut); font: 12.5px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  .stagebox { border: 1px dashed #9a988c; background: #dcdbd2; padding: 10px; overflow: auto; }
+  .stagebox .cap { font: 12px/1.3 ui-monospace, Menlo, Consolas, monospace; color: var(--mark); margin-bottom: 8px; }
+  .fit { transform-origin: 0 0; } iframe { display: block; border: 0; background: #0c1b1f; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } nav { position: static; max-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="mark">DESIGN PREVIEW · NOT FUNCTIONAL <span>· Northlight Save/Load stage 4, U0 static frames · mock states with example data · no control here saves, continues or starts anything · not yet approved</span></div>
+<div class="wrap">
+  <nav aria-label="Mock states"><h1>Save interface · static frames</h1><p>Pick a state. The frame on the right is a still mock of the game, drawn with the game’s own stylesheets.</p><div id="list"></div></nav>
+  <main>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="zh">简体中文</button></div>
+      <div class="seg" role="group" aria-label="Screen"><button type="button" data-size="d">Desktop 1440 × 900</button><button type="button" data-size="p">Phone upright 390 × 844</button><button type="button" data-size="l">Phone sideways 844 × 390</button></div>
+    </div>
+    <p class="what" id="what"></p><p class="does" id="does"></p><p class="tech" id="tech"></p>
+    <div class="stagebox"><div class="cap" id="cap"></div><div id="holder"><div class="fit" id="fit"><iframe id="view" title="Mock game frame"></iframe></div></div></div>
+  </main>
+</div>
+<script src="catalog.js"></script>
+<script>
+/* Review page only: switches the mock frame between hard-coded states. No storage, no game code. */
+(function () {
+  const C = window.SV_CATALOG, SIZE = { d: [1440, 900], p: [390, 844], l: [844, 390] }, el = id => document.getElementById(id);
+  let cur = { id: '02', lang: 'en', size: 'd' };
+  const h = new URLSearchParams(location.hash.slice(1)); ['id', 'lang', 'size'].forEach(k => { if (h.get(k)) cur[k] = h.get(k); });
+  let fam = null, html = '';
+  C.forEach(s => { if (s.fam !== fam) { fam = s.fam; html += '<h2>' + fam + '</h2>'; } html += '<button type="button" data-id="' + s.id + '">' + s.id + ' · ' + s.name + '</button>'; });
+  el('list').innerHTML = html;
+  function draw() {
+    const s = C.find(x => x.id === cur.id) || C[0], z = SIZE[cur.size], v = el('view');
+    v.width = z[0]; v.height = z[1]; v.src = 'frame.html?v=' + s.id + '-' + cur.lang + '#state=' + s.id + '&lang=' + cur.lang;   // the query only forces the still frame to reload
+    const room = el('holder').parentNode.clientWidth - 22, k = Math.min(1, room / z[0]);
+    el('fit').style.transform = 'scale(' + k + ')'; el('holder').style.height = Math.ceil(z[1] * k) + 'px'; el('holder').style.width = Math.ceil(z[0] * k) + 'px';
+    el('what').textContent = s.fam + ' · ' + s.name; el('does').textContent = s.does; el('tech').textContent = 'stands for: ' + s.tech;
+    el('cap').textContent = 'mock frame ' + s.id + ' · ' + cur.lang.toUpperCase() + ' · ' + z[0] + ' × ' + z[1] + (k < 1 ? ' (shown at ' + Math.round(k * 100) + '%)' : '') + ' · design preview, not functional';
+    document.querySelectorAll('[data-id]').forEach(b => b.setAttribute('aria-current', String(b.dataset.id === s.id)));
+    document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === cur.lang)));
+    document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.size === cur.size)));
+    history.replaceState(null, '', '#id=' + s.id + '&lang=' + cur.lang + '&size=' + cur.size);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.id) cur.id = b.dataset.id; else if (b.dataset.lang) cur.lang = b.dataset.lang; else if (b.dataset.size) cur.size = b.dataset.size; else return; draw(); });
+  window.addEventListener('resize', draw); draw();
+})();
+</script>
+</body>
+</html>
