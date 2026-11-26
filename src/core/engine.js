@@ -257,7 +257,13 @@
     if (why) { console.warn('[voyage] checkpoint ignored', id, why); Log.log('checkpoint_ignored', { id: typeof id === 'string' ? id : null, reason: why }); return; }
     const cursor = { kind: 'marker', scene: f.scene, list: f.list, checkpoint: id };
     Log.log('checkpoint_reached', { id, list: f.list });
-    if (Frames.sink) { Frames.marking = cursor; try { Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); } finally { Frames.marking = null; } }
+    // [Save/Load stage 3] Two listeners, independent of each other: the save coordinator (src/core/save.js: publishes
+    // here when this page uses the player's slot, does nothing otherwise) and the one observer onCheckpoint() may have
+    // set (the stage 1 / 2 tests). Each reads the state through Voyage.saveState() while `marking` names this marker.
+    Frames.marking = cursor;
+    try { if (window.VoyageSave && typeof window.VoyageSave.atMarker === 'function') window.VoyageSave.atMarker(); } catch (err) { console.error(err); }
+    try { if (Frames.sink) Frames.sink(Object.assign({}, cursor)); } catch (err) { console.error(err); }
+    Frames.marking = null;
   });
   // Every { checkpoint } in the content with where it stands. `problems` lists ids used twice, markers outside the
   // top level of a scene entry list (hotspots, dialogue lines, nested lists), objects that mix a checkpoint with another
@@ -2118,11 +2124,14 @@
     if (RESUME_PAGE || Halt.reason) return;   // a page initialized from a record never starts a new voyage (see Halt)
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
-    Log.log('session_start', {
+    // [Save/Load stage 3] The voyage's identity, where this page uses the player's slot (null everywhere else, and the
+    // event is then exactly what it was). Created once, here; never from Math.random.
+    let voyageId = null; try { voyageId = window.VoyageSave ? window.VoyageSave.begin() : null; } catch (_) { voyageId = null; }
+    Log.log('session_start', Object.assign({
       build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
       touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
       reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg
-    });
+    }, voyageId ? { voyage_id: voyageId } : {}));
     dom.start.classList.add('is-gone');
     await sleep(D(260));
     dom.start.hidden = true;
@@ -2194,10 +2203,21 @@
       return { ok: true, state: Object.assign({ authority: active ? 'CAMPAIGN' : 'DAY23', cursor, engine }, d, { cards: VC.serialize(), campaign: active ? copy(K.serialize(K.active())) : null, clock: { active_play_ms: voyageNow() } }) };
     } catch (x) { return no('ERROR', String(x && x.message || x)); }
   }
-  function resumeProblems(B) {
+  // `forPublication` [stage 3 review, fix 7]: the same list, asked of a record that is about to be PUBLISHED. The
+  // rules are the same on both paths; only the way each owner is handed the record differs. Restoring, the owners
+  // read the frozen boot record themselves (bootProblems / bootProblem take nothing). Publishing, they are given THIS
+  // candidate (recordProblems / recordProblem: read-only, the very functions the boot wrappers delegate to). A
+  // candidate is never judged by the boot record, and nothing here installs anything.
+  function resumeProblems(B, forPublication) {
     const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = B.save;
     if (sv.format !== 'northlight.save' || sv.save_version !== 1) bad('envelope');
-    if (!(sv.origin === 'test-fixture' && B.fixture === true)) bad('origin: only the test fixture can be resumed at this stage');
+    // Two records can be resumed, both frozen by src/core/boot.js and both checked in full below: the test fixture,
+    // and [stage 3] the player's published save as the boot read normalized it. There is no other way in.
+    if (!((sv.origin === 'test-fixture' && B.fixture === true) || (sv.origin === 'production' && B.production === true && B.fixture === false))) bad('origin: not a record this page may resume');
+    if (sv.origin === 'production') {   // the envelope's own identity must be the one the boot read chose, and its one clock value the one in meta
+      if (!plain(sv.meta) || sv.meta.voyage_id !== B.voyage_id || sv.meta.generation !== B.generation) bad('meta: not the generation the boot read chose');
+      else if (!plain(sv.clock) || sv.clock.active_play_ms !== sv.meta.active_play_ms) bad('clock: differs from meta.active_play_ms');
+    }
     if (sv.authority !== 'CAMPAIGN' && sv.authority !== 'DAY23') bad('authority: ' + String(sv.authority));
     if (sv.authority === 'DAY23' && sv.campaign != null) bad('authority: DAY23 with a Campaign State');
     if (B.checkWorld(sv.world)) bad('world');
@@ -2230,7 +2250,7 @@
         if (!l || l.filter(a => markerIs(a, cur.checkpoint)).length !== 1 || typeof cur.checkpoint !== 'string' || !cur.checkpoint) bad('cursor: unknown checkpoint'); }
     }
     const VD = window.VoyageDays, K = window.VoyageCampaign;
-    if (!VD || typeof VD.bootProblems !== 'function') bad('days: no reader'); else VD.bootProblems().forEach(bad);
+    if (!VD || typeof VD.bootProblems !== 'function' || typeof VD.recordProblems !== 'function') bad('days: no reader'); else (forPublication ? VD.recordProblems(sv) : VD.bootProblems()).forEach(bad);
     // Every owner block is REQUIRED [stage 2 review, fix 1]: a record without its cards, its ledger, its outbox or its
     // play clock is incomplete and is refused. Nothing is rebuilt, assumed empty or reset to zero for a missing block.
     // (The ledger and the outbox are checked with the days, in VoyageDays.bootProblems above.)
@@ -2238,13 +2258,13 @@
     else if (!(plain(sv.clock) && Number.isInteger(sv.clock.active_play_ms) && sv.clock.active_play_ms >= 0)) bad('clock');
     const VC = window.VoyageCards;
     if (sv.cards === undefined || sv.cards === null) bad('cards: missing');
-    else if (!VC || typeof VC.bootProblems !== 'function') bad('cards: no reader'); else VC.bootProblems().forEach(bad);
+    else if (!VC || typeof VC.bootProblems !== 'function' || typeof VC.recordProblems !== 'function') bad('cards: no reader'); else (forPublication ? VC.recordProblems(sv) : VC.bootProblems()).forEach(bad);
     if (sv.authority === 'CAMPAIGN') {
       const m = (C.meta && C.meta.morale) || {}, c = sv.campaign;
       // Every invariant the Campaign State's activation demands of the record is asked of the module itself, here,
       // before anything is applied: the same read-only list restoreAtBoot() runs (VoyageCampaign.bootProblem).
-      if (!K || typeof K.restoreAtBoot !== 'function' || typeof K.bootProblem !== 'function') bad('campaign: no reader');
-      else { const cp = K.bootProblem(); if (cp) bad('campaign: ' + cp.reason + (cp.errors && cp.errors.length ? ' (' + cp.errors.slice(0, 4).join('; ') + ')' : '')); }
+      if (!K || typeof K.restoreAtBoot !== 'function' || typeof K.bootProblem !== 'function' || typeof K.recordProblem !== 'function') bad('campaign: no reader');
+      else { const cp = forPublication ? K.recordProblem(sv) : K.bootProblem(); if (cp) bad('campaign: ' + cp.reason + (cp.errors && cp.errors.length ? ' (' + cp.errors.slice(0, 4).join('; ') + ')' : '')); }
     }
     return errs;
   }
@@ -2273,12 +2293,14 @@
     // 3 · the new play session, and the restore recorded in it
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
-    Log.log('session_start', {
+    Log.log('session_start', Object.assign({
       build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
       touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
       reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg, resumed: true
-    });
-    Log.log('session_resume', { origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } });
+    }, sv.origin === 'production' ? { voyage_id: sv.meta.voyage_id } : {}));
+    // [stage 3] which generation of which voyage this play session carries on from (additive; the fixture has none of it)
+    Log.log('session_resume', Object.assign({ origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } },
+      sv.origin === 'production' ? { voyage_id: sv.meta.voyage_id, generation: sv.meta.generation, previous_session: sv.meta.play_session, active_play_ms: sv.meta.active_play_ms, saved_at: sv.meta.saved_at, recovered: !!B.recovered } : {}));
     if (cr) Log.log('campaign_restore', { day: cr.day, status: 'restored', reason: null });
     try {
       if (cr) window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'RESTORE', day: cr.day, morale_changed: false } }));
@@ -2315,6 +2337,10 @@
     // [Save/Load stage 2] The game state at a checkpoint (no arguments; refuses anywhere else), and a way for a module
     // to say that something of its own is open (the function returns a reason, or nothing).
     saveState: function () { return saveState.apply(null, arguments); },
+    // [stage 3] Read-only: what the restore validation above would object to in this record (a production record as
+    // the boot read hands it over), the owners' part included: days, cards and, under Campaign authority, the Campaign
+    // State. Applies nothing, keeps nothing; the save coordinator asks before it writes a slot.
+    publishProblems: function (rec) { try { if (arguments.length !== 1 || !plain(rec) || !plain(rec.meta)) return ['not a record']; return resumeProblems({ save: rec, fixture: false, production: true, voyage_id: rec.meta.voyage_id, generation: rec.meta.generation, checkWorld: (window.VoyageBoot || {}).checkWorld || (() => 'no validator') }, true); } catch (x) { return ['could not be checked: ' + String(x && x.message || x)]; } },
     voyageNow, voyageAt,
     addSaveBlocker: fn => { if (typeof fn === 'function') SaveBlockers.push(fn); },
     resumeFromBoot: function () { return resumeFromBoot.apply(null, arguments); },
@@ -2334,4 +2360,7 @@
     },
     day: () => { const sc = C.scenes[State.scene] || {}; return sc.day || null; }
   };
+  // [Save/Load stage 3] The save coordinator starts listening now that the engine exists. On a page that does not use
+  // the player's slot this sets its status to DISABLED and does nothing else.
+  try { if (window.VoyageSave && typeof window.VoyageSave.attach === 'function') window.VoyageSave.attach(); } catch (err) { console.error(err); }
 })();

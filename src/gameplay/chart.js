@@ -53,6 +53,7 @@
      cannot go negative after a reload. Only where a time is compared with the log's own event times is the session
      clock used (snow, B.routeAtS). */
   const now = () => (V.voyageNow ? V.voyageNow() : V.log.now());
+  const voyageId = () => { try { return (window.VoyageSave && window.VoyageSave.voyageId()) || null; } catch (_) { return null; } };
   const snow = () => V.log.now();
   const atVoyage = t => (V.voyageAt ? V.voyageAt(t) : t);
 
@@ -1598,13 +1599,65 @@
                 the recap. Changes no result and repeats no record, so it can be shown again after a resume.
      Content runs  endDay → checkpoint → endCard . `endSlice` stays registered for anything that still calls it and
      does both in that order. */
+  /* [Save/Load stage 3] WHEN an owed record may leave the page. Each entry is judged by itself:
+       - a record the restored state already owed waits until the whole restore has succeeded (resumeUnsettled);
+       - on a page that publishes to the player's slot (VoyageSave.gating()), a record leaves only when the save
+         coordinator says its obligation is DURABLE: it is in the generation this page loaded or last published, of this
+         voyage, and this page is not a stale writer. An obligation made after the last publication waits for the next
+         one. If that publication fails, nothing is written here and the obligation stays in the state;
+       - on any other page (test fixture, facilitator shortcut, test mode, formal playtest, saving not enabled or not
+         possible) nothing publishes, and the research record is written when the end card comes up, as it always was.
+     Written once per VOYAGE where the voyage has an identity (the record carries `voyage_id`): before writing, the
+     run-record store is read for one of that voyage. Without an identity the key of the play session decides, as before.
+     Run records are never edited or deleted here. */
+  const saveCtl = () => { try { const sv = window.VoyageSave; return sv && sv.gating() ? sv : null; } catch (_) { return null; } };
+  const owedByRecord = e => !!(BOOT && Array.isArray(BOOT.outbox) && BOOT.outbox.some(o => o && o.txn === e.txn && o.record && o.record.run_id === e.record.run_id));
+  /* Is a run record already in its store? EXISTS, ABSENT or UNKNOWN [stage 3 review, fix 3]. A read that throws, an
+     enumeration that throws and a stored record that cannot be read are UNKNOWN, never "absent": a record is written
+     only when its absence has been established, and an existing record is never rewritten or removed. */
+  const runState = id => { try { return localStorage.getItem(RUN_PREFIX + id) != null ? 'EXISTS' : 'ABSENT'; } catch (_) { return 'UNKNOWN'; } };
+  const voyageRunState = id => {
+    let keys; try { keys = Object.keys(localStorage).filter(k => k.startsWith(RUN_PREFIX)); } catch (_) { return 'UNKNOWN'; }
+    let unknown = false;
+    for (let i = 0; i < keys.length; i++) {
+      let raw; try { raw = localStorage.getItem(keys[i]); } catch (_) { unknown = true; continue; }
+      if (raw == null) continue;
+      let r; try { r = JSON.parse(raw); } catch (_) { unknown = true; continue; }
+      if (!r || typeof r !== 'object') { unknown = true; continue; }
+      if (r.voyage_id === id) return 'EXISTS';
+    }
+    return unknown ? 'UNKNOWN' : 'ABSENT';
+  };
+  /* What became of each owed record at the last attempt, apart from the SaveGame's own status [fix 6]:
+       PENDING  not tried, held while a recorded voyage is being brought back (RESTORE_UNSETTLED), or waiting for the
+                generation that owes it to be published (NOT_PUBLISHED)
+       FAILED   could not be written, or may not be: the reason says which (RUN_RECORD_WRITE_FAILED,
+                RUN_RECORD_EXISTENCE_UNKNOWN, STALE_WRITER, a storage read error, OBLIGATION_MISMATCH …)
+     and for the last one that left the outbox: WRITTEN (written and read back) or DEDUPLICATED (it was there already). */
+  const OBSTAT = {}; let OBLAST = null;
+  function outboxStatus() {
+    const owed = OUTBOX.map(e => Object.assign({ txn: e.txn, kind: e.kind }, OBSTAT[e.txn] || { state: 'PENDING', reason: null })), bad = owed.find(o => o.state === 'FAILED');
+    return { state: owed.length ? (bad ? 'FAILED' : 'PENDING') : (OBLAST ? 'WRITTEN' : 'NONE'), reason: bad ? bad.reason : (owed.length ? owed[0].reason : null), owed, last: OBLAST ? Object.assign({}, OBLAST) : null };
+  }
   function flushOutbox() {
+    const ctl = saveCtl();
     for (let i = OUTBOX.length - 1; i >= 0; i--) { const e = OUTBOX[i]; if (e.kind !== 'd23_run_record') continue;
-      let there = false; try { there = localStorage.getItem(RUN_PREFIX + e.record.run_id) != null; } catch (_) { there = false; }
-      if (there && !memoryRuns.some(r => r.run_id === e.record.run_id)) memoryRuns.push(e.record);   // already written (by this voyage, before a reload): listed, never rewritten
-      const ok = there || (memoryRuns.some(r => r.run_id === e.record.run_id) ? save(RUN_PREFIX + e.record.run_id, e.record) : addRun(e.record));
+      const mark = (state, reason) => { OBSTAT[e.txn] = { state, reason }; };
+      if (resumeUnsettled && owedByRecord(e)) { mark('PENDING', 'RESTORE_UNSETTLED'); continue; }
+      // a page that publishes: only when the publication that owes this very record is established now, from storage
+      if (ctl) { let el; try { el = ctl.durable(e); } catch (_) { el = null; } if (!el || el.ok !== true) { mark(el && el.awaiting ? 'PENDING' : 'FAILED', (el && el.reason) || 'ELIGIBILITY_UNKNOWN'); continue; } }
+      const listed = memoryRuns.some(r => r.run_id === e.record.run_id);
+      let there = runState(e.record.run_id);
+      if (there === 'ABSENT' && e.record.voyage_id) there = voyageRunState(e.record.voyage_id);
+      if (there === 'UNKNOWN') { if (!ctl && !listed) memoryRuns.push(e.record); S.d23.saved = false; mark('FAILED', 'RUN_RECORD_EXISTENCE_UNKNOWN'); continue; }   // kept owed; nothing is written over what may be there
+      if (!listed) memoryRuns.push(e.record);                                                  // listed for the comparison view either way
+      let ok = there === 'EXISTS', result = 'DEDUPLICATED';                                    // already written (by this voyage, before a reload): never rewritten
+      if (!ok) { const text = JSON.stringify(e.record); result = 'WRITTEN';
+        try { localStorage.setItem(RUN_PREFIX + e.record.run_id, text); ok = localStorage.getItem(RUN_PREFIX + e.record.run_id) === text; } catch (_) { ok = false; } }
       S.d23.saved = !!ok;
-      if (ok) OUTBOX.splice(i, 1); }   // a record that could not be written stays owed
+      if (!ok) { mark('FAILED', 'RUN_RECORD_WRITE_FAILED'); continue; }
+      OUTBOX.splice(i, 1); delete OBSTAT[e.txn]; OBLAST = { txn: e.txn, kind: e.kind, result };
+      if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); } }   // "Saved" is said when the record IS in its store; one that could not be written stays owed
   }
   function endDay() {
     useDay('d23');
@@ -1621,12 +1674,11 @@
     if (!D.ended || campaignActive()) { V.log.log('transaction_refused', { txn: 'd23:end_card', reason: campaignActive() ? 'CAMPAIGN_AUTHORITY' : 'DAY_NOT_ENDED', day: 'd23' }); return; }   // the card of a day that has ended, and only until the next day has begun
     await V.run([{ title: Object.assign({ persist: true, prompt: false, extra: () => withDay('d23', () => (D.recap ? `<button type="button" class="t-btn" data-recap>${esc(say('recap_h'))}</button>` : '') + (d24Scene() ? `<button type="button" class="t-btn t-btn-go" data-d24>${esc(say('d24_go'))}</button>` : '')) }, o) }]);
     V.state.ended = true;
-    // The owed run record is written here, once the card is up, in an ordinary game (the order it was always written
-    // in). NOT while a recorded voyage is being brought back: the recap below can still fail, and a resume that fails
-    // must have written nothing outside the page. Then the resume driver writes it, after the whole scene is back
-    // (Voyage.resumeFromBoot → VoyageDays.flushOutbox(), which also ends this hold).
-    if (!resumeUnsettled) flushOutbox();
-    if (V.settings.testMode) { toast(t('toast_saved')); btnTrace.classList.add('is-ready'); }
+    // The owed run record may be written here, once the card is up (the order it was always written in). Whether it
+    // IS written now is decided entry by entry in flushOutbox(): not while a recorded voyage is being brought back (the
+    // recap below can still fail; the resume driver writes it after the whole scene is back), and not before the state
+    // that owes it is published where this page saves to the player's slot.
+    flushOutbox();
     if (D.recap) openRecap('end');
   }
   V.registerAction('endDay', async () => { endDay(); });
@@ -1670,6 +1722,7 @@
       const d22 = S.d22;
       return {
         run_id: V.log.session, saved_at: new Date().toISOString(), build: C.meta.build, lang: V.settings.lang,
+        ...(voyageId() ? { voyage_id: voyageId() } : {}),   // [stage 3] additive: which voyage this run belongs to (only where the voyage has an identity)
         world: { seed: world.seed, hold2: world.hold2, source: world.source, key: world.key },
         briefing: { topics: s.briefing_topics_presented, notes_reopened_at_chart: s.briefing_notes_reopened_at_chart },
         exploration: { concerns: s.concerns, areas: s.areas_visited, conversations: s.relevant_conversations_heard, documents: s.documents_opened,
@@ -2132,7 +2185,8 @@
         if (r.reassignment_used !== !!sv.persistent.reassignment_used) bad('outbox: the run record\'s reassignment allowance differs from the saved one');
         if (!isPlain(r.world) || r.world.hold2 !== W.hold2 || r.world.seed !== W.seed || r.world.source !== W.source) bad('outbox: the run record\'s world differs from the saved world');
         if (!same(r.assignments, ((d23.plan || {}).snapshot || {}).assignments)) bad('outbox: the run record\'s assignments differ from the confirmed plan');
-        if (!same(r.recap, d23.recap)) bad('outbox: the run record\'s recap differs from the Day 23 recap'); }
+        if (!same(r.recap, d23.recap)) bad('outbox: the run record\'s recap differs from the Day 23 recap');
+        if (isPlain(sv.meta) ? r.voyage_id !== sv.meta.voyage_id : r.voyage_id !== undefined) bad('outbox: the run record belongs to another voyage than the save'); }
     }
     // the cards recorded beside the days: the same cards, in the same order within each day
     const K = sv.cards;
@@ -2142,9 +2196,16 @@
       else Object.keys(sv.days).forEach(k => { const mine = sv.days[k].evidence.map(e => e.id); if (!same(mine, K.order.filter(id => mine.includes(id)))) bad('cards: order differs from ' + k); });
     }
   }
-  function bootProblems() {
-    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); }, sv = BOOT;
-    if (!sv) return ['no boot record'];
+  /* Everything this module requires of a RECORD (days, persistent, ledger, outbox, and the cards beside the days),
+     as a list of what is wrong with it. Read-only [stage 3 review, fix 7]: it reads the record it is given, the
+     content, and the world this page was initialized with; it changes neither the record nor anything of the page,
+     installs nothing, and logs nothing. Two callers, one list of rules:
+       bootProblems()            the record the boot barrier froze (restoration; bootRestore() below asks it)
+       recordProblems(record)    a record about to be PUBLISHED (the save coordinator, through the engine)
+     Only bootRestore() applies a record, and it takes none: it reads the frozen boot record and nothing else. */
+  function recordProblems(sv) {
+    const errs = [], bad = m => { if (errs.length < 24) errs.push(m); };
+    if (arguments.length !== 1 || !isPlain(sv)) return ['days: not a record'];
     if (!isPlain(sv.days)) return ['days: not an object'];
     if (!isPlain(sv.persistent)) return ['persistent: not an object'];
     // required owner blocks [stage 2 review, fix 1]: the ledger and the outbox are part of every record. A missing one
@@ -2179,6 +2240,7 @@
     if (!errs.length) { try { structureProblems(sv, bad); } catch (x) { bad('days: could not be checked (' + String(x && x.message || x) + ')'); } }
     return errs;
   }
+  function bootProblems() { return BOOT ? recordProblems(BOOT) : ['no boot record']; }
   function bootRestore() {
     const no = (reason, errors) => ({ ok: false, reason, errors: errors || [] });
     if (!BOOT) return no('NO_BOOT_RECORD');
@@ -2196,10 +2258,15 @@
     syncHud();
     return { ok: true, reason: null, errors: [] };
   }
-  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, bootRestore,
+  window.VoyageDays = { S, DAYS, useDay, withDay, openJournal, openTrace, addTrace: fn => traceHooks.push(fn), get day() { return curDay; }, bootProblems, recordProblems: function (record) { try { return arguments.length === 1 ? recordProblems(record) : ['days: not a record']; } catch (x) { return ['days: could not be checked (' + String(x && x.message || x) + ')']; } }, bootRestore,
     serialize: function () { return arguments.length ? null : serialize(); }, ledger: () => copyOf(LEDGER), outbox: () => copyOf(OUTBOX),
     // Writes what the outbox owes (the resume driver calls it once the restored session has started). Takes nothing.
     flushOutbox: function () { if (arguments.length) return; resumeUnsettled = false; flushOutbox(); },
+    // [stage 3] The save coordinator calls this after a publication: obligations that publication made durable may go.
+    // Unlike the line above it does not end the hold of a restore that is still under way.
+    flushDurable: function () { if (!arguments.length) flushOutbox(); },
+    // [stage 3 review, fix 6] read-only: what is still owed outside the save and what became of the last attempt
+    outboxStatus: function () { return outboxStatus(); },
     // The committing actions as the boards call them. Each needs its own decision to be open and not yet taken, so a
     // call from anywhere else can do no more than a click could: it is refused (and says why) or it is that click.
     commands: Object.freeze({ commit: () => commit(), decideRevision: changed => decideRevision(changed === true), commitRoute: () => commitRoute(), endDay: () => endDay() }) };

@@ -2,14 +2,24 @@
    Runs after the content and before every other script. It decides, once, whether this page starts a fresh voyage or
    resumes a recorded one, and publishes the answer as window.VoyageBoot (frozen, not replaceable):
 
-     { mode: 'fresh' | 'resume', reason, fixture, save, checkWorld }
+     { mode: 'fresh' | 'resume', reason, fixture, save, checkWorld,
+       production, saving: { enabled, reason }, class, voyage_id, generation, slot, head, head_raw, head_unreadable, recovered, exists, refusal }
+
+   `head_raw` is the head text exactly as read (null: none; undefined: not read). A missing or unreadable head with
+   anything in a slot is never recovered from the slots (save.js, the boot read).
 
    The hidden world is rolled while chart.js loads, so a recorded world has to be known and checked before that file
    runs: that is the whole reason this script exists.
 
-   STAGE 1: the only source is the TEST FIXTURE. It is read from its own key, and only when the page is opened with the
-   test flag (?fixture=1). An ordinary page load never looks at it, so a player can never resume from a fixture. There
-   is no player save yet: no slot, no Continue, nothing here writes to storage.
+   Two sources, never mixed:
+   - the TEST FIXTURE (stages 1 and 2): its own key, read only when the page is opened with ?fixture=1. Such a page never
+     looks at, writes, replaces or recovers the player's slot.
+   - the PLAYER'S SLOT (stage 3): read by VoyageSave.bootRead() (src/core/save.js, loaded just before this file), and
+     only on a page that may use it. The rules, the fallback classes and the keys are described there. This file adds
+     nothing to them: it runs that read inside its one try and publishes the answer.
+   The boot read only reads, apart from the availability probe (its own key, written and removed at once) and the
+   one-shot `fresh_once` mark in sessionStorage. It never repairs, promotes, deletes or rewrites a save.
+   There is still no player-facing Continue: a page in `resume` mode is resumed by VoyageSave.resume() (stage 3 harness).
 
    The world block is exactly five fields. `hold2` is the outcome; the other four are a record of how it came about.
    VoyageWorld's `hidden` and `key` are derived from `hold2` in chart.js and are never stored. `roll` is not checked
@@ -34,11 +44,13 @@
     return null;
   }
   const freeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.keys(o).forEach(k => freeze(o[k])); } return o; };
-  const out = { mode: 'fresh', reason: 'NO_SAVE_SOURCE', fixture: false, save: null, checkWorld };
+  const off = { enabled: false, reason: 'NO_SAVE_SOURCE' };
+  const out = { mode: 'fresh', reason: 'NO_SAVE_SOURCE', fixture: false, save: null, checkWorld, production: false, saving: off, class: null, voyage_id: null, generation: null, slot: null, head: null, head_raw: undefined, head_unreadable: false, recovered: false, exists: false, refusal: null };
   try {
     let flag = false;
     try { flag = new URLSearchParams(location.search).get(FIXTURE_FLAG) === '1'; } catch (_) { flag = false; }
     if (flag) {
+      out.saving = { enabled: false, reason: 'FIXTURE' };
       const raw = localStorage.getItem(FIXTURE_KEY);
       if (raw == null) out.reason = 'NO_FIXTURE';
       else {
@@ -49,8 +61,14 @@
         else if (checkWorld(o.world)) out.reason = 'WORLD_INVALID';
         else { out.mode = 'resume'; out.reason = null; out.fixture = true; out.save = freeze(o); }
       }
+    } else if (window.VoyageSave && typeof window.VoyageSave.bootRead === 'function') {
+      // the player's slot: everything is decided in save.js; a world that is not the five valid fields never gets here as `resume`
+      const r = window.VoyageSave.bootRead();
+      ['mode', 'reason', 'save', 'production', 'saving', 'class', 'voyage_id', 'generation', 'slot', 'head', 'head_raw', 'head_unreadable', 'recovered', 'exists', 'refusal'].forEach(k => { out[k] = r[k]; });
+      if (out.mode === 'resume' && (!out.save || checkWorld(out.save.world))) { out.mode = 'fresh'; out.reason = 'WORLD_INVALID'; out.class = 'INVALID'; out.save = null; out.production = false; }
+      freeze(out.saving); freeze(out.head); freeze(out.refusal);
     }
-  } catch (_) { out.mode = 'fresh'; out.reason = 'BOOT_ERROR'; out.fixture = false; out.save = null; }
+  } catch (_) { out.mode = 'fresh'; out.reason = 'BOOT_ERROR'; out.fixture = false; out.save = null; out.production = false; out.saving = { enabled: false, reason: 'BOOT_ERROR' }; out.class = null; out.voyage_id = null; out.generation = null; out.slot = null; out.head = null; out.head_raw = undefined; out.recovered = false; }
   try { Object.defineProperty(window, 'VoyageBoot', { value: Object.freeze(out), writable: false, configurable: false, enumerable: true }); }
   catch (_) { window.VoyageBoot = Object.freeze(out); }
 })();
