@@ -57,9 +57,11 @@ VoyagePack.meta({
     tl_due: 'Day 28, 07:30 ST',
     // The user's opening text (2026-11-16), set out under two small headings.
     // [11-20] The card says the story starts on Day 22, three weeks in (playtest: players did not know why it was not Day 1).
-    start_when: 'July 1998 · Day 22 of the voyage', start_sub: 'You are the captain of the M/S Cormorant.',
+    // [Save/Load stage 4 · product decision 27 Nov] The date line is the date only; Day 22 is said in the mission sentence,
+    // so a returning player's card does not show two different days (the story's first day and the saved one).
+    start_when: 'July 1998', start_sub: 'You are the captain of the M/S Cormorant.',
     start_lead: 'Three weeks into the voyage, the Cormorant is already far from home. Decisions made along the way still shape what lies ahead.',
-    start_h_mission: 'Your mission', start_mission: 'Deliver medical and scientific supplies to Northlight Research Station by Day 28, 07:30 ST.',
+    start_h_mission: 'Your mission', start_mission: 'Your story begins on Day 22 of the voyage. Your mission is to deliver medical and scientific supplies to Northlight Research Station by Day 28, 07:30 ST.',
     start_h_stakes: 'What’s at stake', start_stakes: 'With a small crew and uncertain seas ahead, every choice trades off:',
     start_t_schedule: 'Schedule', start_t_morale: 'Crew morale', start_t_cargo: 'Cargo safety',
     restart: 'Restart', sum_finished: 'Session finished (end of the Day 23 slice).', sum_running: 'Session still in progress.',
@@ -83,9 +85,9 @@ VoyagePack.meta({
     hp_v_title: '航程', hp_v_deadline: '交付期限', hp_v_fixed: '固定', hp_v_morale: '船员士气',
     hp_v_journal: '船和货物的报告都在船长手记里。',
     hp_m_title: '航海图', hp_m_body: '这个版本还没有航海图。打开它不会锁定航线。', hp_close: '关闭',
-    start_when: '1998 年 7 月 · 航程第 22 天', start_sub: '你是 Cormorant 号的船长。',
+    start_when: '1998 年 7 月', start_sub: '你是 Cormorant 号的船长。',
     start_lead: '航程已经过了三周，Cormorant 号早已远离母港。一路上作出的决定，仍在影响前面的路。',
-    start_h_mission: '你的任务', start_mission: '在第 28 天 07:30（船时）前，将医疗与科研物资送达 Northlight 研究站。',
+    start_h_mission: '你的任务', start_mission: '故事从航程第 22 天开始。你的任务是在第 28 天船时 07:30 前，将医疗与科研物资送达 Northlight 研究站。',
     start_h_stakes: '你要权衡', start_stakes: '前路海况莫测、人手有限，你的每次抉择都要在这三者之间取舍：',
     start_t_schedule: '航期', start_t_morale: '船员士气', start_t_cargo: '货物安全',
     restart: '重新开始', sum_finished: '本次游玩已完成（第 23 天切片结束）。', sum_running: '本次游玩仍在进行中。',

@@ -215,13 +215,28 @@
      the resume is refused, at whatever step, the page halts: no scene can be entered, nothing can be restored, and the
      start card says so. Only a reload gets out of it. Decided here, not left to whoever called resumeFromBoot(). */
   const RESUME_PAGE = !!(window.VoyageBoot && window.VoyageBoot.mode === 'resume');
+  /* ── The top bar before a voyage is running [Save/Load stage 4 · U1-A] ───────────────────────────────────
+     While the start card is up, the bar shows the name plate, Sound and Settings and nothing of a voyage: the day, ship
+     time, place, timeline, morale, cargo and the Map / Voyage / Look controls describe a voyage that is not being
+     played yet (the opening scene behind the card is scenery; on a page that may resume, the recorded voyage is not
+     installed until Continue). The parts are not displayed (styles/shared-ui.css, .sv-starthud), which also takes
+     them out of the keyboard order, and a click that reaches one of them by any other way is stopped here.
+     Off at the moment a voyage is live: the start card has gone (Start) or the recorded state is installed (resume). */
+  const StartBar = { on: false, app: document.getElementById('app'),
+    set(on) { this.on = !!on; try { if (this.app) this.app.classList.toggle('sv-starthud', this.on); } catch (_) { /* presentation only */ } } };
+  dom.hud.addEventListener('click', e => {
+    if (!StartBar.on) return;
+    const t = e.target && e.target.closest ? e.target : null;
+    if (t && t.closest('#btn-sound, #btn-settings, #btn-test')) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+  }, true);
   const Halt = { reason: null,
     now(reason) {
       if (this.reason) return; this.reason = reason || 'HALTED';
       try {
         document.documentElement.dataset.halted = this.reason;
         dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true');
-        dom.start.hidden = false; dom.start.classList.remove('is-gone');
+        dom.start.hidden = false; dom.start.classList.remove('is-gone'); StartBar.set(true);
         const card = dom.start.querySelector('.start-card') || dom.start, n = document.createElement('p');
         n.id = 'resume-halt'; n.setAttribute('role', 'alert'); n.style.cssText = 'margin:14px 0 0;padding:10px 12px;border:2px solid currentColor;border-radius:4px;font-weight:700';
         n.textContent = Settings.lang === 'en' ? 'This page could not resume the recorded voyage. Reload the page to start again.' : '本页无法继续已记录的航程。请重新加载页面后再开始。';
@@ -2134,7 +2149,7 @@
     }, voyageId ? { voyage_id: voyageId } : {}));
     dom.start.classList.add('is-gone');
     await sleep(D(260));
-    dom.start.hidden = true;
+    dom.start.hidden = true; StartBar.set(false);
     const first = startScene();
     if (first !== C.meta.start) Log.log('start_from', { scene: first });
     await Scene.go(first, 'fade');
@@ -2306,7 +2321,7 @@
       if (cr) window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'RESTORE', day: cr.day, morale_changed: false } }));
       window.dispatchEvent(new CustomEvent('voyage:restored', { detail: { authority: sv.authority } }));
     } catch (_) { /* a listener's error never stops the resume */ }
-    dom.start.classList.add('is-gone'); dom.start.hidden = true;
+    dom.start.classList.add('is-gone'); dom.start.hidden = true; StartBar.set(false);
     // 4 · the scene
     const sr = await Scene.restore(copy(sv.cursor));
     if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
@@ -2320,6 +2335,7 @@
   if (RESUME_PAGE) { dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true'); }   // this page resumes or nothing (see Halt)
 
   // First frame: the opening scene sits behind the start card.
+  StartBar.set(true);
   applyStaticText();
   Scene.paint(startScene());
   applySettings();

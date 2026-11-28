@@ -506,3 +506,126 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
 /* Short landscape screens (a phone on its side): the card already needs a scroll there, so the context sentence is left
    out; "Day 22 of the voyage" above the title still says when we are. */
 @media (max-height: 480px) and (orientation: landscape) { .start-lead { display: none; } .start-when { font-size: 11px; } }
+
+
+/* ══ Save / Load interface [Save/Load stage 4 · U1] ═══════════════════════════════════════════════════════════
+   The player-facing save interface (src/ui/save-ui.js): the returning player's start card, the New Game sheet, the
+   Progress block of Settings, the indicator on the Settings gear and the facilitator rows. The styles are the ones
+   approved in the U0 design, revision 2 (design/save-load-ui/preview.css on the design branch), built from the
+   shell's tokens and components. Class names start with sv-. Desktop first; the small-screen rules only keep the
+   existing phone layout from breaking. */
+/* ── start card: the saved voyage, as one line of the ship's log ── */
+.sv-voyage { display: grid; justify-items: center; gap: 6px; width: 100%; max-width: 640px; padding: 14px 16px 12px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.sv-voyage .start-h { margin: 0; }
+.sv-voyage-line { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font: 400 20px/1.3 var(--f-serif); font-size: clamp(17px, 1.7cqw, 23px); color: var(--sh-text); }
+.sv-voyage-line span + span::before { content: '·'; margin-right: 10px; color: var(--sh-gold); }
+.sv-voyage-when { margin: 0; font: 400 14px/1.4 var(--f-body); font-size: clamp(13px, 1.1cqw, 15px); color: var(--sh-mist); }
+.sv-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; }
+.sv-actions .btn-primary, .sv-actions .btn { min-width: 168px; }
+.sv-actions .btn.ghost { border-width: 1px; border-color: rgba(177, 189, 183, .62);   /* 3:1 against the hull colour; the hairline rule colour alone is 1.9:1 */
+  background: rgba(18, 40, 45, .55); font-weight: 400; }
+.sv-busy { opacity: .78; border-style: dashed !important; }
+.start:has(.sv-notice), .start:has(.sv-voyage) { overflow-y: auto; }
+
+/* ── start card and Settings: a notice. Tone is carried by the icon and the heading as well as the colour ── */
+.sv-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: start; width: 100%; max-width: 640px; text-align: left;
+  padding: 12px 16px 12px 13px; border: 1px solid var(--rule); border-left: 3px solid var(--sv-tone, var(--sh-blue)); border-radius: 6px; background: rgba(18, 40, 45, .78); }
+.sv-notice[data-tone="caution"] { --sv-tone: var(--sh-gold); }
+.sv-notice[data-tone="problem"] { --sv-tone: var(--sh-rust); }
+.sv-notice > svg { width: 22px; height: 22px; margin-top: 1px; color: var(--sv-tone, var(--sh-blue)); flex: none; }
+.sv-notice h2, .sv-notice h3 { margin: 0; font: 700 16px/1.3 var(--f-body); font-size: clamp(15px, 1.25cqw, 17px); color: var(--sh-text); letter-spacing: 0; text-transform: none; }
+.sv-notice p { margin: 4px 0 0; font: 400 15px/1.5 var(--f-body); font-size: clamp(14px, 1.15cqw, 16px); color: var(--sh-text); opacity: .92; text-wrap: pretty; }
+.sv-notice p.sv-quiet { color: var(--sh-mist); opacity: 1; }
+:root:lang(zh) .sv-notice p { line-height: 1.7; }
+.sv-notice .sv-notice-act { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ── the destructive confirmation button: rust outline, never the gold of a safe primary ── */
+.sv-danger { min-height: 44px; padding: 0 18px; border-radius: 6px; border: 2px solid var(--sh-rust); background: transparent; color: #F0C4B7; font: 700 15px/1 var(--f-body); letter-spacing: .02em; cursor: pointer; }
+.sv-danger:hover { background: rgba(199, 123, 103, .18); }
+.cb-sheet .cb-btn.ghost.sv-safe { min-height: 44px; padding: 0 18px; border-radius: 6px; font: 700 15px/1 var(--f-body); letter-spacing: .02em; text-transform: none; }
+.sv-sheet-card h2 { font: 700 24px/1.2 var(--f-serif) !important; letter-spacing: 0 !important; color: var(--sh-text); }
+.sv-sheet-card p { margin: 0 0 10px; font: 400 16px/1.5 var(--f-body); color: var(--sh-text); }
+.sv-sheet-card p.sv-quiet { color: var(--sh-mist); font-size: 14.5px; }
+:root:lang(zh) .sv-sheet-card p { line-height: 1.7; }
+
+/* ── Settings: the Progress row ── */
+.sv-save { padding-block: 10px 12px; border-top: 1px solid var(--rule); }
+.sv-save .p-row { border-top: 0; padding-block: 0 8px; }
+.sv-save .btn[aria-disabled="true"] { border: 1px dashed rgba(177, 189, 183, .55); background: transparent; color: rgba(177, 189, 183, .7); font-weight: 400; cursor: not-allowed; }
+.sv-state { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 9px; align-items: start; margin: 0; font: 400 14.5px/1.45 var(--f-body); color: var(--sh-text); }
+.sv-state > svg { width: 18px; height: 18px; margin-top: 2px; color: var(--sv-tone, var(--sh-sage)); }
+.sv-state[data-tone="caution"] { --sv-tone: var(--sh-gold); }
+.sv-state[data-tone="problem"] { --sv-tone: var(--sh-rust); }
+.sv-state[data-tone="quiet"] { --sv-tone: var(--sh-mist); }
+.sv-state b { font-weight: 700; }
+.sv-state span.sv-quiet { color: var(--sh-mist); }
+.sv-state .sv-line { grid-column: 2; }
+:root:lang(zh) .sv-state { line-height: 1.65; }
+.sv-save .p-help { margin: 8px 0 0; font-size: 13.5px; color: var(--sh-mist); }
+.sv-save .sv-notice-act { margin: 10px 0 0 27px; display: flex; flex-wrap: wrap; gap: 8px; }
+.sv-fac { margin: 0; font: 400 12.5px/1.5 var(--f-mono); color: #8fa3a8; letter-spacing: .02em; }
+.sv-fac b { color: var(--sh-gold); font-weight: 500; }
+
+/* ── HUD: the compact save indicator, on the Settings gear (the gear opens the detailed status) ── */
+.hud .chip.nav-gear { position: relative; overflow: visible; }
+.sv-badge { position: absolute; top: 1px; right: 1px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--sh-hull); border: 1.5px solid var(--sv-tone, var(--sh-rust)); color: var(--sv-tone, var(--sh-rust)); }
+.sv-badge svg { width: 11px !important; height: 11px !important; color: inherit !important; }
+.sv-badge[data-tone="quiet"] { --sv-tone: var(--sh-mist); }
+.sv-pill { position: absolute; z-index: 30; right: max(8px, calc(var(--u) * 12)); top: calc(100% + 6px); display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 999px; pointer-events: none;
+  background: rgba(18, 40, 45, .92); border: 1px solid var(--rule); color: var(--sh-text); font: 400 13px/1.2 var(--f-body); white-space: nowrap; box-shadow: 0 8px 18px -10px #000; }
+.sv-pill svg { width: 15px; height: 15px; color: var(--sv-tone, var(--sh-sage)); }
+.sv-pill[data-tone="problem"] { --sv-tone: var(--sh-rust); border-color: rgba(199, 123, 103, .7); }
+.sv-pill[data-tone="quiet"] { --sv-tone: var(--sh-mist); }
+.sv-pill[data-tone="info"] { --sv-tone: var(--sh-blue); }
+.sv-pill.is-brief { opacity: .96; }
+
+/* ── facilitator line of the start card: the note shown while a formal timed playtest is on, in the existing mono treatment ── */
+.sv-pt-note { max-width: 62ch; margin: 8px auto 0; padding: 8px 12px; border: 1px dashed var(--sh-gold); border-radius: 6px; font: 400 12px/1.55 var(--f-mono); color: var(--sh-gold); text-align: center; letter-spacing: .02em; }
+
+/* ── small screens ── */
+@media (max-width: 560px) {
+  .sv-actions { width: 100%; }
+  .sv-actions .btn-primary, .sv-actions .btn { flex: 1 1 100%; }
+  .sv-voyage { padding-inline: 4px; }
+  .sv-notice { padding: 11px 12px 11px 10px; gap: 4px 10px; }
+  .cb-sheet-foot .sv-danger, .cb-sheet-foot .sv-safe { flex: 1 1 100%; }
+}
+/* Start card, returning player (approved layout B): title and captain line, then the notice, the saved voyage and its
+   actions, then the italic lead, the briefing and the facilitator line. A first-time player keeps the original order. */
+.start-card.sv-returning .start-when, .start-card.sv-returning .start-title, .start-card.sv-returning .start-sub { order: -5; }
+.start-card.sv-returning .sv-notice { order: -4; }
+.start-card.sv-returning .sv-voyage { order: -3; }
+.start-card.sv-returning .sv-actions { order: -2; }
+.start-card.sv-returning .sv-choice { order: -1; }
+/* the italic lead stays while there is room; it goes first on a short window or when a notice needs the space */
+.start-card.sv-returning:has(.sv-notice) .start-lead { display: none; }
+@media (max-height: 820px) { .start-card.sv-returning .start-lead, .start-card:has(.sv-notice) .start-lead { display: none; } }
+.sv-choice { margin: 0; max-width: 640px; font: 400 14px/1.5 var(--f-body); font-size: clamp(13px, 1.1cqw, 15px); color: var(--sh-mist); text-align: center; text-wrap: balance; }
+:root:lang(zh) .sv-choice { line-height: 1.7; }
+
+/* Top bar while the start card is up: no voyage state. The game's own name plate (already in the bar's markup),
+   Sound and Settings. Nothing is added; the voyage parts are simply not shown until a voyage is running. */
+.sv-starthud .hud > .hud-place, .sv-starthud .hud > .hud-sep, .sv-starthud .hud > .hud-timeline, .sv-starthud .hud > .hud-status, .sv-starthud .hud #hud-navset { display: none !important; }
+.sv-starthud .hud { justify-content: space-between; }
+.sv-starthud .hud .hud-brand, .sv-starthud .hud .hud-brand > div { display: flex !important; }
+.sv-starthud .hud .hud-brand > div { flex-direction: column; }
+.sv-starthud .hud #btn-sound { display: inline-flex !important; }
+
+/* Settings · Progress: whether Save Game can be used now, apart from what is saved */
+.sv-why { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 9px; align-items: start; margin: 0 0 8px; padding: 7px 10px; border: 1px dashed rgba(177, 189, 183, .45); border-radius: 6px; font: 400 14.5px/1.45 var(--f-body); color: var(--sh-text); }
+.sv-why svg { width: 18px; height: 18px; margin-top: 2px; color: var(--sh-mist); }
+:root:lang(zh) .sv-why { line-height: 1.65; }
+
+/* Facilitator tools: the formal timed-playtest row */
+.sv-pt-ctl { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.sv-pt-row + .p-help { margin-bottom: 12px; }
+
+/* ── behaviour the static design did not need ── */
+.sv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sv-pill[hidden], .sv-badge[hidden], .sv-voyage[hidden], .sv-actions[hidden], .sv-notice[hidden], .sv-choice[hidden], .sv-pt-note[hidden] { display: none; }
+.sv-actions button[aria-disabled="true"], .sv-save .btn[aria-disabled="true"], .sv-pt-ctl .btn[aria-disabled="true"] { cursor: not-allowed; }
+.sv-actions button:focus-visible, .sv-danger:focus-visible, .cb-sheet .cb-btn.ghost.sv-safe:focus-visible, .sv-save .btn:focus-visible, .sv-notice-act .btn:focus-visible, .sv-pt-ctl .btn:focus-visible { outline: 2px solid var(--sh-gold); outline-offset: 3px; }
+.sv-danger[aria-disabled="true"] { opacity: .6; cursor: default; }
+.sv-notice-act .btn.ghost, .sv-save .sv-notice-act .btn.ghost { border-color: rgba(177, 189, 183, .62); }
+.sv-pt-ctl .btn[aria-disabled="true"] { border: 1px dashed rgba(177, 189, 183, .55); background: transparent; color: rgba(177, 189, 183, .7); font-weight: 400; }
+.sv-sheet-card:focus { outline: none; }
