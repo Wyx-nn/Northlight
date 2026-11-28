@@ -15,6 +15,8 @@ Python, independently of the page.
 G  start card and feature gating        P  one played voyage: Settings, Save Game, the indicator
 C  Continue                             N  New Game            R  refused saves, Play Without Saving
 S  failure, uncertainty, stale writer   F  formal timed playtest and isolation     D  desktop sizes, both languages
+X  the review corrections U1-1 … U1-5: publication status and comparison evidence, one feedback lifecycle,
+   one start-screen operation at a time, the research record in a formal playtest, unconfirmed saves
 Not covered here: real fonts (no network in the test browser), other browsers than Chromium, phones, sound."""
 import json, pathlib, datetime, zoneinfo
 from playwright.sync_api import sync_playwright
@@ -101,14 +103,14 @@ with sync_playwright() as p:
     settings(pg); a = prog(pg); av = pg.evaluate("Voyage.saveAvailability()"); w0 = len(io(pg)['w']); g0 = status(pg)['generation']
     pg.evaluate("() => { const b = document.querySelector('[data-sv=save]'); b.click(); b.focus(); }"); pg.keyboard.press('Enter'); pg.keyboard.press('Space'); pg.wait_for_timeout(250); s = status(pg); a2 = pg.evaluate(PROG)
     ck('P during the opening lines Settings has the Progress block first; Save Game is unavailable (aria-disabled, still focusable) with the reason "Wait until the conversation finishes." tied to it for assistive technology; nothing is claimed as saved',
-       a and a['first'] and a['off'] and a['label'] == 'Save Game' and av['ok'] is False and 'CONVERSATION' in av['all'] and a['why'] == 'Wait until the conversation finishes.' and a['desc'][0] == a['why'] and a['head'] in ('Waiting for the next save point', 'Not saved yet') and a['lines'] == [] and a['said'] == '', (a, av))
+       a and a['first'] and a['off'] and a['label'] == 'Save Game' and av['ok'] is False and 'CONVERSATION' in av['all'] and a['why'] == 'Wait until the conversation finishes.' and a['desc'][0] == a['why'] and a['head'] == 'Not saved yet' and a['lines'] == [] and a['said'] == '', (a, av))
     ck('P an unavailable Save Game asks for nothing: clicked, and pressed with Enter and Space, no request is made (no manual request waiting, nothing written, same generation) and nothing is acknowledged', s['manual_waiting'] is False and len(io(pg)['w']) == w0 and s['generation'] == g0 and a2['said'] == '' and prod(pg)[A] is None, (s, a2))
     unsettings(pg); VID = json.loads(prod(pg)[HEAD])['voyage_id']
-    pg.click('#ambient .amb-x'); saved_gen(pg, 1); pg.wait_for_timeout(250); i1 = ind(pg); pills1 = pg.evaluate("window.__pills"); e1 = env_of(prod(pg))
+    pg.click('#ambient .amb-x'); saved_gen(pg, 1); pg.wait_for_timeout(250); i1 = ind(pg); shot(pg, 'autosave_saved_en_1440'); pills1 = pg.evaluate("window.__pills"); e1 = env_of(prod(pg))
     ck('P the first automatic save (at rest in the wheelhouse) shows the brief label "Saved" by the gear, with no mark on the gear', i1['pill'] == 'Saved' and i1['tone'] == 'ok' and i1['badge'] is None and [x[1] for x in pills1] == ['Saved'], (i1, pills1))
     pg.wait_for_timeout(2300); i1b = ind(pg)
     ck('P … and the label goes by itself after about two seconds; nothing had to be pressed', i1b['pill'] is None, i1b)
-    settings(pg); a = prog(pg); av = pg.evaluate("Voyage.saveAvailability()"); lt = local(e1['meta']['saved_at'])
+    settings(pg); a = prog(pg); shot(pg, 'settings_rest_en_1440'); av = pg.evaluate("Voyage.saveAvailability()"); lt = local(e1['meta']['saved_at'])
     ck('P at rest, with Settings OPEN, Save Game is available (an open Settings panel is not a reason), the status is "Saved", and the last save is the published envelope\'s own day and real local time (the Day 22 morning has no clock time, so no ship time is invented)',
        av == {'ok': True, 'why': None, 'all': []} and not a['off'] and a['why'] is None and a['desc'] == [] and a['head'] == 'Saved' and a['tone'] == 'ok' and a['lines'] == [f"Last saved: Day 22 · Today, {lt['time']}"] and a['help'] and e1['cursor']['day'] == 22 and e1['cursor']['ship_time'] is None, (a, av, lt))
     k_before = prod(pg); w0 = len(io(pg)['w']); sv(pg, 'save'); pg.wait_for_timeout(250); a = pg.evaluate(PROG); s = status(pg); i = ind(pg)
@@ -122,7 +124,7 @@ with sync_playwright() as p:
     # the Guided Replay (a memory scene): Save Game is unavailable there
     pg.click('#scene-motion [data-id="humidity_strip"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
     a = panel(pg); k_replay = prod(pg)
-    ck('P in the Guided Replay (memory scene, its board open) Save Game is unavailable with "Finish the current part of the replay first."', a['off'] and a['why'] == 'Finish the current part of the replay first.' and a['head'] in ('Saved', 'Waiting for the next save point') and a['lines'][-1].startswith('Last saved: Day 22'), a)
+    ck('P in the Guided Replay (memory scene, its board open) Save Game is unavailable with "Finish the current part of the replay first."', a['off'] and a['why'] == 'Finish the current part of the replay first.' and a['head'] in ('Saved', 'Last save successful') and a['lines'][-1].startswith('Last saved: Day 22'), a)
     pg.click('.cb-crew[data-crew="MAREK"]'); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(150); pg.click('[data-act="run"]'); pg.wait_for_timeout(400)
     pg.wait_for_function("!document.getElementById('cb-debrief').hidden", timeout=20000); pg.wait_for_timeout(600)
     pg.click('#cb-debrief [data-db-go]'); pg.wait_for_function("VoyageSave.status().saved && VoyageSave.status().saved.checkpoint === 'p_replay_done'", timeout=30000)
@@ -157,7 +159,7 @@ with sync_playwright() as p:
     ck('P with the run-the-turn confirmation open the engine reports a blocking sheet (the gear is under it; the reason is the one Settings would show)', st(pg)['sheet'] == ['cb-confirm'] and av['ok'] is False and ('SHEET_OPEN' in av['all'] or 'BOARD_OPEN' in av['all']), av)
     pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(300)
     report_mid(pg); decide(pg, True); pg.wait_for_function("VoyageSave.status().saved && VoyageSave.status().saved.checkpoint === 'd23_1410_decided'", timeout=30000)
-    until(pg, lambda s: s['dlg']); a = panel(pg)
+    until(pg, lambda s: s['dlg']); settings(pg); a = prog(pg); shot(pg, 'settings_dialogue_en_1440'); unsettings(pg)
     ck('P while a line of dialogue is up Save Game is unavailable with "Wait until the current scene or interaction finishes."; the last save shown is the 14:10 checkpoint just published (Day 23)', a['off'] and a['why'] == 'Wait until the current scene or interaction finishes.' and a['lines'][-1].startswith('Last saved: Day 23 · '), a)
     to_route_board(pg); choose_route(pg, 'SHERRARD_SOUND'); to_end_card(pg); pg.wait_for_timeout(700); recap_all = pg.evaluate("Voyage.saveAvailability().all"); close_recap(pg); s = status(pg); a = panel(pg); i = ind(pg); e_end = env_of(prod(pg))
     ck('P on the Day 23 end card Save Game is unavailable with "The day has ended. Manual saving is unavailable at this point."; what is shown as saved is what the controller established: the end-of-day checkpoint it published, with that envelope\'s time',
@@ -259,7 +261,7 @@ with sync_playwright() as p:
     cx.close()
     # a replacement whose outcome cannot be read back
     for label, fault in (('the head was written but could not be read back', "window.__fault.get['northlight.save.head'] = { n: 2, skip: 1 }"), ('the head was not written and could not be read back', "window.__fault.set['northlight.save.head'] = { mode: 'drop', n: 1 }; window.__fault.get['northlight.save.head'] = { n: 2, skip: 1 }")):
-        cx = from_keys(br, S_ROUTE); pg = page(cx); sv(pg, 'new'); pg.evaluate("() => { %s; }" % fault); sv(pg, 'ng-go'); pg.wait_for_timeout(300); c = card(pg); s = status(pg); w_unc = pg.evaluate("window.__io.w.slice()"); runs0 = pg.evaluate(RUNS_JS); foc = pg.evaluate("document.activeElement.dataset.sv"); settings(pg); nop = pg.evaluate(PROG); unsettings(pg)
+        cx = from_keys(br, S_ROUTE); pg = page(cx); sv(pg, 'new'); pg.evaluate("() => { %s; }" % fault); sv(pg, 'ng-go'); pg.wait_for_timeout(300); c = card(pg); shot(pg, 'uncertain_newgame_en_1440'); s = status(pg); w_unc = pg.evaluate("window.__io.w.slice()"); runs0 = pg.evaluate(RUNS_JS); foc = pg.evaluate("document.activeElement.dataset.sv"); settings(pg); nop = pg.evaluate(PROG); unsettings(pg)
         ck(f'N uncertain replacement [{label}]: the pending notice ("The new voyage could not be confirmed"), and ONLY Check and Finish Request: no Continue, no New Game, no Play Without Saving, no Meet Your Crew; the bar stays quiet',
            c['notice'][0].startswith('The new voyage could not be confirmed You confirmed a new voyage.') and c['acts'] == ['check'] and c['labels'] == ['Check and Finish Request'] and not c['start'] and c['tone'] == ['caution'] and s['head'] == 'UNCERTAIN' and hud(pg)['quiet'] and nop is None and foc == 'check', (c['acts'], c['start'], c['tone'], s['head'], nop, foc))
         sv(pg, 'check'); pg.wait_for_timeout(250); c2 = card(pg)
@@ -350,8 +352,8 @@ with sync_playwright() as p:
     ck('S a write that fails without a stated reason (it simply did not hold): no claim about room; "The last save did not succeed. Your earlier save is still there."', s['state'] == 'FAILED' and s['failure']['quota'] is False and a['lines'] == ['The last save did not succeed. Your earlier save is still there.', LAST], (s['failure'], a['lines']))
     cx.close()
     cx, pg = rest_page(); g0 = status(pg)['generation']; n0 = len(pg.evaluate("window.__pills")); pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: -1, skip: 1 }; }"); take(pg, 'night_log'); pg.wait_for_timeout(1300); s = status(pg); i = ind(pg); a = panel(pg)   # the head stays unreadable for now: every later attempt finds the outcome still unknown
-    ck('S the head was written but could not be read back (PUBLICATION_UNCERTAIN): presented as unverified: "Progress not saved … could not confirm whether the last save was written", NOT as saved and NOT as "the earlier save is still there"; the last save shown is not advanced',
-       s['state'] == 'FAILED' and s['reason'] == 'PUBLICATION_UNCERTAIN' and s['head'] == 'UNCERTAIN' and i['pill'] == 'Progress not saved' and a['head'] == 'Progress not saved' and a['lines'] == ['The game could not confirm whether the last save was written. It checks again the next time it saves.', LAST] and 'still there' not in json.dumps(a) and s['saved']['generation'] == g0 and 'Saved' not in [x[1] for x in pg.evaluate("window.__pills")[n0:]], (s['reason'], a, i))
+    ck('S the head was written but could not be read back (PUBLICATION_UNCERTAIN): presented as unverified: "Save not confirmed … could not confirm whether the last save was written", NOT as saved, NOT as not saved and NOT as "the earlier save is still there"; the last save shown is not advanced',
+       s['state'] == 'FAILED' and s['reason'] == 'PUBLICATION_UNCERTAIN' and s['head'] == 'UNCERTAIN' and i['pill'] == 'Save not confirmed' and a['head'] == 'Save not confirmed' and a['lines'] == ['The game could not confirm whether the last save was written. It checks again the next time it saves.', LAST] and 'still there' not in json.dumps(a) and s['saved']['generation'] == g0 and 'Saved' not in [x[1] for x in pg.evaluate("window.__pills")[n0:]], (s['reason'], a, i))
     pg.evaluate("() => { window.__fault.get = {}; }"); settings(pg); pg.wait_for_timeout(200); sv(pg, 'save'); pg.wait_for_timeout(300); a = pg.evaluate(PROG); s = status(pg); unsettings(pg)
     ck('S … Save Game then reconciles it from storage: the generation that had in fact been written is adopted (not written twice) and the last save moves to that envelope', s['state'] == 'SAVED' and s['generation'] == g0 + 1 and json.loads(prod(pg)[HEAD])['generation'] == g0 + 1 and a['head'] == 'Saved' and s['saved']['saved_at'] == env_of(prod(pg))['meta']['saved_at'] and len([x for x in pg.evaluate("window.__pub") if x['type'] == 'save_published' and x['generation'] == g0 + 1]) == 1 and ind(pg)['badge'] is None, (s['state'], s['generation'], a))
     cx.close()
@@ -363,10 +365,10 @@ with sync_playwright() as p:
     # a research record that cannot be written does not make the player's save look failed
     cx = from_keys(br, S_ROUTE); pg = page(cx); cont(pg); pg.evaluate("() => { window.__fault.set['voyage.d23.run.' + Voyage.log.session] = { mode: 'throw', n: -1 }; }"); to_end_card(pg); pg.wait_for_timeout(900); close_recap(pg); s = status(pg); i = ind(pg); tools(pg); a = prog(pg, 300); rr = pg.evaluate("(() => { const n = document.getElementById('sv-rr'); return n ? { state: n.dataset.state, text: n.innerText.replace(/\\s+/g, ' ') } : null; })()"); unsettings(pg)
     ck('S the Day 23 run record (research data) cannot be written while the save itself is published: the player\'s side shows no failure: the end-of-day save is the last save, no warning, no mark; only the facilitator tools say that the run record was not written, with its reason, and that the player\'s save is not affected',
-       s['state'] != 'FAILED' and s['failure'] is None and s['saved']['checkpoint'] == 'd23_ended' and s['outbox']['state'] == 'FAILED' and a['head'] in ('Saved', 'Waiting for the next save point') and a['tone'] != 'problem' and 'not saved' not in json.dumps(a).lower() and i['badge'] is None and i['pill'] != 'Progress not saved' and rr and rr['state'] == 'FAILED' and rr['text'].startswith('not written · ') and rr['text'].endswith('The player’s save is not affected.'), (s['state'], s['outbox'], a['head'], rr))
+       s['state'] != 'FAILED' and s['failure'] is None and s['saved']['checkpoint'] == 'd23_ended' and s['outbox']['state'] == 'FAILED' and a['head'] == 'Last save successful' and a['tone'] == 'ok' and 'not saved' not in json.dumps(a).lower() and i['badge'] is None and i['pill'] != 'Progress not saved' and rr and rr['state'] == 'FAILED' and rr['text'].startswith('not written · ') and rr['text'].endswith('The player’s save is not affected.'), (s['state'], s['outbox'], a['head'], rr))
     cx.close()
     # the end card does not mean that the day was saved
-    cx = from_keys(br, S_ROUTE); pg = page(cx); cont(pg); pg.evaluate("() => { window.__fault.set['northlight.save.A'] = { mode: 'throw', n: -1 }; window.__fault.set['northlight.save.B'] = { mode: 'throw', n: -1 }; }"); to_end_card(pg); pg.wait_for_timeout(900); close_recap(pg); s = status(pg); i = ind(pg); a = panel(pg); e = env_of(S_ROUTE); lt2 = local(e['meta']['saved_at'])
+    cx = from_keys(br, S_ROUTE); pg = page(cx); cont(pg); pg.evaluate("() => { window.__fault.set['northlight.save.A'] = { mode: 'throw', n: -1 }; window.__fault.set['northlight.save.B'] = { mode: 'throw', n: -1 }; }"); to_end_card(pg); pg.wait_for_timeout(900); close_recap(pg); s = status(pg); i = ind(pg); settings(pg); a = prog(pg); shot(pg, 'endcard_failed_settings_en_1440'); unsettings(pg); e = env_of(S_ROUTE); lt2 = local(e['meta']['saved_at'])
     ck('S the Day 23 end card with a save that failed: the card is up and the end of the day is NOT shown as saved: "Progress not saved" by the gear and in Settings, manual saving unavailable there, and the last save is still the route checkpoint that was loaded',
        pg.evaluate("Voyage.state.ended") and s['state'] == 'FAILED' and s['saved']['checkpoint'] == 'd23_route_committed' and i['pill'] == 'Progress not saved' and a['head'] == 'Progress not saved' and a['off'] and a['why'] == 'The day has ended. Manual saving is unavailable at this point.' and a['lines'][-1].startswith(f"Last saved: Day 23 · {e['cursor']['ship_time']} ST · ") and a['acts'] == [] and prod(pg) == S_ROUTE, (s['state'], s['saved'], a))
     shot(pg, 'endcard_failed_en_1440'); cx.close()
@@ -383,14 +385,14 @@ with sync_playwright() as p:
 
     # ══ F · the formal timed playtest, and isolation ════════════════════════════════════════════════════════════
     cx = from_keys(br, S_ROUTE); pg = page(cx); tools(pg); f = pg.evaluate("({ state: document.getElementById('sv-pt-state').innerText, btn: document.querySelector('[data-sv=pt]').innerText, off: document.querySelector('[data-sv=pt]').getAttribute('aria-disabled'), help: document.getElementById('sv-pt-help').innerText, desc: document.querySelector('[data-sv=pt]').getAttribute('aria-describedby'), inside: !!document.querySelector('.p-details [data-sv=pt]') })")
-    ck('F the switch is in Settings → Facilitator tools: "Formal timed playtest · off in this tab · Turn on and reload", with the explanation before it is used: this tab only, the page reloads, voyage progress is not saved while research records still are, the participant code does not turn it on',
-       f['inside'] and f['state'] == 'off in this tab' and f['btn'] == 'Turn on and reload' and f['off'] is None and f['desc'] == 'sv-pt-help' and 'The page reloads' in f['help'] and 'voyage progress is not saved' in f['help'] and 'Research records (the session log and the run record) are still written.' in f['help'] and 'The participant code does not turn it on.' in f['help'] and 'nothing is saved' not in f['help'], f)
+    ck('F the switch is in Settings → Facilitator tools: "Formal timed playtest · off in this tab · Turn on and reload", with the explanation before it is used: this tab only, the page reloads, voyage progress is not saved while research collection stays on, the participant code does not turn it on',
+       f['inside'] and f['state'] == 'off in this tab' and f['btn'] == 'Turn on and reload' and f['off'] is None and f['desc'] == 'sv-pt-help' and 'The page reloads' in f['help'] and 'voyage progress is not saved' in f['help'] and 'Research collection (the session log and the run record) stays on.' in f['help'] and 'The participant code does not turn it on.' in f['help'] and 'nothing is saved' not in f['help'], f)
     shot(pg, 'facilitator_off_en_1440')
     with pg.expect_navigation(timeout=30000): sv(pg, 'pt')
     pg.wait_for_timeout(600); b = boot(pg); c = card(pg); ioF = io(pg)
-    ck('F turned on: the page starts again in the formal mode of this tab (flag in the tab\'s own storage, address unchanged): a first-time card, no Continue, no New Game, and the note that voyage progress is not saved while research records are',
+    ck('F turned on: the page starts again in the formal mode of this tab (flag in the tab\'s own storage, address unchanged): a first-time card, no Continue, no New Game, and the note that voyage progress is not saved while research collection stays on',
        b['saving'] == {'enabled': False, 'reason': 'FORMAL_PLAYTEST'} and b['mode'] == 'fresh' and pg.evaluate("sessionStorage.getItem('northlight.playtest')") == '1' and pg.url.endswith('?save=1#en') and c['start'] and c['acts'] == [] and c['voyage'] is None and not c['returning']
-       and c['note'] == 'Formal timed playtest · this tab only. Voyage progress is not saved and Continue Voyage is off; research records are still written. A saved voyage on this device is not read or changed.', (b['saving'], c['note'], pg.url))
+       and c['note'] == 'Formal timed playtest · this tab only. Voyage progress is not saved and Continue Voyage is off; research collection stays on. A saved voyage on this device is not read or changed.', (b['saving'], c['note'], pg.url))
     ck('F in that mode the player\'s slot is not touched at all: no read, no write, no probe, no removal of any player save key; the existing save is byte-identical', ioF == {'r': [], 'w': [], 'x': []} and prod(pg) == S_ROUTE, ioF)
     shot(pg, 'formal_start_en_1440')
     pg2 = page(cx); b2 = boot(pg2); c2 = card(pg2)
@@ -398,8 +400,8 @@ with sync_playwright() as p:
     begin(pg); pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(400); pg.click('#ambient .amb-x'); pg.wait_for_function("!Voyage.state.busy && !Voyage.ambient.run", timeout=20000); pg.wait_for_timeout(1200)
     i = ind(pg); tools(pg); a = prog(pg, 300); f = pg.evaluate("({ btn: document.querySelector('[data-sv=pt]').innerText, off: document.querySelector('[data-sv=pt]').getAttribute('aria-disabled'), help: document.getElementById('sv-pt-help').innerText, state: document.getElementById('sv-pt-state').innerText })"); url0 = pg.url
     pg.evaluate("document.querySelector('[data-sv=pt]').click()"); pg.wait_for_timeout(400); still = pg.evaluate("Voyage.state.started") and pg.url == url0 and pg.evaluate("sessionStorage.getItem('northlight.playtest')") == '1'; unsettings(pg)
-    ck('F played in formal mode: no save label and no mark by the gear; Settings says "Not saving. Formal timed playtest: voyage progress is not saved in this session. Research records are still written."; the slot is still untouched',
-       i == {'pill': None, 'tone': None, 'badge': None, 'mark': None} and a['off'] and a['head'] == 'Not saving' and a['lines'] == ['Formal timed playtest: voyage progress is not saved in this session. Research records are still written.'] and io(pg) == {'r': [], 'w': [], 'x': []} and prod(pg) == S_ROUTE and 'saving nothing' not in json.dumps(a), (i, a, io(pg)))
+    ck('F played in formal mode: no save label and no mark by the gear; Settings says "Not saving. Formal timed playtest: voyage progress is not saved in this session. Research collection stays on."; the slot is still untouched',
+       i == {'pill': None, 'tone': None, 'badge': None, 'mark': None} and a['off'] and a['head'] == 'Not saving' and a['lines'] == ['Formal timed playtest: voyage progress is not saved in this session. Research collection stays on.'] and io(pg) == {'r': [], 'w': [], 'x': []} and prod(pg) == S_ROUTE and 'saving nothing' not in json.dumps(a), (i, a, io(pg)))
     ck('F once play has started the switch cannot be used (unavailable, with "This can only be changed before play starts."); pressing it does not reload or change the mode', f['state'] == 'on in this tab' and f['off'] == 'true' and f['help'].endswith('This can only be changed before play starts.') and still, (f, still))
     pg.evaluate("Voyage.log.log('test_marker', {})"); pg.wait_for_timeout(2600); sess = pg.evaluate("Object.keys(window.__all()).filter(k => k.startsWith('voyage.session.'))")
     ck('F research records are not switched off with the player\'s save: the session log of this play session is written to its own key', pg.evaluate("'voyage.session.' + Voyage.log.session") in sess, sess)
@@ -418,6 +420,140 @@ with sync_playwright() as p:
     cx.close()
     cx = from_keys(br, S_ROUTE); pg = page(cx, q='?fixture=1'); b = boot(pg); c = card(pg); tools(pg); row = pg.evaluate("!!document.querySelector('[data-sv=pt]')"); unsettings(pg)
     ck('F a test-fixture page stays apart: no save interface, no playtest switch, the player\'s slot is not read', b['saving']['reason'] == 'FIXTURE' and pg.evaluate("VoyageSaveUI.kind") == 'off' and c['acts'] == [] and c['notice'] == [] and not row and io(pg) == {'r': [], 'w': [], 'x': []}, (b['saving'], row))
+    cx.close()
+
+    # ══ X · review corrections (state synchronization), U1-1 … U1-5 ════════════════════════════════════════════
+    SAID = "(() => { const n = document.getElementById('sv-said'); return n ? n.innerText.replace(/\\s+/g, ' ').trim() : null; })()"
+    def gens(pg): return [x['generation'] for x in pg.evaluate("window.__pub") if x['type'] == 'save_published']
+    def plan_and_run(pg):
+        pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+        for c_, tk in PLANS['A']: pg.click(f'.cb-crew[data-crew="{c_}"]'); pg.wait_for_timeout(60); pg.click(f'.cb-slot[data-task="{tk}"].can-drop:not(.is-filled) >> nth=0'); pg.wait_for_timeout(60)
+        pg.click('[data-act="run"]'); pg.wait_for_timeout(250); pg.click('#cb-confirm [data-go]'); pg.wait_for_timeout(300)
+    def day23(pg):
+        to_bridge(pg); pg.wait_for_function("!Voyage.state.busy && !Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(400); plan_and_run(pg); report_mid(pg); decide(pg, True); to_route_board(pg); choose_route(pg, 'SHERRARD_SOUND'); to_end_card(pg); pg.wait_for_timeout(900); close_recap(pg)
+    # U1-1 · the publication status and what is known about the game since
+    cx = from_keys(br, S_ROUTE); pg = page(cx); cont(pg); to_end_card(pg); pg.wait_for_timeout(900); close_recap(pg); s0 = status(pg); k0 = prod(pg); g0 = gens(pg); e_end = env_of(k0); lt = local(e_end['meta']['saved_at'])
+    settings(pg); a = prog(pg); shot(pg, 'x_endcard_saved_settings_en_1440'); unsettings(pg)
+    ck('X1 the Day 23 end card, its save published, Settings opened: Save Game is unavailable for the end-card reason, and the last successful publication is still stated as that ("Last save successful" with the end-of-day envelope\'s day, ship time and real time); nothing says waiting, changed or not saved',
+       s0['saved']['checkpoint'] == 'd23_ended' and a['off'] and a['why'] == 'The day has ended. Manual saving is unavailable at this point.' and a['head'] == 'Last save successful' and a['tone'] == 'ok' and a['lines'] == [f"Last saved: Day 23 · {e_end['cursor']['ship_time']} ST · Today, {lt['time']}"] and not any(w in json.dumps(a) for w in ('Waiting', 'Changes since', 'not saved', 'Will try')), a)
+    for _ in range(3): settings(pg); pg.wait_for_timeout(450); unsettings(pg); pg.wait_for_timeout(250)
+    s1 = status(pg); settings(pg); pg.click('#panel-body [data-set="lang"][data-val="zh"]'); pg.wait_for_timeout(500); az = pg.evaluate(PROG); pg.click('#panel-body [data-set="lang"][data-val="en"]'); pg.wait_for_timeout(200); unsettings(pg)
+    ck('X1 Settings opened and closed three more times on the end card: no generation is made for it (same generation, same bytes, no publication event); the status is unchanged; in Chinese: 上次保存成功', s1['generation'] == s0['generation'] and prod(pg) == k0 and gens(pg) == g0 and s1['state'] != 'FAILED' and az['head'] == '上次保存成功' and az['why'] == '当天的航程已结束，当前无法手动保存。', (s1['state'], s1['generation'], az))
+    cx.close()
+    cx, pg = rest_page(); c0 = status(pg)['changed']; settings(pg); a0 = prog(pg); unsettings(pg)
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(700); c1 = status(pg)['changed']; a1 = panel(pg)
+    ck('X1 comparison evidence is current or unknown, FALSE case: at rest the controller has compared the game with the save (changed false: "Saved"); the board is opened (events, no checkpoint): the evidence is no longer current (changed null) and the block says "Last save successful", not "Saved" and not "Waiting"',
+       c0 is False and a0['head'] == 'Saved' and c1 is None and a1['head'] == 'Last save successful' and a1['why'] == 'Unconfirmed plans are not saved.' and a1['lines'][-1] == LAST, (c0, a0['head'], c1, a1))
+    pg.click('[data-act="back"]'); to_bridge(pg); settle_rest(pg); c2 = status(pg)['changed']
+    pg.evaluate("() => { window.__fault.set['northlight.save.A'] = { mode: 'throw', n: -1 }; window.__fault.set['northlight.save.B'] = { mode: 'throw', n: -1 }; }"); take(pg, 'night_log'); pg.wait_for_timeout(1300); s3 = status(pg)
+    pg.click('.hs[data-id="chart_table"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(700); s4 = status(pg); a4 = panel(pg)
+    ck('X1 TRUE case: back at rest the comparison is made again (false); a card is taken and the save fails: the controller\'s comparison found a real difference (changed true, FAILED); the board is opened: that observation is no longer current (changed null) while the failure itself still stands',
+       c2 is False and s3['state'] == 'FAILED' and s3['changed'] is True and s4['changed'] is None and s4['state'] == 'FAILED' and a4['head'] == 'Progress not saved' and 'Changes since' not in json.dumps(a4), (c2, s3['changed'], s4['changed'], a4['head']))
+    cx.close()
+    # U1-2 · one lifecycle for the acknowledgment in Settings and the label by the gear
+    cx, pg = rest_page(); g0 = status(pg)['generation']; settings(pg); a = prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(300); sd0 = pg.evaluate(SAID); pg.wait_for_timeout(6800); s = status(pg); sd1 = pg.evaluate(SAID); i1 = ind(pg)
+    ck('X2 an accepted deferred manual request stays visible for as long as it is really waiting (seven seconds on): in Settings and by the gear, "Will try to save at the next checkpoint"; the publication status beside it is unchanged',
+       not a['off'] and s['manual_waiting'] is True and sd0 == 'Will try to save at the next checkpoint' and sd1 == sd0 and i1['pill'] == sd0 and pg.evaluate(PROG)['head'] in ('Saved', 'Last save successful') and s['generation'] == g0, (sd0, sd1, i1, s['manual_waiting']))
+    shot(pg, 'x_manual_waiting_en_1440')
+    pg.evaluate("Voyage.state.busy = false"); pg.wait_for_function("!VoyageSave.status().manual_waiting", timeout=10000); pg.wait_for_timeout(250); sd2 = pg.evaluate(SAID); i2 = ind(pg); shot(pg, 'x_manual_saved_en_1440'); pg.wait_for_timeout(600); a2 = pg.evaluate(PROG)
+    ck('X2 … the checkpoint comes with Settings still open: BOTH places now say "Progress saved" (the waiting line is gone); no generation was skipped or added for the acknowledgment', sd2 == 'Progress saved' and i2['pill'] == 'Progress saved' and a2['head'] == 'Saved' and 'Will try' not in json.dumps(a2) and status(pg)['generation'] == g0, (sd2, i2, a2))
+    unsettings(pg)
+    # manual success, then a newer automatic failure while the old acknowledgment would still be up
+    settings(pg); pg.wait_for_timeout(450); sv(pg, 'save'); pg.wait_for_timeout(150); sd = pg.evaluate(SAID); unsettings(pg); t0 = pg.evaluate("performance.now()")
+    pg.evaluate("() => { window.__fault.set['northlight.save.A'] = { mode: 'throw', n: -1 }; window.__fault.set['northlight.save.B'] = { mode: 'throw', n: -1 }; }"); take(pg, 'night_log'); pg.wait_for_function("VoyageSave.status().state === 'FAILED'", timeout=10000); settings(pg); pg.wait_for_timeout(200); el_ms = pg.evaluate("performance.now()") - t0; a = pg.evaluate(PROG); i = ind(pg)
+    ck('X2 a manual save is acknowledged, then an automatic save fails within the time the acknowledgment used to stay: Settings shows the failure and NO success beside it; the gear shows the failure', sd == 'Progress saved' and el_ms < 5500 and a['head'] == 'Progress not saved' and a['said'] == '' and i['pill'] == 'Progress not saved', (sd, round(el_ms), a['head'], a['said'], i))
+    n0 = len(pg.evaluate("window.__pills")); pg.evaluate("() => { window.__fault.set = {}; }"); sv(pg, 'retry'); pg.wait_for_timeout(300); unsettings(pg); pg.wait_for_timeout(5300); n1 = len(pg.evaluate("window.__pills")); gA = status(pg)['generation']
+    journal_read(pg, 'EV_NIGHT_LOG', 'knock', 'watch', 'Ask Sam about the knock.'); settle_rest(pg); pg.wait_for_timeout(300); later = [x[1] for x in pg.evaluate("window.__pills")[n1:]]; ap = panel(pg)
+    ck('X2 after the failure is cleared by a retry, a later routine autosave shows only its own "Saved": no older "Progress saved" or waiting line comes back, in the bar or in Settings; the publication count is the game\'s own (one more generation)', later == ['Saved'] and ap['said'] == '' and ap['head'] == 'Saved' and status(pg)['generation'] == gA + 1, (later, ap['said'], gA, status(pg)['generation']))
+    cx.close()
+    # a waiting manual request that ends in a failure
+    cx, pg = rest_page(); settings(pg); prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(200); sd0 = pg.evaluate(SAID)
+    pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: -1, skip: 0 }; Voyage.state.busy = false; }"); pg.wait_for_function("VoyageSave.status().state === 'FAILED'", timeout=10000); pg.wait_for_timeout(300); a = pg.evaluate(PROG); i = ind(pg); s = status(pg)
+    ck('X2 a waiting manual request that ends in a FAILURE: the waiting line is gone from both places and the failure is what they show; no success is shown', sd0 == 'Will try to save at the next checkpoint' and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Progress not saved' and i['pill'] == 'Progress not saved' and 'Progress saved' not in [x[1] for x in pg.evaluate("window.__pills")], (sd0, a['head'], a['said'], i))
+    cx.close()
+    # … in a stale writer
+    cx, pg = rest_page(); settings(pg); prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(200)
+    pg2 = page(cx); cont(pg2); to_bridge(pg2); settle_rest(pg2); take(pg2, 'night_log'); settle_rest(pg2); pg.wait_for_function("VoyageSave.status().state === 'STALE'", timeout=10000); pg.wait_for_timeout(300); a = pg.evaluate(PROG); i = ind(pg); s = status(pg); pg.evaluate("Voyage.state.busy = false"); pg.wait_for_timeout(900); a2 = pg.evaluate(PROG)
+    ck('X2 a waiting manual request on a page that becomes a STALE writer: the waiting line is gone from both places; "Saving has stopped" stands; the request is not answered later', s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Saving has stopped' and i['pill'] == 'Saving has stopped' and a2['said'] == '' and prod(pg) == prod(pg2), (a['said'], a['head'], i))
+    cx.close()
+    # … on a page whose saving is switched off (test mode turned on while the request waits)
+    cx, pg = rest_page(); k0 = prod(pg); tools(pg); prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(200); sd0 = pg.evaluate(SAID)
+    pg.click('#panel-body [data-set="testMode"][data-val="true"]'); pg.wait_for_timeout(200); pg.evaluate("Voyage.state.busy = false"); pg.wait_for_timeout(1500); s = status(pg); a = pg.evaluate(PROG); i = ind(pg)
+    ck('X2 a waiting manual request when saving is switched off for the page (test mode turned on): the request is dropped, not left waiting for ever; neither place shows waiting or success; Settings says why the page is not saving; nothing was written', sd0 == 'Will try to save at the next checkpoint' and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Not saving' and a['lines'][0] == 'Test mode is on. While it is on, this page writes no save.' and i['pill'] in (None, 'Not saving') and prod(pg) == k0, (s['manual_waiting'], a, i))
+    cx.close()
+
+    # U1-3 · one start-screen operation at a time
+    for label, fault in (('head written', "window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }"), ('head not written', "window.__fault.set['northlight.save.head'] = { mode: 'drop', n: 1 }; window.__fault.get['northlight.save.head'] = { n: 1, skip: 1 }")):
+        cx = from_keys(br, S_ROUTE); pg = page(cx); sv(pg, 'new'); pg.evaluate("() => { %s; window.__mark = 1; }" % fault); sv(pg, 'ng-go'); pg.wait_for_timeout(300); c = card(pg); k_u = prod(pg); h_u = pg.evaluate("window.__headw.slice()"); url0 = pg.url
+        try:
+            tools(pg); f = pg.evaluate("({ off: document.querySelector('[data-sv=pt]').getAttribute('aria-disabled'), help: document.getElementById('sv-pt-help').innerText })")
+            pg.evaluate("() => { const b = document.querySelector('[data-sv=pt]'); b.click(); b.focus(); }"); pg.keyboard.press('Enter'); direct = pg.evaluate("VoyageSave.setPlaytest(true)"); pg.wait_for_timeout(700); unsettings(pg)
+            same = pg.evaluate("window.__mark === 1") and pg.url == url0 and pg.evaluate("sessionStorage.getItem('northlight.playtest')") is None and prod(pg) == k_u and pg.evaluate("window.__headw.slice()") == h_u and status(pg)['head'] == 'UNCERTAIN' and card(pg)['acts'] == ['check']
+            ck(f'X3 uncertain New Game [{label}]: the formal-playtest switch is unavailable in Settings and says why; pressing it, and asking the controller directly, changes nothing: no reload, no tab flag, no further head write, the same pending request',
+               c['acts'] == ['check'] and f['off'] == 'true' and f['help'].endswith('Finish the request on the start screen first.') and direct == {'ok': False, 'reason': 'NEW_GAME_UNCERTAIN'} and same, (f, direct, same))
+            with pg.expect_navigation(timeout=30000): sv(pg, 'check')
+            pg.wait_for_timeout(600); hd = json.loads(prod(pg)[HEAD])
+            ck(f'X3 uncertain New Game [{label}]: the original request is then finished from the start card: the same voyage identity, an ordinary page (not formal mode), a first-time card', boot(pg)['reason'] == 'NEW_VOYAGE' and boot(pg)['saving']['enabled'] and hd['generation'] == 0 and hd['voyage_id'] == json.loads(h_u[0])['voyage_id'] and card(pg)['start'], (boot(pg)['reason'], hd['voyage_id']))
+        except Exception as ex: ck(f'X3 uncertain New Game [{label}]: the switch must not act while the request is unresolved (the page navigated or the step failed)', False, str(ex)[:160])
+        cx.close()
+    cx = from_keys(br, S_ROUTE); pg = page(cx); tools(pg)
+    with pg.expect_navigation(timeout=30000):
+        pg.evaluate("""async () => { const pt = document.querySelector('[data-sv=pt]'); pt.click(); pt.click(); const out = { again: VoyageSave.setPlaytest(true) };
+          document.querySelector('[data-sv=continue]').click(); document.querySelector('[data-sv=new]').click(); document.getElementById('btn-start').click();
+          out.resume = await Promise.race([VoyageSave.resume(), new Promise(r => setTimeout(() => r('PENDING'), 0))]); out.newgame = VoyageSave.newGame({ confirm: true });
+          out.started = Voyage.state.started; out.sheet = !!document.getElementById('sv-sheet'); out.acts = [...document.querySelectorAll('.sv-actions button')].map(b => b.getAttribute('aria-disabled')); out.heads = window.__headw.length; out.events = Voyage.log.events.map(e => e.type);
+          try { sessionStorage.setItem('t.mode', JSON.stringify(out)); } catch (e) {} }""")
+    pg.wait_for_timeout(600); o = json.loads(pg.evaluate("sessionStorage.getItem('t.mode')")); b = boot(pg)
+    ck('X3 a mode change is accepted (the page is about to start again): Continue, New Game, Meet Your Crew and a second mode change pressed straight after it do nothing: nothing starts, no sheet opens, the controller refuses resume and newGame (MODE_CHANGE_PENDING), no head is written; only the mode change takes effect and the save is byte-identical',
+       o['again'] == {'ok': False, 'reason': 'MODE_CHANGE_PENDING'} and o['resume'] == {'ok': False, 'reason': 'MODE_CHANGE_PENDING'} and o['newgame'] == {'ok': False, 'reason': 'MODE_CHANGE_PENDING'} and o['started'] is False and o['sheet'] is False and o['acts'] == ['true', 'true'] and o['heads'] == 0 and 'session_start' not in o['events'] and b['saving']['reason'] == 'FORMAL_PLAYTEST' and prod(pg) == S_ROUTE, (o, b['saving']))
+    cx.close()
+    cx = ctx(br); put(cx, {}); pg = page(cx); tools(pg)
+    with pg.expect_navigation(timeout=30000): pg.evaluate("() => { document.querySelector('[data-sv=pt]').click(); document.getElementById('btn-start').click(); try { sessionStorage.setItem('t.s', JSON.stringify({ started: Voyage.state.started, ev: Voyage.log.events.filter(e => e.type === 'session_start').length, head: localStorage.getItem('northlight.save.head') })); } catch (e) {} }")
+    pg.wait_for_timeout(500); o = json.loads(pg.evaluate("sessionStorage.getItem('t.s')"))
+    ck('X3 … the same on a first-time page: Meet Your Crew pressed after an accepted mode change starts nothing (no session, no voyage identity written)', o == {'started': False, 'ev': 0, 'head': None} and boot(pg)['saving']['reason'] == 'FORMAL_PLAYTEST', o)
+    cx.close()
+    for label, js, why in (('the flag cannot be removed', "() => { const r0 = Storage.prototype.removeItem; Storage.prototype.removeItem = function (k) { if (k === 'northlight.playtest') return; return r0.call(this, k); }; window.__mark = 1; }", 'TAB_FLAG_NOT_CLEARED'),
+                           ('the flag cannot be read back', "() => { const g0 = Storage.prototype.getItem; window.__g0 = g0; Storage.prototype.getItem = function (k) { if (k === 'northlight.playtest') throw new DOMException('no', 'SecurityError'); return g0.call(this, k); }; window.__mark = 1; }", 'TAB_FLAG_UNKNOWN')):
+        cx = from_keys(br, S_ROUTE); pg = page(cx, q='?save=1&playtest=1'); url0 = pg.url; tools(pg); pg.evaluate(js); sv(pg, 'pt'); pg.wait_for_timeout(900)
+        m = pg.evaluate("({ msg: document.getElementById('sv-pt-msg').innerText, off: document.querySelector('[data-sv=pt]').getAttribute('aria-disabled'), mark: window.__mark === 1 })"); raw = pg.evaluate("(() => { try { if (window.__g0) Storage.prototype.getItem = window.__g0; return sessionStorage.getItem('northlight.playtest'); } catch (e) { return 'ERR'; } })()"); direct = pg.evaluate("(() => { const r = VoyageSave.operation(); return r; })()")
+        ck(f'X3 turning the mode OFF when {label}: no success is reported and the page is not reloaded as if it had worked: it says that the mode could not be confirmed off; the address and the mode are as they were',
+           m['mark'] and pg.url == url0 and m['msg'] == 'This tab could not confirm that the mode is off, so the page was not reloaded. Closing this tab ends the mode.' and boot(pg)['saving']['reason'] == 'FORMAL_PLAYTEST' and raw in ('1', None) and direct is None and m['off'] is None, (m, raw, direct, pg.url))
+        cx.close()
+
+    # U1-4 · the research record in a formal timed playtest
+    cx = from_keys(br, S_ROUTE); pg = page(cx, q='?save=1&playtest=1&p=P11'); b = boot(pg); begin(pg); pg.wait_for_function("!!Voyage.ambient.run", timeout=30000); pg.wait_for_timeout(300); pg.click('#ambient .amb-x'); pg.wait_for_function("!Voyage.state.busy && !Voyage.ambient.run", timeout=20000); pg.wait_for_timeout(300)
+    logbook(pg); pg.click('#scene-motion [data-id="humidity_strip"]'); until(pg, lambda s: s['board'] == 'plan'); pg.wait_for_timeout(500)
+    pg.click('.cb-crew[data-crew="MAREK"]'); pg.click('.cb-slot[data-task="PROTECT_CARGO"][data-slot="1"]'); pg.wait_for_timeout(150); pg.click('[data-act="run"]'); pg.wait_for_timeout(400)
+    pg.wait_for_function("!document.getElementById('cb-debrief').hidden", timeout=20000); pg.wait_for_timeout(600); pg.click('#cb-debrief [data-db-go]')
+    until(pg, lambda s: s['scene'] == 'd22_wheelhouse_return' and not s['busy'] and s['hs'] and not s['dlg']); pg.wait_for_function("!document.querySelector('.stamp')", timeout=10000); pg.wait_for_timeout(500)
+    pg.click('#scene-motion [data-id="wheelhouse_door"]'); until(pg, lambda s: s['scene'].startswith('d23')); day23(pg); pg.wait_for_timeout(2600)
+    runs = pg.evaluate(RUNS_JS); sess = pg.evaluate("'voyage.session.' + Voyage.log.session"); allk = pg.evaluate("Object.keys(window.__all())"); i = ind(pg); tools(pg); a = prog(pg, 300)
+    rr = pg.evaluate("(() => { const n = document.getElementById('sv-rr'); return n ? { state: n.dataset.state, text: n.innerText.replace(/\\s+/g, ' ') } : null; })()"); shot(pg, 'x_formal_runrecord_en_1440'); unsettings(pg)
+    ck('X4 a formal timed playtest played from the start card through Day 23: the session log is in its store and the Day 23 run record is written exactly once, by the research path', b['saving']['reason'] == 'FORMAL_PLAYTEST' and pg.evaluate("Voyage.state.ended") and sess in allk and len(runs) == 1 and 'SHERRARD_SOUND' in pg.evaluate("k => localStorage.getItem(k)", runs[0]) and events(pg, 'slice_end').__len__() == 1, (runs, sess in allk, pg.evaluate("Voyage.state.ended"), len(events(pg, 'slice_end'))))
+    ck('X4 … and the facilitator tools say so in that session: "Run record · written"; the player\'s side still shows only that voyage progress is not saved, with no mark', rr == {'state': 'WRITTEN', 'text': 'written The player’s save is not involved: this session does not save voyage progress.'} and a['head'] == 'Not saving' and i['badge'] is None and i['pill'] is None, (rr, a['head'], i))
+    ck('X4 … with no player-save operation at all: no read, write, probe or removal of a player save key, and the existing save byte-identical', io(pg) == {'r': [], 'w': [], 'x': []} and prod(pg) == S_ROUTE, io(pg))
+    cx.close()
+    cx = from_keys(br, S_ROUTE); pg = page(cx, q='?save=1&playtest=1&start=d23_brief'); b = boot(pg); begin(pg); pg.wait_for_function("Voyage.state.started === true", timeout=30000); pg.evaluate("() => { window.__fault.set['voyage.d23.run.' + Voyage.log.session] = { mode: 'throw', n: -1 }; }"); day23(pg)
+    runs = pg.evaluate(RUNS_JS); i = ind(pg); tools(pg); a = prog(pg, 300); rr = pg.evaluate("(() => { const n = document.getElementById('sv-rr'); return n ? { state: n.dataset.state, text: n.innerText.replace(/\\s+/g, ' ') } : null; })()"); unsettings(pg)
+    ck('X4 the run record cannot be written in a formal session: the facilitator tools report it ("not written" with the owner\'s reason); the player\'s side reports no failed save (still only "Not saving", no warning, no mark)',
+       b['saving']['reason'] == 'FORMAL_PLAYTEST' and runs == [] and rr and rr['state'] == 'FAILED' and rr['text'].startswith('not written · RUN_RECORD_WRITE_FAILED') and a['head'] == 'Not saving' and a['tone'] == 'quiet' and 'not saved' not in a['head'].lower() and i['badge'] is None and i['pill'] is None, (rr, a, i))
+    to_day24(pg); pg.wait_for_timeout(600)
+    ck('X4 … play goes on (the Day 24 opening is reached) and nothing touches the player\'s slot to make up for it', pg.evaluate("Voyage.state.scene").startswith('d24') and io(pg) == {'r': [], 'w': [], 'x': []} and prod(pg) == S_ROUTE and not pg.errs, (pg.evaluate("Voyage.state.scene"), io(pg), pg.errs))
+    cx.close()
+
+    # U1-5 · an outcome that is not known is not called "not saved"
+    cx, pg = rest_page(); g0 = status(pg)['generation']; n0 = len(pg.evaluate("window.__pills")); pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: -1, skip: 1 }; }"); take(pg, 'night_log'); pg.wait_for_timeout(1300); s = status(pg); i = ind(pg); settings(pg); a = prog(pg); shot(pg, 'x_unconfirmed_settings_en_1440')
+    ck('X5 the head was written but could not be read back: "Save not confirmed" in Settings AND by the gear (with the warning treatment), not "Progress not saved"; no success; nothing about an earlier save being intact',
+       s['reason'] == 'PUBLICATION_UNCERTAIN' and s['head'] == 'UNCERTAIN' and a['head'] == 'Save not confirmed' and a['tone'] == 'problem' and i['pill'] == 'Save not confirmed' and i['badge'] == 'Save not confirmed' and i['tone'] == 'problem' and a['lines'] == ['The game could not confirm whether the last save was written. It checks again the next time it saves.', LAST] and not any(w in json.dumps([a, i]) for w in ('not saved', 'still there', 'Progress saved')) and 'Saved' not in [x[1] for x in pg.evaluate("window.__pills")[n0:]], (a, i))
+    pg.click('#panel-body [data-set="lang"][data-val="zh"]'); pg.wait_for_timeout(500); az = pg.evaluate(PROG); iz = ind(pg); pg.click('#panel-body [data-set="lang"][data-val="en"]'); pg.wait_for_timeout(300)
+    ck('X5 … in Chinese: 保存尚未确认, in both places', az['head'] == '保存尚未确认' and iz['pill'] == '保存尚未确认' and iz['badge'] == '保存尚未确认', (az['head'], iz))
+    pg.evaluate("() => { window.__fault.get = {}; }"); sv(pg, 'save'); pg.wait_for_timeout(400); a = pg.evaluate(PROG); s = status(pg); i = ind(pg); unsettings(pg)
+    ck('X5 … reconciled once the head can be read: the status is "Saved", the last save is the adopted envelope\'s, and the warning is gone', s['state'] == 'SAVED' and s['generation'] == g0 + 1 and a['head'] == 'Saved' and s['saved']['saved_at'] == env_of(prod(pg))['meta']['saved_at'] and i['badge'] is None, (s['state'], a['head'], i))
+    pg.evaluate("() => { window.__fault.set['northlight.save.A'] = { mode: 'throw', n: -1 }; window.__fault.set['northlight.save.B'] = { mode: 'throw', n: -1 }; }"); journal_read(pg, 'EV_NIGHT_LOG', 'knock', 'watch', 'Ask Sam about the knock.'); pg.wait_for_function("VoyageSave.status().state === 'FAILED'", timeout=10000); pg.wait_for_timeout(300); i = ind(pg); settings(pg); a = prog(pg); pg.click('#panel-body [data-set="lang"][data-val="zh"]'); pg.wait_for_timeout(500); az = pg.evaluate(PROG); iz = ind(pg); unsettings(pg)
+    ck('X5 a write that definitely failed keeps the ordinary wording: "Progress not saved" / 进度未保存, in both places', status(pg)['head'] == 'VERIFIED' and a['head'] == 'Progress not saved' and i['pill'] == 'Progress not saved' and az['head'] == '进度未保存' and iz['pill'] == '进度未保存', (a['head'], i, az['head'], iz))
+    cx.close()
+    cx = from_keys(br, S_ROUTE); pg = page(cx, q='?save=1&playtest=1'); c = card(pg); tools(pg); hp = pg.evaluate("document.getElementById('sv-pt-help').innerText"); unsettings(pg)
+    ck('X5 the formal-playtest lines say that research collection stays ON, not that every record is certain to be written', 'research collection stays on' in c['note'] and 'Research collection (the session log and the run record) stays on.' in hp and 'still written' not in c['note'] + hp, (c['note'], hp))
     cx.close()
 
     # ══ D · desktop sizes, both languages ═══════════════════════════════════════════════════════════════════════

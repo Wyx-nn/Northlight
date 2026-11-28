@@ -2142,6 +2142,9 @@
     e.stopPropagation();
     if (State.started) return;
     if (RESUME_PAGE || Halt.reason) return;   // a page initialized from a record never starts a new voyage (see Halt)
+    // [Save/Load stage 4 · U1-3] not while this page has another start-screen operation under way (a mode change about
+    // to reload it, an unresolved or just-verified New Game): the save coordinator says which
+    try { if (window.VoyageSave && window.VoyageSave.operation && window.VoyageSave.operation()) return; } catch (_) { /* no coordinator: nothing is pending */ }
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
     // [Save/Load stage 3] The voyage's identity, where this page uses the player's slot (null everywhere else, and the

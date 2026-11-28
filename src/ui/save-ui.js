@@ -82,7 +82,8 @@
      captain line, then shows the saved voyage and Continue Voyage / New Game, then the lead and the briefing.
        P.view    plain · resume · refused · uncertain (a confirmed New Game whose outcome is unknown) · changed
        P.note    one transient notice about the last New Game attempt: kept · notwritten · unread
-       P.busy    continue · newgame · reload: an action is under way; every start action is off */
+       P.busy    continue · newgame · reload · mode (a formal-playtest switch that is about to reload the page): an action
+                 is under way and every start action is off. One at a time: the controller refuses the others too. */
   const card = document.querySelector('#start .start-card'), btnStart = $('btn-start');
   const BASE = KIND === 'resume' ? 'resume' : KIND === 'refused' ? 'refused' : 'plain';
   const P = { view: BASE, note: null, busy: null, still: false };
@@ -256,6 +257,8 @@
   const whyKey = av => { const all = av.all && av.all.length ? av.all : [av.why]; const hit = WHY.find(w => all.some(r => w[0].test(r || ''))); return hit ? hit[1] : 'why_other'; };
   // what a failed publication allows the interface to say (U1 §8D): only what the failure itself established
   const KEEP = /^(KEPT_GENERATION_|KEPT_SLOT_READ_EXCEPTION$|HEAD_MISSING$|HEAD_UNREADABLE$)/, UNSURE = /^(PUBLICATION_UNCERTAIN|HEAD_UNCERTAIN)$/;
+  // an unresolved publication: said by the failure reason or by the controller's own head state [U1-5]
+  const unsure = st => st.state === 'FAILED' && (UNSURE.test((st.failure && st.failure.reason) || st.reason || '') || st.head === 'UNCERTAIN');
   const stateLine = (icon, tone, head, lines) => `<p class="sv-state" id="sv-state" data-tone="${tone}">${ICON[icon]}<b>${esc(head)}</b>${(lines || []).filter(Boolean).map(l => `<span class="sv-line${l[1] ? ' sv-quiet' : ''}">${esc(l[0])}</span>`).join('')}</p>`;
   function lastLine(sv) {
     if (!sv) return null;
@@ -278,17 +281,28 @@
       const f = st.failure || { reason: st.reason };
       Object.assign(o, { tone: 'problem', icon: 'warn', head: t('st_failed') });
       if (KEEP.test(f.reason || '')) return Object.assign(o, { disabled: true, why: null, lines: [[t('st_failed_keep')], last], act: 'reload', help: false });   // fails closed: nothing is repaired or overwritten
-      if (UNSURE.test(f.reason || '')) o.lines = [[t('st_unverified')], last];                                    // unverified, not "not written"
+      if (unsure(st)) Object.assign(o, { head: t('st_unconfirmed'), lines: [[t('st_unverified')], last] });        // the outcome is not known: neither "saved" nor "not saved"
       else o.lines = [f.quota ? [t('st_failed_full')] : null, [t(f.earlier_intact && st.saved ? 'st_failed_p' : 'st_failed_p0')], last];
       if (av.ok) o.act = 'retry';
       return o;
     }
-    if (st.changed === true) return Object.assign(o, { tone: 'quiet', icon: 'info', head: t('st_changed'), lines: [last] });   // only where the controller's own comparison found a difference
-    if (!av.ok && (st.pending || st.manual_waiting) && st.changed !== false) return Object.assign(o, { tone: 'quiet', icon: 'wait', head: t('st_pending'), lines: [st.manual_waiting ? [t('ind_pending')] : null, last] });
-    if (st.saved) return Object.assign(o, { head: t('st_saved'), lines: [last] });
-    return Object.assign(o, { tone: 'quiet', icon: 'info', head: t('st_unsaved'), lines: [] });
+    /* No failure. The head states the latest established publication result and what is CURRENTLY known about the game
+       since (status().changed), never what an attempt that merely waits might mean [U1-1]:
+         changed true    the controller's own comparison has just found a difference        "Changes since the last save"
+         changed false   it has just found the game equal to the save                      "Saved"
+         changed null    not known now (something was logged since; no checkpoint yet)     "Last save successful"
+       A manual request that is really waiting is shown apart, in the acknowledgment line (said()). */
+    if (!st.saved) return Object.assign(o, { tone: 'quiet', icon: 'info', head: t('st_unsaved'), lines: [] });
+    if (st.changed === true) return Object.assign(o, { tone: 'quiet', icon: 'info', head: t('st_changed'), lines: [last] });
+    return Object.assign(o, { head: t(st.changed === false ? 'st_saved' : 'st_last_ok'), lines: [last] });
   }
-  const Said = { key: null, at: 0, get() { return this.key && Date.now() - this.at < 6000 ? this.key : null; }, set(k) { this.key = k; this.at = Date.now(); } };
+  /* The acknowledgment of a MANUAL save, for Settings and for the label by the gear alike [U1-2]. Both are driven by
+     the controller: `voyage:save` (published / unchanged with manual → done; failed, stale, disabled → withdrawn) and
+     status().manual_waiting (a request that is really waiting is shown for as long as it waits, with no timer).
+     The two places keep a success for different lengths of time; they never mean different things. */
+  const Ack = { at: -Infinity, done() { this.at = Date.now(); }, clear() { this.at = -Infinity; }, shown() { return Date.now() - this.at < ACK_MS; } };
+  const ACK_MS = 6000;
+  const ackKey = () => { let st; try { st = S.status(); } catch (_) { return null; } return st.manual_waiting ? 'ind_pending' : (Ack.shown() && st.state !== 'FAILED' && st.state !== 'STALE' && st.state !== 'DISABLED' ? 'ind_saved_manual' : null); };
   function progressBody() {
     const o = progressModel(), dis = o.disabled || !!o.why;
     const desc = [o.why ? 'sv-why' : null, dis ? 'sv-state' : null].filter(Boolean).join(' ');
@@ -298,23 +312,25 @@
       + (act ? `<div class="sv-notice-act">${act}</div>` : '') + (o.help ? `<p class="p-help">${esc(t('set_auto'))}</p>` : '');
   }
   const inPlay = () => KIND !== 'off' && !!V.state.started && !V.halted();
-  const said = () => { const k = Said.get(); return k ? `${ICON[k === 'ind_pending' ? 'wait' : 'ok']}<span>${esc(t(k))}</span>` : ''; };
+  const said = () => { const k = ackKey(); return k ? `${ICON[k === 'ind_pending' ? 'wait' : 'ok']}<span>${esc(t(k))}</span>` : ''; };
   function progressHtml() {
     if (!inPlay()) return '';
-    return `<div class="sv-save" id="sv-progress" role="group" aria-labelledby="sv-progress-l"><div data-sv-body>${progressBody()}</div><p class="sv-state sv-said" id="sv-said" role="status" data-tone="${Said.get() === 'ind_pending' ? 'quiet' : 'ok'}">${said()}</p></div>`;
+    return `<div class="sv-save" id="sv-progress" role="group" aria-labelledby="sv-progress-l"><div data-sv-body>${progressBody()}</div><p class="sv-state sv-said" id="sv-said" role="status" data-tone="${ackKey() === 'ind_pending' ? 'quiet' : 'ok'}">${said()}</p></div>`;
   }
   let watch = 0, drawn = '';
   function refreshProgress() {
     const box = $('sv-progress'); if (!box || !document.contains(box)) { if (watch) { clearInterval(watch); watch = 0; } return; }
     const body = box.querySelector('[data-sv-body]'), h = progressBody();
     if (h !== drawn) { drawn = h; keepFocus(box, () => { body.innerHTML = h; }); }
-    const sd = $('sv-said'), sh = said(); if (sd && sd.innerHTML !== sh) { sd.dataset.tone = Said.get() === 'ind_pending' ? 'quiet' : 'ok'; sd.innerHTML = sh; }
+    const sd = $('sv-said'), sh = said(); if (sd && sd.innerHTML !== sh) { sd.dataset.tone = ackKey() === 'ind_pending' ? 'quiet' : 'ok'; sd.innerHTML = sh; }
   }
   function manualSave() {
     let r; try { r = S.request('manual'); } catch (err) { console.error(err); r = { ok: false, outcome: 'FAILED' }; }
+    // The outcome has already been announced by the controller (voyage:save) and taken up by Ind.on(): a success is
+    // acknowledged there, a waiting request shows through status().manual_waiting. Anything else withdraws an older one.
     const out = r && r.outcome;
-    Said.set(out === 'PUBLISHED' || out === 'UNCHANGED' ? 'ind_saved_manual' : out === 'DEFERRED' ? 'ind_pending' : null);   // a failure, a stale or a disabled page is shown by the status itself
-    refreshProgress();
+    if (out !== 'PUBLISHED' && out !== 'UNCHANGED' && out !== 'DEFERRED') Ack.clear();
+    Ind.draw(); refreshProgress();
   }
   function mountProgress(body) {
     const box = body.querySelector('#sv-progress'); if (!box) return;
@@ -353,17 +369,19 @@
       const st = S.status();
       if (st.state === 'STALE' || st.stale) return { tone: 'problem', icon: 'tabs', mark: 'bang', text: t('st_stale'), pill: true };
       if (!st.enabled || st.state === 'DISABLED') return { tone: 'quiet', icon: 'off', mark: 'slash', text: t('st_off'), pill: false };
-      if (st.state === 'FAILED') return { tone: 'problem', icon: 'warn', mark: 'bang', text: t('st_failed'), pill: true };
+      if (st.state === 'FAILED') return { tone: 'problem', icon: 'warn', mark: 'bang', text: t(unsure(st) ? 'st_unconfirmed' : 'st_failed'), pill: true };
+      if (st.manual_waiting) return { tone: 'quiet', icon: 'wait', mark: null, text: t('ind_pending'), pill: true };   // a manual request that is really waiting: shown until it is answered
       return null;
     },
     draw() {
       this.make(); if (!this.pill) return;
       const s = this.standing(), b = s && s.pill ? s : (this.brief && (!s || !s.pill) ? this.brief : null);   // a failure or a stale page comes before any passing label
-      if (s) { this.badge.dataset.tone = s.tone; const h = ICON[s.mark] + `<span class="sv-sr">${esc(s.text)}</span>`; if (this.badge.innerHTML !== h) this.badge.innerHTML = h; this.badge.hidden = false; }
+      if (s && s.mark) { this.badge.dataset.tone = s.tone; const h = ICON[s.mark] + `<span class="sv-sr">${esc(s.text)}</span>`; if (this.badge.innerHTML !== h) this.badge.innerHTML = h; this.badge.hidden = false; }
       else { this.badge.hidden = true; this.badge.innerHTML = ''; }
       if (b) { const h = ICON[b.icon] + esc(b.text); this.pill.dataset.tone = b.tone; this.pill.classList.toggle('is-brief', b !== s); if (this.pill.innerHTML !== h) this.pill.innerHTML = h; this.pill.hidden = false; }
       else { this.pill.hidden = true; this.pill.innerHTML = ''; }
     },
+    drop() { clearTimeout(this.timer); this.brief = null; },
     flash(tone, icon, key, vars, ms) {
       this.brief = { tone, icon, key, vars, get text() { return t(this.key, this.vars); } };
       clearTimeout(this.timer); this.timer = setTimeout(() => { this.brief = null; this.draw(); }, ms || BRIEF_MS);
@@ -371,10 +389,13 @@
     },
     on(d) {
       if (KIND === 'off' || !d) return;
-      if (d.type === 'published' || d.type === 'unchanged') {
-        if (d.manual) this.flash('ok', 'ok', 'ind_saved_manual', null, BRIEF_MS + 600);
+      let st = null; try { st = S.status(); } catch (_) { st = null; }
+      const bad = d.type === 'failed' || d.type === 'stale' || d.type === 'disabled' || (st && (st.state === 'FAILED' || st.state === 'STALE' || st.state === 'DISABLED'));
+      if (bad) { Ack.clear(); this.drop(); }                                 // a newer failure, stop or switch-off withdraws any earlier success or passing label, for good
+      else if (d.type === 'published' || d.type === 'unchanged') {
+        if (d.manual) { Ack.done(); this.flash('ok', 'ok', 'ind_saved_manual', null, BRIEF_MS + 600); }
         else if (d.type === 'published') { const now = performance.now(); if (now - this.lastAuto >= QUIET_MS) { this.lastAuto = now; this.flash('ok', 'ok', 'ind_saved'); } }
-      } else if (d.type === 'deferred' && d.manual) this.flash('quiet', 'wait', 'ind_pending', null, 3500);
+      }
       this.draw();
     }
   };
@@ -395,24 +416,33 @@
   function facilitatorHtml() {
     if (fixturePage || typeof S.playtest !== 'function') return '';
     const pt = S.playtest(), started = !!V.state.started;
+    // [U1-3] not while this page has a start-screen operation under way (the controller says which; it refuses too)
+    let op = null; try { op = S.operation ? S.operation() : null; } catch (_) { op = null; }
+    if (!op && P.busy) op = 'BUSY';
+    const locked = started || !!op, why = started ? t('pt_locked') : op === 'NEW_GAME_UNCERTAIN' ? t('pt_busy') : op ? t('pt_wait') : '';
+    /* [U1-4] The run record is research data and has nothing to do with whether the PLAYER's save is on: its state is
+       shown in every session of a page that has this interface, a formal timed playtest above all. It is the owner's
+       own report (VoyageDays.outboxStatus(), through status()); nothing is read from storage here. On a page that
+       does not save, a record that is owed is not waiting for a save, and the note does not say so. */
     let rr = '';
     try {
-      const ob = started && S.gating() ? S.status().outbox : null;
-      if (ob) { const k = ob.state === 'FAILED' ? 'rr_failed' : ob.state === 'PENDING' ? 'rr_pending' : ob.state === 'WRITTEN' ? 'rr_written' : 'rr_none';
-        rr = `<div class="p-row"><span class="p-label">${esc(t('rr_label'))}</span><p class="sv-fac" id="sv-rr" data-state="${esc(ob.state)}"><b>${esc(t(k))}</b>${ob.reason ? ' · ' + esc(ob.reason) : ''}<br>${esc(t('rr_note'))}</p></div>`; }
+      const ob = started && KIND !== 'off' ? S.status().outbox : null, saves = !!S.gating();
+      if (ob) { const k = ob.state === 'FAILED' ? 'rr_failed' : ob.state === 'PENDING' ? (saves ? 'rr_pending' : 'rr_pending_plain') : ob.state === 'WRITTEN' ? 'rr_written' : 'rr_none';
+        rr = `<div class="p-row"><span class="p-label">${esc(t('rr_label'))}</span><p class="sv-fac" id="sv-rr" data-state="${esc(ob.state)}"><b>${esc(t(k))}</b>${ob.reason ? ' · ' + esc(ob.reason) : ''}<br>${esc(t(saves ? 'rr_note' : 'rr_note_nosave'))}</p></div>`; }
     } catch (_) { rr = ''; }
-    return `<div class="p-row sv-pt-row"><span class="p-label">${esc(t('pt_label'))}</span><span class="sv-pt-ctl"><span class="sv-fac" id="sv-pt-state"><b>${esc(t(pt.on ? 'pt_state_on' : 'pt_state_off'))}</b></span><button type="button" class="btn ghost" data-sv="pt" data-on="${pt.on ? '1' : '0'}" aria-describedby="sv-pt-help"${started ? ' aria-disabled="true"' : ''}>${esc(t(pt.on ? 'pt_turn_off' : 'pt_turn_on'))}</button></span></div>`
-      + `<p class="p-help" id="sv-pt-help">${esc(t('pt_help'))}${started ? ' ' + esc(t('pt_locked')) : ''}</p><p class="p-help" id="sv-pt-msg" role="status"></p>` + rr;
+    return `<div class="p-row sv-pt-row"><span class="p-label">${esc(t('pt_label'))}</span><span class="sv-pt-ctl"><span class="sv-fac" id="sv-pt-state"><b>${esc(t(pt.on ? 'pt_state_on' : 'pt_state_off'))}</b></span><button type="button" class="btn ghost" data-sv="pt" data-on="${pt.on ? '1' : '0'}" aria-describedby="sv-pt-help"${locked ? ' aria-disabled="true"' : ''}>${esc(t(pt.on ? 'pt_turn_off' : 'pt_turn_on'))}</button></span></div>`
+      + `<p class="p-help" id="sv-pt-help">${esc(t('pt_help'))}${why ? ' ' + esc(why) : ''}</p><p class="p-help" id="sv-pt-msg" role="status"></p>` + rr;
   }
   function mountFacilitator(body) {
     const b = body.querySelector('[data-sv="pt"]'); if (!b) return;
-    let used = false;
     b.addEventListener('click', e => {
-      if (off(b) || used) { e.preventDefault(); return; }
+      if (off(b) || P.busy) { e.preventDefault(); return; }
       let r; try { r = S.setPlaytest(b.dataset.on !== '1'); } catch (err) { console.error(err); r = { ok: false }; }
-      if (r && r.ok) { used = true; b.setAttribute('aria-disabled', 'true'); }   // the page is starting again
-      else { const m = body.querySelector('#sv-pt-msg'); if (m) m.textContent = t(r && r.reason === 'PLAY_STARTED' ? 'pt_locked' : 'pt_failed'); }
+      if (r && r.ok) { b.setAttribute('aria-disabled', 'true'); P.busy = 'mode'; drawStart(); return; }   // the page is starting again: every start action is off until it does
+      const why = r && r.reason, m = body.querySelector('#sv-pt-msg');
+      if (m) m.textContent = t(why === 'PLAY_STARTED' ? 'pt_locked' : (why === 'TAB_FLAG_NOT_CLEARED' || why === 'TAB_FLAG_UNKNOWN') ? 'pt_unconfirmed' : why === 'NEW_GAME_UNCERTAIN' ? 'pt_busy' : /PENDING|RELOADING|RESUMING/.test(why || '') ? 'pt_wait' : 'pt_failed');
     });
+    b.addEventListener('keydown', e => { if (off(b) && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
   }
 
   // a language change redraws what is on screen; it touches no state and asks for no save

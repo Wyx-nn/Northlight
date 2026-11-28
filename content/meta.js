@@ -117,20 +117,20 @@ VoyagePack.meta({
     sv_ngu_p2: 'Check and Finish Request continues that same request: it confirms the new voyage if it is already in place, or finishes replacing the save if it is not. Nothing else is saved until then.',
     sv_ngu_check: 'Check and Finish Request', sv_ngu_still: 'It still could not be checked. Try again in a moment.', sv_pt_label: 'Formal timed playtest',
     sv_pt_state_off: 'off in this tab', sv_pt_state_on: 'on in this tab', sv_pt_turn_on: 'Turn on and reload', sv_pt_turn_off: 'Turn off and reload',
-    sv_pt_help: 'For this tab only. The page reloads: do this before the participant starts. While it is on, voyage progress is not saved, Continue Voyage is not offered, and a saved voyage on this device is not read or changed. Research records (the session log and the run record) are still written. The participant code does not turn it on.',
-    sv_pt_note: 'Formal timed playtest · this tab only. Voyage progress is not saved and Continue Voyage is off; research records are still written. A saved voyage on this device is not read or changed.',
-    sv_pt_set: 'Formal timed playtest: voyage progress is not saved in this session. Research records are still written.', sv_rr_label: 'Run record', sv_rr_none: 'none owed',
-    sv_rr_written: 'written', sv_rr_pending: 'waiting for the save that owes it', sv_rr_failed: 'not written', sv_rr_note: 'The player’s save is not affected.',
+    sv_pt_help: 'For this tab only. The page reloads: do this before the participant starts. While it is on, voyage progress is not saved, Continue Voyage is not offered, and a saved voyage on this device is not read or changed. Research collection (the session log and the run record) stays on. The participant code does not turn it on.',
+    sv_pt_note: 'Formal timed playtest · this tab only. Voyage progress is not saved and Continue Voyage is off; research collection stays on. A saved voyage on this device is not read or changed.',
+    sv_pt_set: 'Formal timed playtest: voyage progress is not saved in this session. Research collection stays on.', sv_rr_label: 'Run record', sv_rr_none: 'none owed',
+    sv_rr_written: 'written', sv_rr_pending: 'waiting for the save that owes it', sv_rr_pending_plain: 'not written yet', sv_rr_failed: 'not written', sv_rr_note: 'The player’s save is not affected.', sv_rr_note_nosave: 'The player’s save is not involved: this session does not save voyage progress.',
     sv_bad_kept_refused: 'The save is still on this device. It has not been deleted.',
     sv_bad_foreign: 'The save data on this device does not belong to the voyage recorded as current, so it was not loaded.', sv_boot_h: 'Saved progress is unavailable',
     sv_boot_p: 'The game could not check this device for a saved voyage. You can still play; progress on this page is not saved.',
     sv_ng_unread: 'The save on this device could not be read just now, so nothing was replaced. You can try again.', sv_ng_starting: 'Starting a new voyage…',
-    sv_st_pending: 'Waiting for the next save point', sv_st_last_plain: 'Last saved: {when}', sv_st_last_day: 'Last saved: Day {d} · {when}', sv_ng_body_what_day: 'Replaces: Day {d} · last saved {date}, {time}', sv_ind_continue_day: 'Continuing from Day {d}', sv_when_today: 'Today, {time}', sv_when_date: '{date}, {time}',
-    sv_st_failed_p0: 'The last save did not succeed.', sv_st_unverified: 'The game could not confirm whether the last save was written. It checks again the next time it saves.',
+    sv_st_last_ok: 'Last save successful', sv_st_last_plain: 'Last saved: {when}', sv_st_last_day: 'Last saved: Day {d} · {when}', sv_ng_body_what_day: 'Replaces: Day {d} · last saved {date}, {time}', sv_ind_continue_day: 'Continuing from Day {d}', sv_when_today: 'Today, {time}', sv_when_date: '{date}, {time}',
+    sv_st_failed_p0: 'The last save did not succeed.', sv_st_unverified: 'The game could not confirm whether the last save was written. It checks again the next time it saves.', sv_st_unconfirmed: 'Save not confirmed',
     sv_st_off_plain: 'Progress on this page is not saved.',
     sv_st_off_other: 'A saved voyage appeared on this device after this page opened, in another tab or window. So that it is not overwritten, progress on this page is not saved.',
     sv_st_off_test: 'Test mode is on. While it is on, this page writes no save.', sv_ind_continue_plain: 'Continuing your voyage',
-    sv_pt_locked: 'This can only be changed before play starts.', sv_pt_failed: 'The mode could not be changed in this tab.'
+    sv_pt_locked: 'This can only be changed before play starts.', sv_pt_busy: 'Finish the request on the start screen first.', sv_pt_wait: 'Another start-screen action is under way.', sv_pt_unconfirmed: 'This tab could not confirm that the mode is off, so the page was not reloaded. Closing this tab ends the mode.', sv_pt_failed: 'The mode could not be changed in this tab.'
   }
 }, {
   ui: {
@@ -177,13 +177,13 @@ VoyagePack.meta({
     sv_stale_reload: '重新载入，放弃未保存的进度', sv_stale_reload_p: '重新载入会回到开始页，以及那里可用的已保存航程。这并不保证另一个页面上的航程一定能恢复。这个页面上未保存的进度将会丢失。', sv_ngu_h: '无法确认新航程是否已经建立',
     sv_ngu_p: '你已确认开始新航程。游戏尝试替换已保存的航程，但没能读回结果：之前的存档可能还在，也可能已经被新航程替换。', sv_ngu_p2: '“核对并完成请求”会继续同一次请求：如果新航程已经建立，就予以确认；如果还没有，就完成替换。在此之前不会保存任何其他内容。', sv_ngu_check: '核对并完成请求',
     sv_ngu_still: '仍然无法核对。请稍后再试。', sv_pt_label: '正式计时试玩', sv_pt_state_off: '本标签页未开启', sv_pt_state_on: '本标签页已开启', sv_pt_turn_on: '开启并重新载入', sv_pt_turn_off: '关闭并重新载入',
-    sv_pt_help: '仅对本标签页有效。页面会重新载入，请在参与者开始之前操作。开启期间不保存航程进度，不提供“继续航程”，本设备上已保存的航程不会被读取或改动。研究记录（游玩日志和游玩记录）照常写入。参与者编号不会开启此模式。',
-    sv_pt_note: '正式计时试玩 · 仅限本标签页。不保存航程进度，“继续航程”已关闭；研究记录照常写入。本设备上已保存的航程不会被读取或改动。', sv_pt_set: '正式计时试玩：本次游玩不保存航程进度。研究记录照常写入。', sv_rr_label: '游玩记录', sv_rr_none: '无待写记录', sv_rr_written: '已写入',
-    sv_rr_pending: '等待对应的存档发布', sv_rr_failed: '未写入', sv_rr_note: '玩家的存档不受影响。', sv_bad_kept_refused: '存档仍在本设备上，没有被删除。', sv_bad_foreign: '本设备上的存档数据不属于记录为“当前”的那段航程，因此没有载入。',
+    sv_pt_help: '仅对本标签页有效。页面会重新载入，请在参与者开始之前操作。开启期间不保存航程进度，不提供“继续航程”，本设备上已保存的航程不会被读取或改动。研究数据采集（游玩日志和游玩记录）保持开启。参与者编号不会开启此模式。',
+    sv_pt_note: '正式计时试玩 · 仅限本标签页。不保存航程进度，“继续航程”已关闭；研究数据采集保持开启。本设备上已保存的航程不会被读取或改动。', sv_pt_set: '正式计时试玩：本次游玩不保存航程进度。研究数据采集保持开启。', sv_rr_label: '游玩记录', sv_rr_none: '无待写记录', sv_rr_written: '已写入',
+    sv_rr_pending: '等待对应的存档发布', sv_rr_pending_plain: '尚未写入', sv_rr_failed: '未写入', sv_rr_note: '玩家的存档不受影响。', sv_rr_note_nosave: '与玩家存档无关：本次游玩不保存航程进度。', sv_bad_kept_refused: '存档仍在本设备上，没有被删除。', sv_bad_foreign: '本设备上的存档数据不属于记录为“当前”的那段航程，因此没有载入。',
     sv_boot_h: '无法使用已保存的进度', sv_boot_p: '游戏没能检查本设备上是否有已保存的航程。你仍然可以游玩；这个页面上的进度不会保存。', sv_ng_unread: '刚才无法读取本设备上的存档，所以没有替换任何内容。你可以再试一次。', sv_ng_starting: '正在开始新航程…',
-    sv_st_pending: '等待下一个保存点', sv_st_last_plain: '上次保存：{when}', sv_st_last_day: '上次保存：第 {d} 天 · {when}', sv_ng_body_what_day: '将被替换：第 {d} 天 · 上次保存 {date} {time}', sv_ind_continue_day: '从第 {d} 天继续', sv_when_today: '今天 {time}', sv_when_date: '{date} {time}', sv_st_failed_p0: '最近一次保存没有成功。',
-    sv_st_unverified: '游戏无法确认最近一次保存是否已经写入。下次保存时会再次核对。', sv_st_off_plain: '这个页面上的进度不会保存。', sv_st_off_other: '这个页面打开之后，本设备上出现了另一段已保存的航程（来自其他标签页或窗口）。为了不覆盖它，这个页面上的进度不会保存。',
-    sv_st_off_test: '测试模式已开启。开启期间，这个页面不会写入存档。', sv_ind_continue_plain: '正在继续航程', sv_pt_locked: '只能在开始游玩之前更改。', sv_pt_failed: '没能在本标签页更改此模式。'
+    sv_st_last_ok: '上次保存成功', sv_st_last_plain: '上次保存：{when}', sv_st_last_day: '上次保存：第 {d} 天 · {when}', sv_ng_body_what_day: '将被替换：第 {d} 天 · 上次保存 {date} {time}', sv_ind_continue_day: '从第 {d} 天继续', sv_when_today: '今天 {time}', sv_when_date: '{date} {time}', sv_st_failed_p0: '最近一次保存没有成功。',
+    sv_st_unverified: '游戏无法确认最近一次保存是否已经写入。下次保存时会再次核对。', sv_st_unconfirmed: '保存尚未确认', sv_st_off_plain: '这个页面上的进度不会保存。', sv_st_off_other: '这个页面打开之后，本设备上出现了另一段已保存的航程（来自其他标签页或窗口）。为了不覆盖它，这个页面上的进度不会保存。',
+    sv_st_off_test: '测试模式已开启。开启期间，这个页面不会写入存档。', sv_ind_continue_plain: '正在继续航程', sv_pt_locked: '只能在开始游玩之前更改。', sv_pt_busy: '请先在开始页完成该请求。', sv_pt_wait: '开始页上有操作正在进行。', sv_pt_unconfirmed: '本标签页无法确认该模式已关闭，因此没有重新载入页面。关闭本标签页即可结束该模式。', sv_pt_failed: '没能在本标签页更改此模式。'
   },
   chapters: { prologue: '序章', day23: '第 23 天' }
 });
