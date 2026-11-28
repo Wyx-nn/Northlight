@@ -16,10 +16,9 @@
 .sv-voyage-when { margin: 0; font: 400 14px/1.4 var(--f-body); font-size: clamp(13px, 1.1cqw, 15px); color: var(--sh-mist); }
 .sv-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; }
 .sv-actions .btn-primary, .sv-actions .btn { min-width: 168px; }
-.sv-actions .btn.ghost { border-width: 1px; border-color: var(--rule); background: rgba(18, 40, 45, .55); font-weight: 400; }
+.sv-actions .btn.ghost { border-width: 1px; border-color: rgba(177, 189, 183, .62);   /* 3:1 against the hull colour; the hairline rule colour alone is 1.9:1 */
+  background: rgba(18, 40, 45, .55); font-weight: 400; }
 .sv-busy { opacity: .78; border-style: dashed !important; }
-/* a notice takes the place of the italic lead: the card must still fit the 16:10 stage (the game already drops the lead on short screens) */
-.start-card:has(.sv-notice) .start-lead { display: none; }
 .start:has(.sv-notice), .start:has(.sv-voyage) { overflow-y: auto; }
 
 /* ── start card and Settings: a notice. Tone is carried by the icon and the heading as well as the colour ── */
@@ -75,10 +74,7 @@
 .sv-pill[data-tone="info"] { --sv-tone: var(--sh-blue); }
 .sv-pill.is-brief { opacity: .96; }
 
-/* ── facilitator line of the start card: the formal timed-playtest switch, in the existing mono treatment ── */
-.sv-pt { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font: 400 12px/1.2 var(--f-mono); color: #8fa3a8; letter-spacing: .04em; }
-.sv-pt .seg button { font: 500 11.5px/1 var(--f-mono); min-height: 30px; padding: 6px 9px; }
-.sv-pt .seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--sh-gold); }
+/* ── facilitator line of the start card: the note shown while a formal timed playtest is on, in the existing mono treatment ── */
 .sv-pt-note { max-width: 62ch; margin: 8px auto 0; padding: 8px 12px; border: 1px dashed var(--sh-gold); border-radius: 6px; font: 400 12px/1.55 var(--f-mono); color: var(--sh-gold); text-align: center; letter-spacing: .02em; }
 
 /* ── small screens ── */
@@ -89,16 +85,34 @@
   .sv-notice { padding: 11px 12px 11px 10px; gap: 4px 10px; }
   .cb-sheet-foot .sv-danger, .cb-sheet-foot .sv-safe { flex: 1 1 100%; }
 }
-/* Short landscape screens: what the returning player needs first (the notice, the saved voyage and its actions) comes
-   before the briefing, which stays on the card below it. .sv-alt shows the same order on any screen, for comparison. */
-.sv-alt .start-card .start-when, .sv-alt .start-card .start-title, .sv-alt .start-card .start-sub { order: -4; }
-.sv-alt .start-card .sv-notice { order: -3; }
-.sv-alt .start-card .sv-voyage { order: -2; }
-.sv-alt .start-card .sv-actions { order: -1; }
-@media (max-height: 480px) and (orientation: landscape) {
-  .start-card .start-when, .start-card .start-title, .start-card .start-sub { order: -4; }
-  .start-card .sv-notice { order: -3; }
-  .start-card .sv-voyage { order: -2; }
-  .start-card .sv-actions { order: -1; }
-  .sv-voyage { padding-block: 8px; gap: 3px; }
-}
+/* ── Revision 2 (product-owner decisions, 27 Nov 2026) ───────────────────────────────────────────────────────── */
+
+/* Start card, returning player (approved layout B): title and captain line, then the notice, the saved voyage and its
+   actions, then the italic lead, the briefing and the facilitator line. A first-time player keeps the original order. */
+.start-card.sv-returning .start-when, .start-card.sv-returning .start-title, .start-card.sv-returning .start-sub { order: -5; }
+.start-card.sv-returning .sv-notice { order: -4; }
+.start-card.sv-returning .sv-voyage { order: -3; }
+.start-card.sv-returning .sv-actions { order: -2; }
+.start-card.sv-returning .sv-choice { order: -1; }
+/* the italic lead stays while there is room; it goes first on a short window or when a notice needs the space */
+.start-card.sv-returning:has(.sv-notice) .start-lead { display: none; }
+@media (max-height: 820px) { .start-card.sv-returning .start-lead, .start-card:has(.sv-notice) .start-lead { display: none; } }
+.sv-choice { margin: 0; max-width: 640px; font: 400 14px/1.5 var(--f-body); font-size: clamp(13px, 1.1cqw, 15px); color: var(--sh-mist); text-align: center; text-wrap: balance; }
+:root:lang(zh) .sv-choice { line-height: 1.7; }
+
+/* Top bar while the start card is up: no voyage state. The game's own name plate (already in the bar's markup),
+   Sound and Settings. Nothing is added; the voyage parts are simply not shown until a voyage is running. */
+.sv-starthud .hud > .hud-place, .sv-starthud .hud > .hud-sep, .sv-starthud .hud > .hud-timeline, .sv-starthud .hud > .hud-status, .sv-starthud .hud #hud-navset { display: none !important; }
+.sv-starthud .hud { justify-content: space-between; }
+.sv-starthud .hud .hud-brand, .sv-starthud .hud .hud-brand > div { display: flex !important; }
+.sv-starthud .hud .hud-brand > div { flex-direction: column; }
+.sv-starthud .hud #btn-sound { display: inline-flex !important; }
+
+/* Settings · Progress: whether Save Game can be used now, apart from what is saved */
+.sv-why { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 9px; align-items: start; margin: 0 0 8px; padding: 7px 10px; border: 1px dashed rgba(177, 189, 183, .45); border-radius: 6px; font: 400 14.5px/1.45 var(--f-body); color: var(--sh-text); }
+.sv-why svg { width: 18px; height: 18px; margin-top: 2px; color: var(--sh-mist); }
+:root:lang(zh) .sv-why { line-height: 1.65; }
+
+/* Facilitator tools: the formal timed-playtest row */
+.sv-pt-ctl { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.sv-pt-row + .p-help { margin-bottom: 12px; }

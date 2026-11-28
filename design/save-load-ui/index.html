@@ -35,13 +35,13 @@
 </style>
 </head>
 <body>
-<div class="mark">DESIGN PREVIEW · NOT FUNCTIONAL <span>· Northlight Save/Load stage 4, U0 static frames · mock states with example data · no control here saves, continues or starts anything · not yet approved</span></div>
+<div class="mark">DESIGN PREVIEW · NOT FUNCTIONAL <span>· Northlight Save/Load stage 4, U0 static frames, revision 2 · desktop only · mock states with example data · no control here saves, continues or starts anything · not yet approved</span></div>
 <div class="wrap">
   <nav aria-label="Mock states"><h1>Save interface · static frames</h1><p>Pick a state. The frame on the right is a still mock of the game, drawn with the game’s own stylesheets.</p><div id="list"></div></nav>
   <main>
     <div class="bar">
       <div class="seg" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="zh">简体中文</button></div>
-      <div class="seg" role="group" aria-label="Screen"><button type="button" data-size="d">Desktop 1440 × 900</button><button type="button" data-size="p">Phone upright 390 × 844</button><button type="button" data-size="l">Phone sideways 844 × 390</button></div>
+      <div class="seg" role="group" aria-label="Window size"><button type="button" data-size="d">1440 × 900 (primary)</button><button type="button" data-size="s">1366 × 768 (smaller laptop)</button><button type="button" data-size="w">1920 × 1080 (full HD)</button></div>
     </div>
     <p class="what" id="what"></p><p class="does" id="does"></p><p class="tech" id="tech"></p>
     <div class="stagebox"><div class="cap" id="cap"></div><div id="holder"><div class="fit" id="fit"><iframe id="view" title="Mock game frame"></iframe></div></div></div>
@@ -51,14 +51,14 @@
 <script>
 /* Review page only: switches the mock frame between hard-coded states. No storage, no game code. */
 (function () {
-  const C = window.SV_CATALOG, SIZE = { d: [1440, 900], p: [390, 844], l: [844, 390] }, el = id => document.getElementById(id);
+  const C = window.SV_CATALOG, SIZE = { d: [1440, 900], s: [1366, 768], w: [1920, 1080] }, el = id => document.getElementById(id);
   let cur = { id: '02', lang: 'en', size: 'd' };
   const h = new URLSearchParams(location.hash.slice(1)); ['id', 'lang', 'size'].forEach(k => { if (h.get(k)) cur[k] = h.get(k); });
   let fam = null, html = '';
   C.forEach(s => { if (s.fam !== fam) { fam = s.fam; html += '<h2>' + fam + '</h2>'; } html += '<button type="button" data-id="' + s.id + '">' + s.id + ' · ' + s.name + '</button>'; });
   el('list').innerHTML = html;
   function draw() {
-    const s = C.find(x => x.id === cur.id) || C[0], z = SIZE[cur.size], v = el('view');
+    const s = C.find(x => x.id === cur.id) || C[0], z = SIZE[cur.size] || SIZE.d, v = el('view');
     v.width = z[0]; v.height = z[1]; v.src = 'frame.html?v=' + s.id + '-' + cur.lang + '#state=' + s.id + '&lang=' + cur.lang;   // the query only forces the still frame to reload
     const room = el('holder').parentNode.clientWidth - 22, k = Math.min(1, room / z[0]);
     el('fit').style.transform = 'scale(' + k + ')'; el('holder').style.height = Math.ceil(z[1] * k) + 'px'; el('holder').style.width = Math.ceil(z[0] * k) + 'px';
