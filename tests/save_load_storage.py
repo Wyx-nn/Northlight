@@ -72,7 +72,10 @@ def stored(pg): return pg.evaluate("window.__all()")
 def prod(pg): s = stored(pg); return {k: s.get(k) for k in PROD}
 def boot(pg): return pg.evaluate("JSON.parse(JSON.stringify({ mode: VoyageBoot.mode, reason: VoyageBoot.reason, cls: VoyageBoot.class, production: VoyageBoot.production, saving: VoyageBoot.saving, voyage_id: VoyageBoot.voyage_id, generation: VoyageBoot.generation, slot: VoyageBoot.slot, recovered: VoyageBoot.recovered, head_unreadable: VoyageBoot.head_unreadable, exists: VoyageBoot.exists, refusal: VoyageBoot.refusal, fixture: VoyageBoot.fixture, hasSave: !!VoyageBoot.save }))")
 def status(pg): return pg.evaluate("VoyageSave.status()")
-def begin(pg): pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button')
+def begin(pg):
+    # [Save/Load stage 4 · U1] A fresh game is started with Meet Your Crew; on a page whose save was refused the start card
+    # now offers New Game and Play Without Saving instead, and Play Without Saving is that same fresh, non-saving start.
+    pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('[data-sv="nosave"]' if pg.query_selector('.start-card [data-sv="nosave"]') else '#btn-start')
 def resume3(pg, settle=900):
     """Continue. The promise of a resume at a marker resolves only when the rest of that scene list has run (the stage 2
     driver), which can be the whole day: such a resume is reported here as running once the state is applied and the
@@ -112,7 +115,7 @@ with sync_playwright() as p:
     h0 = json.loads(prod(pg)[HEAD]); ss = events(pg, 'session_start')[0]; rq = pg.evaluate("VoyageSave.request('manual')"); st_lines = status(pg)
     ck('New Game from a fresh boot: pressing Start creates the voyage once: a head with a new voyage_id, current null, generation 0; session_start carries that voyage_id; nothing in either slot yet',
        h0['current'] is None and h0['generation'] == 0 and h0['checksum'] is None and h0['save_version'] == 1 and h0['voyage_id'].startswith('nv-') and ss.get('voyage_id') == h0['voyage_id'] and h0['writer'] == st_lines['writer'] and prod(pg)[A] is None and prod(pg)[B_] is None, (h0, ss.get('voyage_id')))
-    ck('C12 a save asked for during the opening lines is not taken: DEFERRED with the reason CONVERSATION, nothing written, the request stays pending', rq == {'ok': False, 'state': 'DEFERRED', 'reason': 'CONVERSATION'} and st_lines['state'] == 'DEFERRED' and st_lines['pending'] and prod(pg)[A] is None, (rq, st_lines))
+    ck('C12 a save asked for during the opening lines is not taken: DEFERRED with the reason CONVERSATION, nothing written, the request stays pending', rq == {'ok': False, 'state': 'DEFERRED', 'reason': 'CONVERSATION', 'outcome': 'DEFERRED'} and st_lines['state'] == 'DEFERRED' and st_lines['pending'] and prod(pg)[A] is None, (rq, st_lines))
     VID = h0['voyage_id']
     pg.click('#ambient .amb-x'); saved_gen(pg, 1); k1 = prod(pg); e1 = env_of(k1); pub1 = pg.evaluate("window.__pub")
     ck('C12 … and is honoured at the next checkpoint without being asked again: generation 1 is published at rest in the wheelhouse (slot A, head naming it, checksum matching), and save_published is logged once with the voyage, generation and cursor',
@@ -361,15 +364,15 @@ with sync_playwright() as p:
     p1.evaluate("() => { Voyage.state.flags.page_one = true; }"); q1 = p1.evaluate("VoyageSave.request('manual')"); k_p1 = prod(p1); p2.wait_for_timeout(500); s_evt = status(p2)
     p2.evaluate("() => { Voyage.state.flags.page_two = true; }"); q2 = p2.evaluate("VoyageSave.request('manual')"); q2b = p2.evaluate("VoyageSave.request('manual')"); s2 = status(p2); w2 = [k for k in p2.evaluate("window.__io.w") if k in PROD]
     ck('C10 two pages resumed the same generation; page 1 publishes generation 3; page 2 learns of it from the storage event and is a stale writer before it even tries; its requests are refused (STALE, ADVANCED_ELSEWHERE), it never writes a slot or the head, and stays stale for the rest of the page; page 1\'s save is intact',
-       r1['ok'] and r2['ok'] and q1['ok'] and q1['generation'] == 3 and s_evt['state'] == 'STALE' and q2 == {'ok': False, 'state': 'STALE', 'reason': 'ADVANCED_ELSEWHERE'} and q2b == q2 and s2['stale'] and w2 == [] and prod(p2) == k_p1 and 'page_two' not in env_of(prod(p1))['engine']['flags'] and env_of(prod(p1))['engine']['flags'].get('page_one') is True, (q1, s_evt, q2, w2))
+       r1['ok'] and r2['ok'] and q1['ok'] and q1['generation'] == 3 and s_evt['state'] == 'STALE' and q2 == {'ok': False, 'state': 'STALE', 'reason': 'ADVANCED_ELSEWHERE', 'outcome': 'STALE'} and q2b == q2 and s2['stale'] and w2 == [] and prod(p2) == k_p1 and 'page_two' not in env_of(prod(p1))['engine']['flags'] and env_of(prod(p1))['engine']['flags'].get('page_one') is True, (q1, s_evt, q2, w2))
     cx2 = fresh_from(prod(p1)); p4 = page(cx2); r4 = resume3(p4); put(cx2, dict(prod(p1)))          # a page in ANOTHER context gets no storage event: the check before publishing is what stops it
     k_adv = dict(prod(p4)); hh = json.loads(k_adv[HEAD]); nxt = seal(k_adv, cur_slot(k_adv), lambda e: e['meta'].__setitem__('generation', hh['generation'] + 1), head=False); hh['generation'] += 1; hh['writer'] = 'w-someoneelse'; hh['checksum'] = json.loads(nxt[cur_slot(k_adv)])['meta']['checksum']
     p4.evaluate("([k, v, hk, hv]) => { localStorage.setItem(k, v); localStorage.setItem(hk, hv); }", [cur_slot(k_adv), nxt[cur_slot(k_adv)], HEAD, json.dumps(hh)])
     before4 = prod(p4); p4.evaluate("() => { Voyage.state.flags.page_four = true; }"); q4 = p4.evaluate("VoyageSave.request('manual')")
-    ck('C10 without any storage event (the head advanced under the page): the check made before every publication finds a generation other than the one this page expects and refuses; nothing is written; the page is a stale writer for good', q4 == {'ok': False, 'state': 'STALE', 'reason': 'ADVANCED_ELSEWHERE'} and prod(p4) == before4 and status(p4)['stale'] and p4.evaluate("VoyageSave.request('manual')")['state'] == 'STALE', q4)
+    ck('C10 without any storage event (the head advanced under the page): the check made before every publication finds a generation other than the one this page expects and refuses; nothing is written; the page is a stale writer for good', q4 == {'ok': False, 'state': 'STALE', 'reason': 'ADVANCED_ELSEWHERE', 'outcome': 'STALE'} and prod(p4) == before4 and status(p4)['stale'] and p4.evaluate("VoyageSave.request('manual')")['state'] == 'STALE', q4)
     hh2 = dict(hh, voyage_id='nv-2222222222222222', current=None, generation=0, checksum=None)
     cx3 = fresh_from(S2); p5 = page(cx3); r5 = resume3(p5); p5.evaluate("([hk, hv]) => { localStorage.setItem(hk, hv); }", [HEAD, json.dumps(hh2)]); p5.evaluate("() => { Voyage.state.flags.page_five = true; }"); q5 = p5.evaluate("VoyageSave.request('manual')")
-    ck('C10 the voyage was REPLACED under the page (a New Game elsewhere): refused as VOYAGE_REPLACED; this page writes neither slot nor head', q5 == {'ok': False, 'state': 'STALE', 'reason': 'VOYAGE_REPLACED'} and json.loads(prod(p5)[HEAD]) == hh2 and prod(p5)[A] == S2[A] and prod(p5)[B_] == S2[B_], q5)
+    ck('C10 the voyage was REPLACED under the page (a New Game elsewhere): refused as VOYAGE_REPLACED; this page writes neither slot nor head', q5 == {'ok': False, 'state': 'STALE', 'reason': 'VOYAGE_REPLACED', 'outcome': 'STALE'} and json.loads(prod(p5)[HEAD]) == hh2 and prod(p5)[A] == S2[A] and prod(p5)[B_] == S2[B_], q5)
     cx.close(); cx2.close(); cx3.close()
     # ══ C15 · single-use operations ══════════════════════════════════════════════════════════════════
     cx = fresh_from(S2); pg = page(cx)

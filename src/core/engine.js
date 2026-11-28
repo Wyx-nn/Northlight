@@ -2191,27 +2191,31 @@
      still no player save. What is NOT in it: the log, stats, busy / started / ended, the current prompt and dialogue,
      open panels and boards, plan drafts, timers, sound, language, texts and pictures. */
   const SaveBlockers = [];
-  function restProblem() {
-    if (!State.started) return 'NOT_STARTED';
-    if (State.busy) return 'BUSY';
-    if (State.ended) return 'END_CARD';
-    if (Frames.open.length) return 'LIST_RUNNING';
-    if (Ambient.run) return 'CONVERSATION';
-    if (Title.cur) return 'TITLE';
-    for (const fn of SaveBlockers) { let w = null; try { w = fn(); } catch (_) { w = 'BLOCKER_ERROR'; } if (w) return String(w); }
-    return null;
+  // Every reason the game is not at rest, in the order they are judged. restProblem() is the first of them, as before;
+  // the whole list only lets the Save control name the most telling one (U1-D). One set of rules, here.
+  function restProblems() {
+    const out = [];
+    if (!State.started) out.push('NOT_STARTED');
+    if (State.busy) out.push('BUSY');
+    if (State.ended) out.push('END_CARD');
+    if (Frames.open.length) out.push('LIST_RUNNING');
+    if (Ambient.run) out.push('CONVERSATION');
+    if (Title.cur) out.push('TITLE');
+    for (const fn of SaveBlockers) { let w = null; try { w = fn(); } catch (_) { w = 'BLOCKER_ERROR'; } if (w) out.push(String(w)); }
+    return out;
   }
+  function restProblem() { const all = restProblems(); return all.length ? all[0] : null; }
   const memoryScene = id => (C.scenes[id].period || 'present') !== 'present';
-  /* [Save/Load stage 4 · U1-D] Could the state be saved at a rest point NOW? { ok } or { ok: false, why, memory }.
+  /* [Save/Load stage 4 · U1-D] Could the state be saved at a rest point NOW? { ok } or { ok: false, why, all }.
      Read-only and cheap (nothing is serialized): the SAME checks saveState() below makes before it serializes, in the
-     same order (the halt, the session, restProblem() with the modules' save blockers, the memory scene), so the Save
-     control can never show a rule of its own. `memory`: the scene is a memory scene, whatever was found first.
-     It does not promise that a save succeeds: the serializer, the validation and storage still decide that. */
+     same order (the halt, the session, restProblems() with the modules' save blockers, the memory scene), so the Save
+     control can never show a rule of its own. `why` is the reason saveState() would give; `all` every reason that
+     holds. It does not promise that a save succeeds: the serializer, the validation and storage still decide that. */
   function saveAvailability() {
-    if (Halt.reason) return { ok: false, why: 'PAGE_HALTED', memory: false };
-    if (!State.started || !State.scene || !C.scenes[State.scene]) return { ok: false, why: 'NOT_STARTED', memory: false };
-    const memory = memoryScene(State.scene), why = restProblem() || (memory ? 'MEMORY_SCENE' : null);
-    return why ? { ok: false, why, memory } : { ok: true, why: null, memory: false };
+    if (Halt.reason) return { ok: false, why: 'PAGE_HALTED', all: ['PAGE_HALTED'] };
+    if (!State.started || !State.scene || !C.scenes[State.scene]) return { ok: false, why: 'NOT_STARTED', all: ['NOT_STARTED'] };
+    const all = restProblems(); if (memoryScene(State.scene)) all.push('MEMORY_SCENE');
+    return all.length ? { ok: false, why: all[0], all } : { ok: true, why: null, all };
   }
   function saveState() {
     const no = (reason, why) => ({ ok: false, reason, why: why || null });

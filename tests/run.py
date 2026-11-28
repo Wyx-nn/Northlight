@@ -46,6 +46,8 @@ SUITES = {
                               ['src/core/engine', 'src/gameplay/chart', 'src/gameplay/cards', 'content/day23'], True, True),
     'save_load_storage':     ('Save/Load stage 3: the player\'s slot (A / B generations, head pointer, checksum), boot read classes, interrupted and failed publications, New Game and kept save, stale writers, the run-record outbox barrier in every crash window, whole-browser restarts, isolation of fixture / ?start= / test mode / playtest pages',
                               ['src/core/save', 'src/core/boot', 'src/core/engine', 'src/gameplay/chart', 'src/gameplay/cards', 'src/gameplay/campaign-state', 'content/day23', 'content/prologue', 'index.html'], True, True),
+    'save_load_ui':          ('Save/Load stage 4 (U1): the player\'s save interface through its real controls: quiet start bar and gating, Continue, New Game and its sheet, refused saves and Play Without Saving, the Progress block and Save Game, the indicator, failure / uncertainty / stale writer, the facilitator\'s formal-playtest switch, three desktop sizes in both languages',
+                              ['src/ui/save-ui', 'src/core/save', 'src/core/boot', 'src/core/engine', 'src/ui/hud', 'src/gameplay/chart', 'content/meta', 'styles/ui-shell', 'index.html'], True, True),
     'hints':                 ('Top-bar hints (Look Around, Records & Log, Map), Day 23 overview',
                               ['src/ui/coach', 'styles/coach', 'src/ui/hud', 'content/day23', 'src/core/engine'], True, True),
     'day11_recap':           ('Day 11 recap as a Decision Snapshot: content, expand and collapse, records untouched, story carries on',

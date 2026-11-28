@@ -192,7 +192,7 @@
   const Sheet = { el: null, from: null, done: false,
     html() {
       const rec = recorded();
-      const body = P.view === 'resume' ? [t('ng_body'), rec && rec.d != null && rec.t && rec.date ? [t('ng_body_what', rec)] : null] : [t('ng_body_cannot'), keptCopy() ? [t('ng_body_kept')] : null];
+      const body = P.view === 'resume' ? [t('ng_body'), rec && rec.d != null && rec.date ? [t(rec.t ? 'ng_body_what' : 'ng_body_what_day', rec)] : null] : [t('ng_body_cannot'), keptCopy() ? [t('ng_body_kept')] : null];
       return `<div class="cb-sheet-card sv-sheet-card"><h2 id="sv-sheet-h">${esc(t('ng_title'))}</h2><div id="sv-sheet-d">${para(body)}</div><div class="cb-sheet-foot"><button type="button" class="cb-btn ghost sv-safe" data-sv="ng-cancel">${esc(t('ng_cancel'))}</button><button type="button" class="sv-danger" data-sv="ng-go">${esc(t('ng_go'))}</button></div></div>`;
     },
     open(from) {
@@ -250,16 +250,17 @@
        what is established as saved   VoyageSave.status(): the last publication, its failure, a stale or disabled page
        what was last saved            status().saved: from the envelope that was loaded, recovered or published
      Not shown before a voyage is being played. */
-  const WHY = { BUSY: 'why_busy', TITLE: 'why_busy', NOT_STARTED: 'why_busy', LIST_RUNNING: 'why_busy', PAGE_HALTED: 'why_other', CONVERSATION: 'why_talk',
-    SHEET_OPEN: 'why_sheet', BOARD_OPEN: 'why_board', GUIDED_REPLAY: 'why_replay', MEMORY_SCENE: 'why_replay', END_CARD: 'why_endcard' };
-  const whyKey = av => (av.memory ? 'why_replay' : (WHY[av.why] || 'why_other'));
+  // The engine's reasons, in the approved consolidated wording. Several can hold at once (a board is open AND the scene is
+  // busy): the most telling one is named. The reasons themselves are the engine's; nothing is judged here.
+  const WHY = [[/^(GUIDED_REPLAY|MEMORY_SCENE)$/, 'why_replay'], [/^SHEET_OPEN$/, 'why_sheet'], [/^BOARD_OPEN$/, 'why_board'], [/^END_CARD$/, 'why_endcard'], [/^CONVERSATION$/, 'why_talk'], [/^(BUSY|LIST_RUNNING|TITLE|NOT_STARTED)$/, 'why_busy']];
+  const whyKey = av => { const all = av.all && av.all.length ? av.all : [av.why]; const hit = WHY.find(w => all.some(r => w[0].test(r || ''))); return hit ? hit[1] : 'why_other'; };
   // what a failed publication allows the interface to say (U1 §8D): only what the failure itself established
   const KEEP = /^(KEPT_GENERATION_|KEPT_SLOT_READ_EXCEPTION$|HEAD_MISSING$|HEAD_UNREADABLE$)/, UNSURE = /^(PUBLICATION_UNCERTAIN|HEAD_UNCERTAIN)$/;
   const stateLine = (icon, tone, head, lines) => `<p class="sv-state" id="sv-state" data-tone="${tone}">${ICON[icon]}<b>${esc(head)}</b>${(lines || []).filter(Boolean).map(l => `<span class="sv-line${l[1] ? ' sv-quiet' : ''}">${esc(l[0])}</span>`).join('')}</p>`;
   function lastLine(sv) {
     if (!sv) return null;
     const s = stamp(sv.saved_at); if (!s) return null;
-    return [sv.day != null && sv.ship_time ? t('st_last', { d: sv.day, t: sv.ship_time, when: s.when }) : t('st_last_plain', { when: s.when }), true];
+    return [sv.day != null && sv.ship_time ? t('st_last', { d: sv.day, t: sv.ship_time, when: s.when }) : sv.day != null ? t('st_last_day', { d: sv.day, when: s.when }) : t('st_last_plain', { when: s.when }), true];   // a scene without a clock time (the Day 22 morning) has no ship time to show
   }
   function progressModel() {
     const st = S.status(), av = V.saveAvailability(), last = lastLine(st.saved);
@@ -382,7 +383,7 @@
   window.addEventListener('voyage:restored', () => {
     if (KIND !== 'resume') return;
     const rec = recorded() || {};
-    setTimeout(() => { if (rec.d != null && rec.t) Ind.flash('info', 'back', 'ind_continue', rec, 4500); else Ind.flash('info', 'back', 'ind_continue_plain', null, 4500); }, 0);
+    setTimeout(() => { Ind.flash('info', 'back', rec.d != null && rec.t ? 'ind_continue' : rec.d != null ? 'ind_continue_day' : 'ind_continue_plain', rec, 4500); }, 0);
   });
   // play has begun on a page that does not save: said once, briefly; the mark on the gear stays
   try { V.onEvent(e => { if (e.type !== 'session_start' || Ind.saidOff) return; Ind.saidOff = true; setTimeout(() => { const s = Ind.standing(); if (s && s.mark === 'slash') Ind.flash('quiet', 'off', 'st_off', null, 4500); else Ind.draw(); }, 700); }); } catch (_) { /* no log: no label */ }

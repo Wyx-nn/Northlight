@@ -125,7 +125,7 @@ VoyagePack.meta({
     sv_bad_foreign: 'The save data on this device does not belong to the voyage recorded as current, so it was not loaded.', sv_boot_h: 'Saved progress is unavailable',
     sv_boot_p: 'The game could not check this device for a saved voyage. You can still play; progress on this page is not saved.',
     sv_ng_unread: 'The save on this device could not be read just now, so nothing was replaced. You can try again.', sv_ng_starting: 'Starting a new voyage…',
-    sv_st_pending: 'Waiting for the next save point', sv_st_last_plain: 'Last saved: {when}', sv_when_today: 'Today, {time}', sv_when_date: '{date}, {time}',
+    sv_st_pending: 'Waiting for the next save point', sv_st_last_plain: 'Last saved: {when}', sv_st_last_day: 'Last saved: Day {d} · {when}', sv_ng_body_what_day: 'Replaces: Day {d} · last saved {date}, {time}', sv_ind_continue_day: 'Continuing from Day {d}', sv_when_today: 'Today, {time}', sv_when_date: '{date}, {time}',
     sv_st_failed_p0: 'The last save did not succeed.', sv_st_unverified: 'The game could not confirm whether the last save was written. It checks again the next time it saves.',
     sv_st_off_plain: 'Progress on this page is not saved.',
     sv_st_off_other: 'A saved voyage appeared on this device after this page opened, in another tab or window. So that it is not overwritten, progress on this page is not saved.',
@@ -181,7 +181,7 @@ VoyagePack.meta({
     sv_pt_note: '正式计时试玩 · 仅限本标签页。不保存航程进度，“继续航程”已关闭；研究记录照常写入。本设备上已保存的航程不会被读取或改动。', sv_pt_set: '正式计时试玩：本次游玩不保存航程进度。研究记录照常写入。', sv_rr_label: '游玩记录', sv_rr_none: '无待写记录', sv_rr_written: '已写入',
     sv_rr_pending: '等待对应的存档发布', sv_rr_failed: '未写入', sv_rr_note: '玩家的存档不受影响。', sv_bad_kept_refused: '存档仍在本设备上，没有被删除。', sv_bad_foreign: '本设备上的存档数据不属于记录为“当前”的那段航程，因此没有载入。',
     sv_boot_h: '无法使用已保存的进度', sv_boot_p: '游戏没能检查本设备上是否有已保存的航程。你仍然可以游玩；这个页面上的进度不会保存。', sv_ng_unread: '刚才无法读取本设备上的存档，所以没有替换任何内容。你可以再试一次。', sv_ng_starting: '正在开始新航程…',
-    sv_st_pending: '等待下一个保存点', sv_st_last_plain: '上次保存：{when}', sv_when_today: '今天 {time}', sv_when_date: '{date} {time}', sv_st_failed_p0: '最近一次保存没有成功。',
+    sv_st_pending: '等待下一个保存点', sv_st_last_plain: '上次保存：{when}', sv_st_last_day: '上次保存：第 {d} 天 · {when}', sv_ng_body_what_day: '将被替换：第 {d} 天 · 上次保存 {date} {time}', sv_ind_continue_day: '从第 {d} 天继续', sv_when_today: '今天 {time}', sv_when_date: '{date} {time}', sv_st_failed_p0: '最近一次保存没有成功。',
     sv_st_unverified: '游戏无法确认最近一次保存是否已经写入。下次保存时会再次核对。', sv_st_off_plain: '这个页面上的进度不会保存。', sv_st_off_other: '这个页面打开之后，本设备上出现了另一段已保存的航程（来自其他标签页或窗口）。为了不覆盖它，这个页面上的进度不会保存。',
     sv_st_off_test: '测试模式已开启。开启期间，这个页面不会写入存档。', sv_ind_continue_plain: '正在继续航程', sv_pt_locked: '只能在开始游玩之前更改。', sv_pt_failed: '没能在本标签页更改此模式。'
   },
