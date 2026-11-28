@@ -629,3 +629,6 @@ body { background: var(--sh-page); color: var(--sh-text); font-size: 16px; }
 .sv-notice-act .btn.ghost, .sv-save .sv-notice-act .btn.ghost { border-color: rgba(177, 189, 183, .62); }
 .sv-pt-ctl .btn[aria-disabled="true"] { border: 1px dashed rgba(177, 189, 183, .55); background: transparent; color: rgba(177, 189, 183, .7); font-weight: 400; }
 .sv-sheet-card:focus { outline: none; }
+.sv-said { min-height: 0; }
+.sv-said:not(:empty) { margin-top: 8px; }
+.sv-said:empty { display: none; }

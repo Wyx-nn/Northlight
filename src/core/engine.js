@@ -1904,7 +1904,12 @@
       ? seg(ui('start_from'), 'chapter', chapters.map(ch => [ch.id, chapterLabel(ch)])) + `<p class="p-help">${esc(ui('start_from_help'))}</p>` : '';
     const facilitator = `<details class="p-details"${Settings.testMode ? ' open' : ''}><summary>${esc(ui('facilitator'))}</summary>${seg(ui('test_mode'), 'testMode', [[false, ui('off')], [true, ui('on')]])}${chapterRow}${tools}</details>`;
     const pt = window.VoyageTelemetry ? window.VoyageTelemetry.panelHtml() : '';
-    return { title: ui('settings'), html: player + facilitator.replace('</details>', pt + '</details>'), mount: body => { wireSettingButtons(body); wireLogButtons(body); if (window.VoyageTelemetry) window.VoyageTelemetry.mount(body); } };
+    // [Save/Load stage 4 · U1-D, U1-G] The save interface (src/ui/save-ui.js) adds its own parts: the Progress block
+    // above the settings (only once a voyage is being played) and its rows inside the facilitator tools. It draws and
+    // wires them itself; this view only gives them their place.
+    const SV = window.VoyageSaveUI || null, part = fn => { try { return SV && typeof SV[fn] === 'function' ? (SV[fn]() || '') : ''; } catch (err) { console.error(err); return ''; } };
+    return { title: ui('settings'), html: part('progressHtml') + player + facilitator.replace('</summary>', '</summary>' + part('facilitatorHtml')).replace('</details>', pt + '</details>'),
+      mount: body => { wireSettingButtons(body); wireLogButtons(body); if (window.VoyageTelemetry) window.VoyageTelemetry.mount(body); try { if (SV && SV.mount) SV.mount(body); } catch (err) { console.error(err); } } };
   }
   function openSettings() { Panel.show('settings', settingsView); }
 
@@ -2196,6 +2201,18 @@
     for (const fn of SaveBlockers) { let w = null; try { w = fn(); } catch (_) { w = 'BLOCKER_ERROR'; } if (w) return String(w); }
     return null;
   }
+  const memoryScene = id => (C.scenes[id].period || 'present') !== 'present';
+  /* [Save/Load stage 4 · U1-D] Could the state be saved at a rest point NOW? { ok } or { ok: false, why, memory }.
+     Read-only and cheap (nothing is serialized): the SAME checks saveState() below makes before it serializes, in the
+     same order (the halt, the session, restProblem() with the modules' save blockers, the memory scene), so the Save
+     control can never show a rule of its own. `memory`: the scene is a memory scene, whatever was found first.
+     It does not promise that a save succeeds: the serializer, the validation and storage still decide that. */
+  function saveAvailability() {
+    if (Halt.reason) return { ok: false, why: 'PAGE_HALTED', memory: false };
+    if (!State.started || !State.scene || !C.scenes[State.scene]) return { ok: false, why: 'NOT_STARTED', memory: false };
+    const memory = memoryScene(State.scene), why = restProblem() || (memory ? 'MEMORY_SCENE' : null);
+    return why ? { ok: false, why, memory } : { ok: true, why: null, memory: false };
+  }
   function saveState() {
     const no = (reason, why) => ({ ok: false, reason, why: why || null });
     if (arguments.length) return no('NO_ARGUMENTS_ACCEPTED');
@@ -2204,7 +2221,7 @@
     let cursor;
     if (Frames.marking) cursor = { kind: 'marker', scene: Frames.marking.scene, list: Frames.marking.list, checkpoint: Frames.marking.checkpoint };
     else { const why = restProblem(); if (why) return no('NOT_AT_CHECKPOINT', why); cursor = { kind: 'rest', scene: State.scene }; }
-    if ((C.scenes[cursor.scene].period || 'present') !== 'present') return no('NOT_AT_CHECKPOINT', 'MEMORY_SCENE');
+    if (memoryScene(cursor.scene)) return no('NOT_AT_CHECKPOINT', 'MEMORY_SCENE');
     const VD = window.VoyageDays, VC = window.VoyageCards, K = window.VoyageCampaign;
     if (!VD || typeof VD.serialize !== 'function' || !VC || typeof VC.serialize !== 'function') return no('NO_SERIALIZER');
     try {
@@ -2353,6 +2370,7 @@
     // [Save/Load stage 2] The game state at a checkpoint (no arguments; refuses anywhere else), and a way for a module
     // to say that something of its own is open (the function returns a reason, or nothing).
     saveState: function () { return saveState.apply(null, arguments); },
+    saveAvailability: function () { return saveAvailability(); },
     // [stage 3] Read-only: what the restore validation above would object to in this record (a production record as
     // the boot read hands it over), the owners' part included: days, cards and, under Campaign authority, the Campaign
     // State. Applies nothing, keeps nothing; the save coordinator asks before it writes a slot.
