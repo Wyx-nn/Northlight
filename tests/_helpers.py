@@ -59,7 +59,10 @@ def scenario(br, plan, accept, world='LATENT_SLACK', lang='en'):
     out['persistent'] = pg.evaluate("Voyage.persistent")
     out['cards'] = pg.evaluate("VoyageCards.snapshot().map(c => c.id)")
     out['morale'] = pg.evaluate("(() => { const m = VoyageMorale; return { value: m.value, events: (m.events || []).map(e => e.id || e.event || e) }; })()")
-    rd = pg.evaluate("Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); delete o.decide_ms; delete o.t; delete o.ms; delete o.at; delete o.n; delete o.seq; delete o.phase; delete o.ship_time; return o; })")
+    # [Save/Load stage 4 · U2] txn, spans_resume and hidden_ms are research metadata added to the event (like t, seq and
+    # decide_ms, which were always left out here): they are not part of the decision the baseline records. The same three
+    # names are left out in save_load_settlement.py and day23_report_ux.py. The baseline file is unchanged.
+    rd = pg.evaluate("Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); delete o.txn; delete o.spans_resume; delete o.hidden_ms; delete o.decide_ms; delete o.t; delete o.ms; delete o.at; delete o.n; delete o.seq; delete o.phase; delete o.ship_time; return o; })")
     out['decision'] = rd; out['errs'] = errs
     out['_ctx'] = pg.evaluate("Voyage.log.events.filter(e => e.type === 'decision_context_snapshot')")
     out['journal'] = None
