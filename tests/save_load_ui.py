@@ -51,6 +51,38 @@ def settings(pg): pg.click('#btn-settings'); pg.wait_for_selector('#panel:not([h
 def unsettings(pg): pg.click('#panel-close'); pg.wait_for_timeout(120)
 def prog(pg, wait=500): pg.wait_for_timeout(wait); return pg.evaluate(PROG)
 def panel(pg): settings(pg); r = prog(pg); unsettings(pg); return r
+# ── [stage 4 · U2 corrections, R3] TEST-ONLY synchronization with the Progress block ─────────────────────────────
+# The block is redrawn from the coordinator's status by its own 400 ms timer (and at once when the coordinator
+# announces something). Reading it after a fixed delay races that timer against the coordinator's 350 ms delay.
+# `redrawn` counts the block's own computations instead: each one asks Voyage.saveAvailability() exactly once, in the
+# task that then writes the block. The wrapper only counts and hands back the engine's answer unchanged; nothing in
+# the product is slowed, delayed or altered, and no production code knows about it.
+DRAWS = "(() => { if (!window.__draws) { const f = Voyage.saveAvailability; window.__draws = { n: 0 }; Voyage.saveAvailability = function () { window.__draws.n++; return f.apply(this, arguments); }; } return window.__draws.n; })()"
+def redrawn(pg, timeout=10000):
+    """Back once the block has been computed and written anew, entirely after this call."""
+    n = pg.evaluate(DRAWS); pg.wait_for_function("n => window.__draws.n > n", arg=n, timeout=timeout)
+def panel_when(pg, changed):
+    """[R3a] Open Settings; wait until the coordinator's comparison evidence IS `changed` (true / false / null) with no
+    attempt pending; then read the block from a redraw made after that, together with the status it was drawn from."""
+    settings(pg); pg.wait_for_function("c => { const s = VoyageSave.status(); return s.changed === c && !s.pending; }", arg=changed, timeout=10000); redrawn(pg)
+    r = pg.evaluate("(() => { const s = VoyageSave.status(); return { prog: %s, changed: s.changed, pending: s.pending, state: s.state }; })()" % PROG); unsettings(pg); return r
+# [R3b] TEST-ONLY fault injection. A manual request is deferred only when the game stops being at rest between the last
+# drawing of Save Game (available) and the press. Setting the engine's busy flag and THEN clicking through the browser
+# raced the block's 400 ms redraw: once the block had noticed the busy flag the control was unavailable and the click
+# never happened. Here the two are one task: the control is checked to be drawn available with the engine at rest,
+# the busy flag is set, and the press is dispatched, with no redraw possible in between. A control that is already
+# unavailable is NOT pressed by this (it reports pressed: false); that case has its own checks.
+PRESS_BUSY = """() => { const b = document.querySelector('#sv-progress [data-sv="save"]'), av = Voyage.saveAvailability();
+  if (!window.__manual) { window.__manual = []; window.addEventListener('voyage:save', e => { if (e.detail.manual) window.__manual.push(e.detail.type); }); }
+  const drawn = { available: !!b && b.getAttribute('aria-disabled') !== 'true', engine_at_rest: av.ok === true };
+  if (!drawn.available || !drawn.engine_at_rest) return { drawn, pressed: false };
+  Voyage.state.busy = true;                                  /* TEST-ONLY: the game leaves its rest point now */
+  b.click(); const s = VoyageSave.status(); return { drawn, pressed: true, manual_waiting: s.manual_waiting, state: s.state, announced: window.__manual.slice() }; }"""
+SAVE_DRAWN = "(off => { const b = document.querySelector('#sv-progress [data-sv=\"save\"]'); return !!b && (b.getAttribute('aria-disabled') === 'true') === off; })"
+def press_as_game_gets_busy(pg):
+    pg.wait_for_function(SAVE_DRAWN + "(false) && Voyage.saveAvailability().ok", timeout=10000); return pg.evaluate(PRESS_BUSY)
+DEFERRED_PRESS = {'drawn': {'available': True, 'engine_at_rest': True}, 'pressed': True, 'manual_waiting': True, 'state': 'DEFERRED'}
+def deferred(pb): return {k: pb.get(k) for k in DEFERRED_PRESS} == DEFERRED_PRESS and pb.get('announced', [])[-1:] == ['deferred']
 def tools(pg):
     settings(pg)
     if not pg.evaluate("document.querySelector('#panel-body .p-details').open"): pg.click('#panel-body .p-details > summary'); pg.wait_for_timeout(100)
@@ -145,9 +177,9 @@ with sync_playwright() as p:
     pg.click('[data-act="back"]'); to_bridge(pg); settle_rest(pg); settings(pg); a = prog(pg); sv(pg, 'save'); pg.wait_for_timeout(250); a2 = pg.evaluate(PROG); e_d = env_of(prod(pg)); unsettings(pg)
     ck('P back at rest Save Game is available again and saves; the unconfirmed plan is NOT in the save (nobody placed, plan not committed)', not a['off'] and a2['said'] == 'Progress saved' and e_d['days']['d23']['assign']['HOLD2'] == [] and e_d['days']['d23']['committed'] is False and status(pg)['state'] == 'SAVED', (a, a2['said'], e_d['days']['d23']['assign']))
     # a manual request that is genuinely deferred: Save Game was available when drawn and the game is no longer at rest when it is pressed
-    settings(pg); a = prog(pg); g0 = status(pg)['generation']; pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(150); a2 = pg.evaluate(PROG); s = status(pg); i = ind(pg)
+    settings(pg); a = prog(pg); g0 = status(pg)['generation']; pb = press_as_game_gets_busy(pg); pg.wait_for_timeout(150); a2 = pg.evaluate(PROG); s = status(pg); i = ind(pg)
     ck('P a deferred manual request (the game left its rest point between the drawing of the button and the press): accepted, remembered as manual, and answered accurately with "Will try to save at the next checkpoint", not with "saved"',
-       not a['off'] and s['manual_waiting'] is True and s['state'] == 'DEFERRED' and a2['said'] == 'Will try to save at the next checkpoint' and i['pill'] == 'Will try to save at the next checkpoint' and s['generation'] == g0, (a2, s, i))
+       not a['off'] and deferred(pb) and s['manual_waiting'] is True and s['state'] == 'DEFERRED' and a2['said'] == 'Will try to save at the next checkpoint' and i['pill'] == 'Will try to save at the next checkpoint' and s['generation'] == g0, (pb, a2, s, i))
     a3 = prog(pg, 600)
     ck('P … and while it waits the block claims no unsaved progress: the controller\'s own comparison had just found the game equal to the save, so it still says "Saved"; Save Game is unavailable with its reason and the waiting request is named', a3['off'] and a3['head'] == 'Saved' and s['changed'] is False and a3['why'] == 'Wait until the current scene or interaction finishes.' and a3['said'] == 'Will try to save at the next checkpoint' and 'Changes since the last save' not in json.dumps(a3), (a3, s['changed']))
     pg.evaluate("Voyage.state.busy = false"); pg.wait_for_function("!VoyageSave.status().manual_waiting", timeout=10000); pg.wait_for_timeout(200); s = status(pg); i = ind(pg); unsettings(pg)
@@ -199,8 +231,15 @@ with sync_playwright() as p:
     cx.close()
     # a Chinese-made save continued in English
     cx = ctx(br); put(cx, {}); pg = page(cx, lang='zh'); wheelhouse(pg); saved_gen(pg, 1); K_ZH = prod(pg); cx.close()
-    cx = from_keys(br, K_ZH); pg = page(cx); c = card(pg); cont(pg); settle_rest(pg); a = panel(pg)
-    ck('C a Chinese-made save continued in English: offered and restored in English (the save keeps no text); Settings shows it as saved with its own day', env_of(K_ZH)['meta']['lang_at_save'] == 'zh' and c['voyage'][0] == 'Day 22' and c['labels'][0] == 'Continue Voyage' and pg.evaluate("Voyage.state.scene") == 'd22_wheelhouse' and a['head'] == 'Saved' and a['lines'][0].startswith('Last saved: Day 22 · ') and not pg.errs, (c['voyage'], a))
+    cx = from_keys(br, K_ZH); pg = page(cx); c = card(pg); cont(pg); settle_rest(pg)
+    # [R3a] Opening Settings is itself a logged event: the comparison evidence becomes unknown (changed null) until the
+    # coordinator has compared again, about 350 ms later; the block is redrawn by its own 400 ms timer. Reading the block
+    # a fixed time after opening raced those two timers. It is now read from a redraw made AFTER the coordinator's state
+    # has been verified (changed false, nothing pending): that state must say "Saved". The other half of the distinction
+    # (changed null with a successful save behind it: "Last save successful") is checked where that state is stable, in
+    # X1 below (the plan board open), and is not accepted here.
+    w = panel_when(pg, False); a = w['prog']
+    ck('C a Chinese-made save continued in English: offered and restored in English (the save keeps no text); Settings shows it as saved with its own day (read once the coordinator has compared the game with the save: changed false, nothing pending: "Saved")', env_of(K_ZH)['meta']['lang_at_save'] == 'zh' and c['voyage'][0] == 'Day 22' and c['labels'][0] == 'Continue Voyage' and pg.evaluate("Voyage.state.scene") == 'd22_wheelhouse' and (w['changed'], w['pending'], w['state']) == (False, False, 'SAVED') and a['head'] == 'Saved' and a['lines'][0].startswith('Last saved: Day 22 · ') and prod(pg) == K_ZH and not pg.errs, (c['voyage'], w))
     cx.close()
     # a restore that fails late (after the end card is up): back to the refusal screen, not to another scene
     cx = from_keys(br, S_END); pg = page(cx); pg.evaluate("() => { document.getElementById('cb-recap').remove(); }"); navs = []; pg.on('framenavigated', lambda f: navs.append(f.url) if f == pg.main_frame else None)
@@ -451,12 +490,17 @@ with sync_playwright() as p:
        c2 is False and s3['state'] == 'FAILED' and s3['changed'] is True and s4['changed'] is None and s4['state'] == 'FAILED' and a4['head'] == 'Progress not saved' and 'Changes since' not in json.dumps(a4), (c2, s3['changed'], s4['changed'], a4['head']))
     cx.close()
     # U1-2 · one lifecycle for the acknowledgment in Settings and the label by the gear
-    cx, pg = rest_page(); g0 = status(pg)['generation']; settings(pg); a = prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(300); sd0 = pg.evaluate(SAID); pg.wait_for_timeout(6800); s = status(pg); sd1 = pg.evaluate(SAID); i1 = ind(pg)
+    cx, pg = rest_page(); g0 = status(pg)['generation']; settings(pg); a = prog(pg); k_x = prod(pg); pb = press_as_game_gets_busy(pg); pg.wait_for_timeout(300); sd0 = pg.evaluate(SAID)
+    # the block then notices that the game is not at rest and draws Save Game unavailable: pressing THAT asks for nothing more
+    pg.wait_for_function(SAVE_DRAWN + "(true)", timeout=10000); w_x = len(io(pg)['w']); pg.evaluate("document.querySelector('#sv-progress [data-sv=\"save\"]').click()"); pg.wait_for_timeout(200); again = pg.evaluate("({ announced: window.__manual.slice(), waiting: VoyageSave.status().manual_waiting, off: document.querySelector('#sv-progress [data-sv=\"save\"]').getAttribute('aria-disabled') })"); sd_again = pg.evaluate(SAID)
+    ck('X2 [R3b] the request was made with Save Game drawn available and the engine at rest, and the game became busy in the task of the press: accepted, DEFERRED, remembered as manual, announced once ("deferred"). Save Game is then drawn unavailable, and pressing it in that state issues no request: still one announcement, the same waiting line, nothing written',
+       deferred(pb) and pb['announced'] == ['deferred'] and again == {'announced': ['deferred'], 'waiting': True, 'off': 'true'} and sd_again == sd0 and len(io(pg)['w']) == w_x and prod(pg) == k_x, (pb, again, sd_again))
+    pg.wait_for_timeout(6800); s = status(pg); sd1 = pg.evaluate(SAID); i1 = ind(pg)
     ck('X2 an accepted deferred manual request stays visible for as long as it is really waiting (seven seconds on): in Settings and by the gear, "Will try to save at the next checkpoint"; the publication status beside it is unchanged',
        not a['off'] and s['manual_waiting'] is True and sd0 == 'Will try to save at the next checkpoint' and sd1 == sd0 and i1['pill'] == sd0 and pg.evaluate(PROG)['head'] in ('Saved', 'Last save successful') and s['generation'] == g0, (sd0, sd1, i1, s['manual_waiting']))
     shot(pg, 'x_manual_waiting_en_1440')
-    pg.evaluate("Voyage.state.busy = false"); pg.wait_for_function("!VoyageSave.status().manual_waiting", timeout=10000); pg.wait_for_timeout(250); sd2 = pg.evaluate(SAID); i2 = ind(pg); shot(pg, 'x_manual_saved_en_1440'); pg.wait_for_timeout(600); a2 = pg.evaluate(PROG)
-    ck('X2 … the checkpoint comes with Settings still open: BOTH places now say "Progress saved" (the waiting line is gone); no generation was skipped or added for the acknowledgment', sd2 == 'Progress saved' and i2['pill'] == 'Progress saved' and a2['head'] == 'Saved' and 'Will try' not in json.dumps(a2) and status(pg)['generation'] == g0, (sd2, i2, a2))
+    pg.evaluate("Voyage.state.busy = false"); pg.wait_for_function("!VoyageSave.status().manual_waiting", timeout=10000); pg.wait_for_timeout(250); sd2 = pg.evaluate(SAID); i2 = ind(pg); shot(pg, 'x_manual_saved_en_1440'); pg.wait_for_timeout(600); a2 = pg.evaluate(PROG); mv = pg.evaluate("window.__manual.slice()")
+    ck('X2 … the checkpoint comes with Settings still open: BOTH places now say "Progress saved" (the waiting line is gone); no generation was skipped or added for the acknowledgment; the one request was answered exactly once (deferred, then unchanged: the game was the published save)', sd2 == 'Progress saved' and i2['pill'] == 'Progress saved' and a2['head'] == 'Saved' and 'Will try' not in json.dumps(a2) and status(pg)['generation'] == g0 and mv == ['deferred', 'unchanged'], (sd2, i2, a2, mv))
     unsettings(pg)
     # manual success, then a newer automatic failure while the old acknowledgment would still be up
     settings(pg); pg.wait_for_timeout(450); sv(pg, 'save'); pg.wait_for_timeout(150); sd = pg.evaluate(SAID); unsettings(pg); t0 = pg.evaluate("performance.now()")
@@ -467,19 +511,19 @@ with sync_playwright() as p:
     ck('X2 after the failure is cleared by a retry, a later routine autosave shows only its own "Saved": no older "Progress saved" or waiting line comes back, in the bar or in Settings; the publication count is the game\'s own (one more generation)', later == ['Saved'] and ap['said'] == '' and ap['head'] == 'Saved' and status(pg)['generation'] == gA + 1, (later, ap['said'], gA, status(pg)['generation']))
     cx.close()
     # a waiting manual request that ends in a failure
-    cx, pg = rest_page(); settings(pg); prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(200); sd0 = pg.evaluate(SAID)
+    cx, pg = rest_page(); settings(pg); prog(pg); pb = press_as_game_gets_busy(pg); pg.wait_for_timeout(200); sd0 = pg.evaluate(SAID)
     pg.evaluate("() => { window.__fault.get['northlight.save.head'] = { n: -1, skip: 0 }; Voyage.state.busy = false; }"); pg.wait_for_function("VoyageSave.status().state === 'FAILED'", timeout=10000); pg.wait_for_timeout(300); a = pg.evaluate(PROG); i = ind(pg); s = status(pg)
-    ck('X2 a waiting manual request that ends in a FAILURE: the waiting line is gone from both places and the failure is what they show; no success is shown', sd0 == 'Will try to save at the next checkpoint' and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Progress not saved' and i['pill'] == 'Progress not saved' and 'Progress saved' not in [x[1] for x in pg.evaluate("window.__pills")], (sd0, a['head'], a['said'], i))
+    ck('X2 a waiting manual request that ends in a FAILURE: the waiting line is gone from both places and the failure is what they show; no success is shown', deferred(pb) and sd0 == 'Will try to save at the next checkpoint' and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Progress not saved' and i['pill'] == 'Progress not saved' and 'Progress saved' not in [x[1] for x in pg.evaluate("window.__pills")], (sd0, a['head'], a['said'], i))
     cx.close()
     # … in a stale writer
-    cx, pg = rest_page(); settings(pg); prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(200)
+    cx, pg = rest_page(); settings(pg); prog(pg); pb = press_as_game_gets_busy(pg); pg.wait_for_timeout(200)
     pg2 = page(cx); cont(pg2); to_bridge(pg2); settle_rest(pg2); take(pg2, 'night_log'); settle_rest(pg2); pg.wait_for_function("VoyageSave.status().state === 'STALE'", timeout=10000); pg.wait_for_timeout(300); a = pg.evaluate(PROG); i = ind(pg); s = status(pg); pg.evaluate("Voyage.state.busy = false"); pg.wait_for_timeout(900); a2 = pg.evaluate(PROG)
-    ck('X2 a waiting manual request on a page that becomes a STALE writer: the waiting line is gone from both places; "Saving has stopped" stands; the request is not answered later', s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Saving has stopped' and i['pill'] == 'Saving has stopped' and a2['said'] == '' and prod(pg) == prod(pg2), (a['said'], a['head'], i))
+    ck('X2 a waiting manual request on a page that becomes a STALE writer: the waiting line is gone from both places; "Saving has stopped" stands; the request is not answered later', deferred(pb) and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Saving has stopped' and i['pill'] == 'Saving has stopped' and a2['said'] == '' and prod(pg) == prod(pg2), (a['said'], a['head'], i))
     cx.close()
     # … on a page whose saving is switched off (test mode turned on while the request waits)
-    cx, pg = rest_page(); k0 = prod(pg); tools(pg); prog(pg); pg.evaluate("Voyage.state.busy = true"); sv(pg, 'save'); pg.wait_for_timeout(200); sd0 = pg.evaluate(SAID)
+    cx, pg = rest_page(); k0 = prod(pg); tools(pg); prog(pg); pb = press_as_game_gets_busy(pg); pg.wait_for_timeout(200); sd0 = pg.evaluate(SAID)
     pg.click('#panel-body [data-set="testMode"][data-val="true"]'); pg.wait_for_timeout(200); pg.evaluate("Voyage.state.busy = false"); pg.wait_for_timeout(1500); s = status(pg); a = pg.evaluate(PROG); i = ind(pg)
-    ck('X2 a waiting manual request when saving is switched off for the page (test mode turned on): the request is dropped, not left waiting for ever; neither place shows waiting or success; Settings says why the page is not saving; nothing was written', sd0 == 'Will try to save at the next checkpoint' and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Not saving' and a['lines'][0] == 'Test mode is on. While it is on, this page writes no save.' and i['pill'] in (None, 'Not saving') and prod(pg) == k0, (s['manual_waiting'], a, i))
+    ck('X2 a waiting manual request when saving is switched off for the page (test mode turned on): the request is dropped, not left waiting for ever; neither place shows waiting or success; Settings says why the page is not saving; nothing was written', deferred(pb) and sd0 == 'Will try to save at the next checkpoint' and s['manual_waiting'] is False and a['said'] == '' and a['head'] == 'Not saving' and a['lines'][0] == 'Test mode is on. While it is on, this page writes no save.' and i['pill'] in (None, 'Not saving') and prod(pg) == k0, (s['manual_waiting'], a, i))
     cx.close()
 
     # U1-3 · one start-screen operation at a time
