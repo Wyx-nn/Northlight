@@ -10,7 +10,18 @@
      checkpoint, Download this session, Download all sessions, Copy this session, New participant session.
    - No names, e-mail, IP or device details are collected. The world seed and hidden Hold 2 state are in the export for
      analysis only and are never shown to the player.
-   New event types: session_checkpoint, session_export, participant_set, client_error, unhandled_rejection. */
+   New event types: session_checkpoint, session_export, participant_set, client_error, unhandled_rejection.
+
+   [Save/Load stage 4 · U2] Research instrumentation for sessions that may be continued. Additive; schema_version stays 2.
+   - The participant code is tied to the play session, not to a button: one participant_set as soon as a session has
+     really begun (session_start), `via: before_start` on a fresh start and `via: before_resume` on Continue.
+   - The session record also says formal_playtest, voyage_id and resumed, taken from the session's own session_start.
+     A stored record without them is an older one: unknown, never false. Nothing stored is rewritten.
+   - page_hidden / page_visible mark both ends of every interval in which the page was hidden during a play session.
+     The intervals of the CURRENT session are kept in memory (session clock, never the wall clock) so that an event
+     reporting a measured interval can say how much of it was hidden: interval() → { spans_resume, hidden_ms }.
+   None of it is read by the game, stored in a save, or asked before anything is committed, restored or published.
+   New event types: page_hidden, page_visible. (session_resume_failed is the engine's.) */
 (function () {
   'use strict';
   const V = window.Voyage; if (!V) return;
@@ -66,14 +77,75 @@
     ['keydown', 'keyup', 'keypress', 'click', 'pointerdown', 'mousedown'].forEach(ty => inp.addEventListener(ty, e => e.stopPropagation()));
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go.focus(); } });
     new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-    // First entry of the session log: who this session belongs to (only when a code was set before starting).
-    go.addEventListener('click', () => setTimeout(() => { if (participant) { V.log.log('participant_set', { participant_id: participant, via: 'before_start' }); } }, 0));
+    // [U2] Who the session belongs to is recorded when a session begins (sessionBegan, below), not on this button: a
+    // click that starts nothing logs nothing, and Continue is covered as well.
   })();
   let status = 'in_progress', lastSave = null, failed = false, dirty = false, timer = 0, saving = false;
   const startedVia = (() => { let q = null; try { q = new URLSearchParams(location.search).get('start'); } catch (_) { /* ignore */ } return q && V.content.scenes[q] ? 'shortcut:' + q : (V.settings.testMode && V.settings.chapter ? 'test_mode' : 'normal'); })();
+  /* ── the play session: who, in which mode, of which voyage [U2] ─────────────────────────────────────────────
+     Sess is what the session's own session_start said, kept so that the session record can say it without anyone
+     searching the events. It is set when a session begins and at no other time: loading the page, showing a saved
+     voyage, a cancelled New Game, a mode switch or a refused Continue begin no session and set nothing.
+     voyage_id is the one the save coordinator gave the session; a session that has none (a formal timed playtest, a
+     page that does not save) has null here and is identified by participant and session. None is invented. */
+  let Sess = { formal_playtest: null, voyage_id: null, resumed: null };
+  function sessionBegan(e) {
+    Sess = { formal_playtest: typeof e.formal_playtest === 'boolean' ? e.formal_playtest : null, voyage_id: e.voyage_id || null, resumed: !!e.resumed };
+    visReset(); Began.clear();
+    const id = V.log.session;
+    // After the engine's own first lines (session_start; on Continue also session_resume and campaign_restore, logged in
+    // the same turn), and not from inside this listener: every listener sees the events in their logged order.
+    Promise.resolve().then(() => {
+      if (V.log.session !== id) return;
+      try {
+        if (participant) V.log.log('participant_set', { participant_id: participant, via: Sess.resumed ? 'before_resume' : 'before_start' });
+        if (Vis.open != null) V.log.log('page_hidden', { at_session_start: true });   // the session began with the page already hidden
+      } catch (_) { /* instrumentation never stops the game */ }
+    });
+  }
+
+  /* ── hidden intervals of the current session [U2 · §10.8, C19] ───────────────────────────────────────────────
+     Times are on the session's own monotonic clock (Voyage.log.now()); the wall clock is never used. Vis.list holds
+     the closed intervals [from, to] of THIS session and Vis.open the start of one that is still open. A new session
+     starts with none: time with the page closed is neither hidden time nor play time, and nothing is carried over.
+     Repeated notifications of the same state change nothing. Nothing is polled. */
+  const Vis = { list: [], open: null };
+  function visReset() { Vis.list = []; Vis.open = document.hidden ? 0 : null; }
+  function hiddenBetween(a, b) {                                        // session times; an interval still open counts up to b
+    let sum = 0; const add = (h0, h1) => { const lo = Math.max(a, h0), hi = Math.min(b, h1); if (hi > lo) sum += hi - lo; };
+    Vis.list.forEach(x => add(x[0], x[1])); if (Vis.open != null) add(Vis.open, Infinity);
+    return sum;
+  }
+  /* What an event that reports a measured interval may say about it. `start` and `end` are on the VOYAGE clock, as the
+     game stores them. `key` names the interval's origin: intervalBegan(key) was called if that origin was stamped in
+     this session; pass null for an interval that cannot outlive the page (a dialogue choice).
+       spans_resume   true only when the origin was NOT stamped in this session and the session is a resumed one. Decided
+                      by that provenance, not by comparing clock values (a restored stamp may equal the session's base).
+       hidden_ms      the overlap of [start, end] with this session's hidden intervals; null when the interval spans a
+                      resume (earlier sessions' hidden intervals are not kept anywhere the game may read) or when there
+                      is nothing reliable to measure. Never a guessed 0 and never this session's share passed off as all.
+     For a complete same-session interval 0 <= hidden_ms <= end - start. */
+  const Began = new Set();
+  function intervalBegan(key) { if (key && V.log.session) Began.add(String(key)); }
+  function interval(key, start, end) {
+    const none = { spans_resume: null, hidden_ms: null };
+    if (!V.log.session || typeof start !== 'number' || typeof end !== 'number' || !isFinite(start) || !isFinite(end) || end < start) return none;   // no reliable origin: nothing is invented
+    const here = key == null || Began.has(String(key));
+    if (!here && Sess.resumed) return { spans_resume: true, hidden_ms: null };
+    const base = V.voyageNow() - V.log.now(), a = start - base, b = end - base;
+    if (a < -1) return { spans_resume: !!Sess.resumed, hidden_ms: null };   // begins before this session's clock although its origin was not known as restored: not measurable here
+    return { spans_resume: false, hidden_ms: Math.max(0, Math.min(Math.round(hiddenBetween(Math.max(0, a), b)), Math.round(end - start))) };
+  }
+  function visibility() {
+    if (!V.log.session) return;                                         // no play session: nothing to mark
+    if (document.hidden) { if (Vis.open == null) { Vis.open = V.log.now(); V.log.log('page_hidden', {}); } flush('page_hidden'); }
+    else if (Vis.open != null) { const t = V.log.now(), from = Vis.open; Vis.list.push([from, t]); Vis.open = null; V.log.log('page_visible', { interval_ms: t - from }); }
+  }
+
   function record() {
     const ex = V.log.export(), ev = ex.events, w = window.VoyageWorld || null;
     return { schema_version: SCHEMA, session_id: ex.session, participant_id: participant || null, build: ex.build, started_at: ex.started_at, saved_at: new Date().toISOString(),
+      formal_playtest: Sess.formal_playtest, voyage_id: Sess.voyage_id, resumed: Sess.resumed,   // [U2] of this session; absent from older stored records, where they are unknown
       status, started_via: startedVia, scene: V.state.scene, phase: phase(), last_seq: ev.length ? ev[ev.length - 1].seq : 0, event_count: ev.length,
       settings: ex.settings, summary: ex.summary,
       world_for_analysis: w ? { seed: w.seed, hold2: w.hold2, source: w.source } : null,
@@ -93,12 +165,14 @@
   }
   const OWN = { session_checkpoint: 1, session_export: 1 };
   V.onEvent(e => {
+    if (e.type === 'session_start') sessionBegan(e);
     if (e.type === 'slice_end') { status = 'day23_complete'; return void setTimeout(() => flush('day23_complete'), 0); }
     if (e.type === 'linger_end' && /^d24_/.test(e.scene || '')) { status = 'preview_complete'; return void setTimeout(() => flush('preview_complete'), 0); }
     if (OWN[e.type]) return;
     dirty = true; if (!timer) timer = setTimeout(() => save('debounce'), 1500);
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && V.log.session) flush('page_hidden'); });
+  // [U2] page_hidden first, then the existing session_checkpoint marker and flush, so the stored copy holds both
+  document.addEventListener('visibilitychange', () => { try { visibility(); } catch (_) { /* never throw from here */ } });
   window.addEventListener('pagehide', () => { if (V.log.session) save('pagehide'); });
   window.addEventListener('error', e => { try { V.log.log('client_error', { message: String(e.message || 'error').slice(0, 200), line: e.lineno || null, col: e.colno || null }); } catch (_) { /* never throw from here */ } });
   window.addEventListener('unhandledrejection', e => { try { V.log.log('unhandled_rejection', { message: String((e.reason && e.reason.message) || e.reason || 'rejection').slice(0, 200) }); } catch (_) { /* ignore */ } });
@@ -153,5 +227,5 @@
       if (act === 'fresh') { flush('new_participant'); try { localStorage.removeItem(PKEY); } catch (_) { /* ignore */ } location.reload(); }
     });
   }
-  window.VoyageTelemetry = { panelHtml, mount, record, stored, save, flush, valid, exportAll, get status() { return status; }, get failed() { return failed; }, get participant() { return participant; }, schema: SCHEMA };
+  window.VoyageTelemetry = { panelHtml, mount, record, stored, save, flush, valid, exportAll, interval, intervalBegan, get status() { return status; }, get failed() { return failed; }, get participant() { return participant; }, schema: SCHEMA };
 })();
