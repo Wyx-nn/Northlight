@@ -266,18 +266,42 @@
      storage (settle) before this page publishes, flushes an owed record, or replaces a voyage again. */
   const rnd = n => { const a = new Uint8Array(n); try { window.crypto.getRandomValues(a); } catch (_) { for (let i = 0; i < n; i++) a[i] = (Date.now() + i * 7919 + Math.floor(performance.now() * 1000)) & 255; } return Array.from(a).map(x => ('0' + x.toString(36)).slice(-2)).join('').slice(0, n * 2); };
   const W = { writer: 'w-' + rnd(8), attached: false, enabled: false, reason: 'NOT_ATTACHED', voyage: null, base: null, keep: null, headRaw: null, headPending: false, headUncertain: null, ng: null, unpublished: false,
-    state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, failErrors: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false };
+    state: 'DISABLED', why: null, stale: false, uncertain: false, pending: false, timer: null, lastCanon: null, txns: {}, owed: {}, lastFail: null, failWhy: null, failErrors: null, lastSaved: null, resumeUsed: false, newGameUsed: false, busy: false,
+    manual: false, modeChange: false, differs: null, qual: false, quota: false, failIntact: false, failQuota: false, said: null, tick: false };   // stage 4 (U1): see "What the interface is told" below
   const V = () => window.Voyage, B = () => window.VoyageBoot || {};
   const log = (type, data) => { try { if (V() && V().state.started) V().log.log(type, data); } catch (_) { /* the log never stops a save */ } };
   const stateCanon = st => canonical(STATE_KEYS.reduce((o, k) => { o[k] = k === 'cursor' ? { kind: st.cursor.kind, scene: st.cursor.scene, list: st.cursor.list || null, checkpoint: st.cursor.checkpoint || null } : st[k]; return o; }, {}));
-  const set = (state, why) => { W.state = state; W.why = why || null; };
+  /* What the interface is told [Save/Load stage 4 · U1, §8 of the authorization]. Presentation only: nothing below
+     decides whether, when or what is published, and none of it is stored or logged.
+       voyage:save      a window event, detail { type, state, manual } (frozen; never an envelope):
+                          published  a new generation was verified (also when an uncertain publication was reconciled)
+                          unchanged  a MANUAL request found the game exactly as published, after storage qualified
+                          deferred   a MANUAL request was accepted and waits for the next checkpoint
+                          failed · stale · status (the state or its reason changed; sent once things have settled)
+       `manual`         a manual request is waiting, or this outcome answers one. The delayed attempt still publishes
+                        as 'auto' (kick), so the request is remembered here, not read from `saved_by`.
+       `differs`        CURRENT comparison evidence, not a past observation: true / false only while the last thing
+                        that happened was publish() comparing the serialized game with the published one; any logged
+                        event after that makes it null (unknown) again, whichever value it had, until the next
+                        comparison. `pending` is an attempt that waits, not a difference.
+       `failIntact`     the failed attempt had just found the protected generation whole and did not write over it.
+       `lastSaved`      taken from the envelope that was actually loaded (after a fallback: the earlier one), published
+                        or adopted: generation, checkpoint, voyage day, ship time, the real time of the save. */
+  const emit = (type, extra) => { try { window.dispatchEvent(new CustomEvent('voyage:save', { detail: Object.freeze(Object.assign({ type, state: W.state, manual: false }, extra || {})) })); } catch (_) { /* a listener never stops a save */ } };
+  const savedOf = (rec, generation, recovered) => { const c = rec.cursor || {}; return { generation, checkpoint: c.checkpoint || null, day: Number.isInteger(c.day) ? c.day : null, ship_time: typeof c.ship_time === 'string' ? c.ship_time : null, saved_at: (rec.meta && rec.meta.saved_at) || null, recovered: !!recovered }; };
+  const set = (state, why) => {
+    W.state = state; W.why = why || null;
+    if (!W.tick) { W.tick = true; Promise.resolve().then(() => { W.tick = false; const k = W.state + '|' + W.why; if (k !== W.said) { W.said = k; emit('status'); } }); }
+  };
   const fail = (why, extra) => {
     set('FAILED', why); W.failWhy = why; W.failErrors = extra && Array.isArray(extra.errors) ? extra.errors.slice() : null;
-    const key = why + '|' + W.base;
+    W.failIntact = !!W.qual; W.failQuota = !!W.quota; W.quota = false;
+    const key = why + '|' + W.base, manual = W.manual; W.manual = false;
+    if (W.lastFail !== key || manual) emit('failed', { manual });
     if (W.lastFail !== key) { W.lastFail = key; log('save_failed', Object.assign({ voyage_id: W.voyage, reason: why, base_generation: W.base }, extra || {})); }
     return W.failErrors ? { ok: false, state: 'FAILED', reason: why, errors: W.failErrors.slice() } : { ok: false, state: 'FAILED', reason: why };   // `errors`: what the validation objected to, owner by owner
   };
-  function goStale(why) { W.stale = true; set('STALE', why); if (W.lastFail !== 'STALE') { W.lastFail = 'STALE'; log('save_failed', { voyage_id: W.voyage, reason: why, base_generation: W.base, stale_writer: true }); } return { ok: false, state: 'STALE', reason: why }; }
+  function goStale(why) { W.stale = true; set('STALE', why); const manual = W.manual; W.manual = false; if (W.lastFail !== 'STALE' || manual) emit('stale', { manual }); if (W.lastFail !== 'STALE') { W.lastFail = 'STALE'; log('save_failed', { voyage_id: W.voyage, reason: why, base_generation: W.base, stale_writer: true }); } return { ok: false, state: 'STALE', reason: why }; }
   const usableNow = () => W.attached && W.enabled && !W.stale && !!W.voyage;
 
   function attach() {
@@ -290,11 +314,11 @@
       W.voyage = b.voyage_id; W.keep = { slot: b.slot, generation: b.generation, checksum: b.save.meta.checksum, earlier: !!b.recovered };   // what was actually loaded: after a fallback, the earlier generation, not the damaged one the head names
       W.base = b.head.generation;
       W.lastCanon = stateCanon(b.save); b.save.transactions.forEach(e => { W.txns[e.id] = true; });
-      set('SAVED', null); W.lastSaved = { generation: b.generation, checkpoint: b.save.cursor.checkpoint || null };
+      set('SAVED', null); W.lastSaved = savedOf(b.save, b.generation, b.recovered); W.differs = false;   // the generation actually loaded: after a fallback, the earlier one
     } else if (b.reason === 'NEW_VOYAGE') { W.voyage = b.voyage_id; W.base = 0; W.keep = null; set('UNSAVED', null); }
     else if (b.reason === 'NO_SAVE') { set('UNSAVED', null); }                               // the voyage is created when play starts (begin)
     else { W.enabled = false; W.reason = 'EXISTING_SAVE_UNUSABLE'; set('DISABLED', 'EXISTING_SAVE_UNUSABLE'); }   // a save is there and was refused: it is never replaced without a confirmed New Game
-    try { V().onEvent(e => { if (e.type === 'save_published' || e.type === 'save_failed') return; if (V().state.started && usableNow()) { W.pending = true; kick(350); } }); } catch (_) { /* no engine: nothing to coordinate */ }
+    try { V().onEvent(e => { if (e.type === 'save_published' || e.type === 'save_failed') return; if (V().state.started && usableNow()) { W.pending = true; W.differs = null; kick(350); } }); } catch (_) { /* no engine: nothing to coordinate */ }   // [U1-1] W.differs: what was compared is no longer the current game, so true and false both become unknown until the next comparison
     try { window.addEventListener('storage', e => { if (e.key !== K.HEAD || !usableNow() || W.busy) return; if (e.newValue === W.headRaw || (W.headUncertain && e.newValue === W.headUncertain) || (W.uncertain && e.newValue === W.uncertain.headText)) return; const h = e.newValue == null ? null : headOf(e.newValue); goStale(h && h.voyage_id === W.voyage ? 'ADVANCED_ELSEWHERE' : 'VOYAGE_REPLACED'); }); } catch (_) { /* no storage events: the check before each publication still applies */ }
   }
   /* One write of the head, and what became of it. `before` is the head text that stood until now (null: none).
@@ -314,6 +338,7 @@
   const elsewhere = raw => { const h = raw == null ? null : headOf(raw); return h && h.voyage_id === W.voyage ? 'ADVANCED_ELSEWHERE' : 'VOYAGE_REPLACED'; };
   // Play starts on a page with no voyage: this is New Game from a fresh boot (§6.2, last line). One id, one head.
   function begin() {
+    if (W.modeChange) return null;                                                             // [U1-3] no voyage is begun on a page that is about to start again
     if (!W.attached || !W.enabled) return W.voyage;
     if (W.voyage) return W.voyage;
     if (B().reason !== 'NO_SAVE') return null;
@@ -364,13 +389,15 @@
   }
   /* Publication of generation n + 1 (§7.2). Synchronous from the state to the head.
      Returns { ok, state, reason }. Never throws, never rolls anything back in the game. */
+  // [U1-2] a manual request that was waiting when the page stopped saving is not left waiting for ever: it is dropped, and said so
+  const dropManual = () => { if (W.manual) { W.manual = false; emit('disabled', { manual: true }); } };
   function publish(kind) {
     if (!W.attached) return { ok: false, state: 'DISABLED', reason: 'NOT_ATTACHED' };
-    if (!W.enabled) return { ok: false, state: 'DISABLED', reason: W.reason };
+    if (!W.enabled) { dropManual(); return { ok: false, state: 'DISABLED', reason: W.reason }; }
     if (W.stale) return { ok: false, state: 'STALE', reason: W.why };
     if (!W.voyage) return { ok: false, state: W.state, reason: W.why || 'NO_VOYAGE' };
     if (W.busy) return { ok: false, state: W.state, reason: 'PUBLISHING' };
-    if (V().settings.testMode) return { ok: false, state: 'DISABLED', reason: 'TEST_MODE' };   // switched on after boot: this page writes nothing while it is on
+    if (V().settings.testMode) { dropManual(); return { ok: false, state: 'DISABLED', reason: 'TEST_MODE' }; }   // switched on after boot: this page writes nothing while it is on
     // a New Game of this page whose outcome is unknown: nothing is published until newGame() has settled it [fix D]
     if (W.ng) return fail('NEW_GAME_UNCERTAIN');
     // 0 · a head write whose outcome is still unknown is settled from storage first, whatever the game state is now:
@@ -380,16 +407,20 @@
     const r = V().saveState();
     if (!r.ok) { if (r.reason === 'NOT_AT_CHECKPOINT') { W.pending = true; if (W.failWhy) set('FAILED', W.failWhy); else set('DEFERRED', r.why || r.reason); return { ok: false, state: 'DEFERRED', reason: r.why || r.reason }; } return fail('SERIALIZER_' + r.reason); }   // a publication that failed stays the status until one succeeds: waiting for a checkpoint does not hide it
     const canon = stateCanon(r.state);
-    W.busy = true; const was = W.state; set('PUBLISHING', null);
+    W.differs = canon !== W.lastCanon || W.unpublished;                                        // the one comparison of the game with what is published [U1 §8C]
+    W.busy = true; W.qual = false; W.quota = false; const was = W.state; set('PUBLISHING', null);
     try {
       // 3 · storage qualification (qualify above): the head is still this page's, and the generation this page protects
       //     is still, exactly, the one it loaded or published. Before ANY write, and before answering "nothing changed".
       const q = qualify();
       if (!q.ok) return q.stale ? goStale(q.reason) : fail(q.reason, q.detail ? { detail: q.detail } : null);
       const before = W.headPending ? null : W.headRaw;
+      W.qual = !!q.env;                                                                        // from here until a head write of unknown outcome, the protected generation is known whole
       // the game is exactly what is published, and what is published has just been found whole: no new generation.
       // Not when the head names a generation that is not in its slot (W.unpublished): then the game is published anew.
-      if (canon === W.lastCanon && !W.unpublished) { W.pending = false; W.failWhy = null; W.failErrors = null; W.lastFail = null; set((was === 'DEFERRED' || was === 'UNSAVED' || was === 'FAILED') ? (W.lastSaved ? 'SAVED' : 'UNSAVED') : was, null); return { ok: true, state: W.state, reason: null, unchanged: true }; }
+      if (canon === W.lastCanon && !W.unpublished) { W.pending = false; W.failWhy = null; W.failErrors = null; W.lastFail = null; set((was === 'DEFERRED' || was === 'UNSAVED' || was === 'FAILED') ? (W.lastSaved ? 'SAVED' : 'UNSAVED') : was, null);
+        const manual = kind === 'manual' || W.manual; W.manual = false; if (manual) emit('unchanged', { manual: true });   // a manual request is answered; nothing is written to answer it
+        return { ok: true, state: W.state, reason: null, unchanged: true }; }
       // 2 · the complete envelope
       const gen = W.base + 1, st = r.state, sc = (V().content.scenes[st.cursor.scene] || {}), dm = /(\d+)/.exec(String(sc.day || ''));
       st.cursor = Object.assign({}, st.cursor, { day: dm ? Number(dm[1]) : null, ship_time: V().shipTime(), route: st.persistent.route_id || null });
@@ -404,7 +435,7 @@
       const vp = V().publishProblems(toRecord(env)); if (vp.length) return fail('VALIDATION', { errors: vp.slice(0, 6) });
       // 4 · into the slot that is NOT the generation being protected (qualified above: it is still there, whole)
       const slot = W.keep ? other(W.keep.slot) : 'A', text = JSON.stringify(env);
-      const ws = Store.set(K[slot], text); if (!ws.ok) return fail('SLOT_' + ws.error, { slot });
+      const ws = Store.set(K[slot], text); if (!ws.ok) { W.quota = ws.detail === 'QuotaExceededError'; return fail('SLOT_' + ws.error, { slot }); }   // `quota`: only when the browser itself gave that as the reason
       // 5–6 · read it back and judge it exactly as the boot read would
       let back; try { back = readSlot(slot); } catch (_) { return fail('SLOT_READ_EXCEPTION', { slot }); }
       if (back.status !== 'OK' || back.raw !== text || back.voyage_id !== W.voyage || back.generation !== gen || usable(back.env)) return fail('SLOT_VERIFY_FAILED', { slot });
@@ -413,18 +444,20 @@
       const ph = putHead(ht, before);
       if (ph.outcome === 'VERIFIED') return committed(slot, gen, canon, env, kind, ht);
       if (ph.outcome === 'NOT_WRITTEN') return fail(ph.threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH');   // the head before it stands: generation n is still the save
+      W.qual = false;                                                                          // the head is no longer known to be the one qualified above
       if (ph.outcome === 'UNCERTAIN') { W.uncertain = { slot, gen, checksum: env.meta.checksum, canon, env, text, headText: ht, kind }; return fail('PUBLICATION_UNCERTAIN'); }   // written or not: unknown until storage can be read again
       const h2 = headOf(ph.value);
       if (h2 && (h2.voyage_id !== W.voyage || h2.writer !== W.writer)) return goStale(elsewhere(ph.value));
       return fail(ph.threw ? 'HEAD_WRITE_EXCEPTION' : 'HEAD_READBACK_MISMATCH');
     } catch (x) { return fail('ERROR', { detail: String(x && x.message || x) }); }
-    finally { W.busy = false; if (W.state === 'PUBLISHING') set(was, null); }
+    finally { W.busy = false; W.qual = false; W.quota = false; if (W.state === 'PUBLISHING') set(was, null); }
   }
   function committed(slot, gen, canon, env, kind, headText) {
     const fresh = env.transactions.map(e => e.id).filter(id => !W.txns[id]);
     W.base = gen; W.keep = { slot, generation: gen, checksum: env.meta.checksum, earlier: false }; W.headRaw = headText; W.headPending = false; W.headUncertain = null; W.uncertain = false; W.unpublished = false; W.lastCanon = canon; W.pending = false; W.lastFail = null; W.failWhy = null; W.failErrors = null;
     env.transactions.forEach(e => { W.txns[e.id] = true; });
-    W.lastSaved = { generation: gen, checkpoint: env.cursor.checkpoint || null }; set('SAVED', null);
+    W.lastSaved = savedOf(env, gen, false); W.differs = false; set('SAVED', null);            // this exact adopted envelope, also after a reconciled publication
+    { const manual = kind === 'manual' || W.manual; W.manual = false; emit('published', { manual }); }
     try { window.sessionStorage.removeItem(SS.REFUSAL); } catch (_) { /* ignore */ }
     log('save_published', { voyage_id: W.voyage, generation: gen, slot, saved_by: kind === 'manual' ? 'manual' : 'auto', cursor: { kind: env.cursor.kind, scene: env.cursor.scene, checkpoint: env.cursor.checkpoint || null }, txns: fresh, outbox: env.outbox.map(e => e.txn), active_play_ms: env.meta.active_play_ms });
     // records this generation says are owed may now leave the page (§5.5): the state that owes them is published
@@ -469,7 +502,16 @@
   // An explicit request (the stage 4 Save control will call this). Saves now at a checkpoint; otherwise says why not
   // and the request is honoured at the next checkpoint.
   // A record the published save still owes is tried again here too (its eligibility is established afresh, below).
-  function request(kind) { const r = publish(kind === 'manual' ? 'manual' : 'auto'); if (!r.ok && r.state === 'DEFERRED') kick(500); try { if (usableNow() && window.VoyageDays && window.VoyageDays.outbox().length) window.VoyageDays.flushDurable(); } catch (_) { /* stays owed */ } return r; }
+  // [stage 4 · U1 §8B] A manual request also says which of six things became of it (`outcome`): PUBLISHED (a new
+  // generation, verified) · UNCHANGED (nothing to write: the game is the published save, found whole) · DEFERRED
+  // (accepted; honoured at the next checkpoint, and remembered as manual until then) · FAILED · STALE · DISABLED.
+  function request(kind) {
+    const manual = kind === 'manual', r = publish(manual ? 'manual' : 'auto');
+    if (!r.ok && r.state === 'DEFERRED') { kick(500); if (manual) { W.manual = true; emit('deferred', { manual: true }); } }
+    try { if (usableNow() && window.VoyageDays && window.VoyageDays.outbox().length) window.VoyageDays.flushDurable(); } catch (_) { /* stays owed */ }
+    if (manual) r.outcome = r.ok ? (r.unchanged ? 'UNCHANGED' : 'PUBLISHED') : (r.state === 'DEFERRED' ? 'DEFERRED' : r.state === 'STALE' ? 'STALE' : r.state === 'DISABLED' ? 'DISABLED' : 'FAILED');
+    return r;
+  }
 
   /* A record owed by the state may be written to its own store only when that state is published (§5.5, K9).
        gating()        does this page publish at all? (if not, the research record is written as it always was)
@@ -508,6 +550,7 @@
     const b = B();
     if (!W.attached || !b.production || b.mode !== 'resume') return { ok: false, reason: 'NOT_RESUMING' };
     if (W.resumeUsed) return { ok: false, reason: 'ALREADY_USED' };
+    { const op = operation(); if (op) return { ok: false, reason: op }; }                      // [U1-3] not while another start-screen operation of this page is unsettled; nothing is refused-and-reloaded for it
     W.resumeUsed = true;
     const r = await V().resumeFromBoot();
     if (r.ok) return { ok: true, reason: null, voyage_id: W.voyage, generation: b.generation, scene: r.scene, recovered: !!b.recovered };
@@ -537,6 +580,7 @@
     if (!W.attached || !(el.enabled || b.reason === 'STORAGE_UNAVAILABLE')) return { ok: false, reason: el.reason || 'NOT_ATTACHED' };
     if (b.reason === 'STORAGE_UNAVAILABLE') return { ok: false, reason: 'STORAGE_UNAVAILABLE' };
     if (W.newGameUsed) return { ok: false, reason: 'ALREADY_USED' };
+    if (W.modeChange) return { ok: false, reason: 'MODE_CHANGE_PENDING' };                     // [U1-3] the page is about to start again in another mode
     const done = (id, kept) => {
       W.newGameUsed = true; W.ng = null; W.stale = true; set('STALE', 'NEW_GAME_PENDING_RELOAD');
       try { window.sessionStorage.removeItem(SS.REFUSAL); window.sessionStorage.removeItem(SS.FRESH_ONCE); } catch (_) { /* ignore */ }
@@ -578,13 +622,52 @@
        state / reason   the SaveGame publication (a published save stays published whatever becomes of a run record)
        head             VERIFIED | NOT_WRITTEN | UNCERTAIN: this page's own head writes
        outbox           VoyageDays.outboxStatus(): { state: NONE | PENDING | FAILED | WRITTEN, reason, owed: [{ txn, kind, state, reason }], last } */
+  /* [stage 4 · U1 §8] Added for the interface, read-only: `saved` also carries day, ship_time, saved_at and recovered
+     (see savedOf); `changed` (true / false / null: see `differs`); `manual_waiting`; `failure` while FAILED:
+     { reason, earlier_intact, quota }. `pending` remains what it was: an attempt that waits. */
   const status = () => { let ob = null; try { ob = window.VoyageDays && window.VoyageDays.outboxStatus ? window.VoyageDays.outboxStatus() : null; } catch (_) { ob = null; }
     return { state: W.state, reason: W.why, errors: W.state === 'FAILED' && W.failErrors ? W.failErrors.slice() : null, enabled: W.enabled, voyage_id: W.voyage, generation: W.base, saved: W.lastSaved ? Object.assign({}, W.lastSaved) : null, pending: W.pending, stale: W.stale, writer: W.writer,
+      changed: W.differs, manual_waiting: W.manual, failure: W.state === 'FAILED' ? { reason: W.why, earlier_intact: !!W.failIntact, quota: !!W.failQuota } : null,
       head: (W.uncertain || W.headUncertain || W.ng) ? 'UNCERTAIN' : (W.headPending ? 'NOT_WRITTEN' : 'VERIFIED'), outbox: ob }; };
+
+  /* One start-screen operation at a time [stage 4 · U1-3]. What this page has under way before play, from the state it
+     already keeps (no second controller, no key): a mode change that is about to reload the page · a confirmed New Game
+     whose outcome is unknown (W.ng) · a verified New Game that is about to reload · a restore that has begun. While
+     one of them holds, the others are refused here, whatever the interface shows; the engine's Start asks too. */
+  const operation = () => W.modeChange ? 'MODE_CHANGE_PENDING' : W.ng ? 'NEW_GAME_UNCERTAIN' : W.newGameUsed ? 'NEW_GAME_RELOADING' : (W.resumeUsed && !(V() && V().state.started)) ? 'RESUMING' : null;
+
+  /* The formal timed playtest, switched by the facilitator [stage 4 · U1-G]. The mode itself is decided at boot
+     (eligibility above: the address, or the tab's own flag) and by nothing else; this only sets or clears that flag and
+     starts the page again, because a page keeps the eligibility it booted with. Before play starts only, and not while
+     another start-screen operation is unsettled (operation()). Turning it off also takes ?playtest=1 out of the
+     address (other parameters and the #language stay), or the reload would turn it on again at once.
+     Turning it OFF is reported as done only when the flag has been READ BACK as absent: if it is still there
+     (TAB_FLAG_NOT_CLEARED) or cannot be read (TAB_FLAG_UNKNOWN) the page is not reloaded and nothing is claimed.
+     Turning it ON with no usable tab storage puts ?playtest=1 into the address, which eligibility() reads.
+     Reads and writes the tab's flag, never a save key. */
+  const playtest = () => ({ on: (B().saving || {}).reason === 'FORMAL_PLAYTEST', started: !!(V() && V().state.started) });
+  function setPlaytest(on) {
+    if (on !== true && on !== false) return { ok: false, reason: 'NOT_A_CHOICE' };
+    try { if (V() && V().state.started) return { ok: false, reason: 'PLAY_STARTED' }; } catch (_) { /* no engine: nothing is being played */ }
+    { const op = operation(); if (op) return { ok: false, reason: op }; }
+    let u; try { u = new URL(location.href); } catch (_) { return { ok: false, reason: 'NO_ADDRESS' }; }
+    if (on) {
+      let flag = false; try { const ss = window.sessionStorage; ss.setItem(SS.PLAYTEST, '1'); flag = ss.getItem(SS.PLAYTEST) === '1'; } catch (_) { flag = false; }
+      if (!flag) u.searchParams.set('playtest', '1');
+    } else {
+      let left; try { window.sessionStorage.removeItem(SS.PLAYTEST); } catch (_) { /* judged by the read below */ }
+      try { left = window.sessionStorage.getItem(SS.PLAYTEST) === null ? 'CLEAR' : 'SET'; } catch (_) { left = 'UNKNOWN'; }
+      if (left !== 'CLEAR') return { ok: false, reason: left === 'SET' ? 'TAB_FLAG_NOT_CLEARED' : 'TAB_FLAG_UNKNOWN' };
+      u.searchParams.delete('playtest');
+    }
+    W.modeChange = true;
+    setTimeout(() => { try { if (u.href === location.href) location.reload(); else location.replace(u.href); } catch (_) { /* stays as it is */ } }, 0);
+    return { ok: true, on, reloading: true };
+  }
 
   const api = { KEYS: Object.freeze(Object.assign({}, K)), SAVE_VERSION, canonical, sha256, checksum, checkWorld, envelopeProblem, bootRead,
     attach: function () { if (!arguments.length) attach(); }, begin: function () { return arguments.length ? null : begin(); }, atMarker: function () { if (!arguments.length) atMarker(); },
     request, status, resume: function () { return arguments.length ? Promise.resolve({ ok: false, reason: 'NO_ARGUMENTS_ACCEPTED' }) : resume(); }, newGame,
-    voyageId: () => W.voyage, gating, durable };
+    voyageId: () => W.voyage, gating, durable, playtest, setPlaytest, operation };
   try { Object.defineProperty(window, 'VoyageSave', { value: Object.freeze(api), writable: false, configurable: false, enumerable: true }); } catch (_) { window.VoyageSave = Object.freeze(api); }
 })();

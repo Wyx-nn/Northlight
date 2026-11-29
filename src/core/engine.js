@@ -215,13 +215,28 @@
      the resume is refused, at whatever step, the page halts: no scene can be entered, nothing can be restored, and the
      start card says so. Only a reload gets out of it. Decided here, not left to whoever called resumeFromBoot(). */
   const RESUME_PAGE = !!(window.VoyageBoot && window.VoyageBoot.mode === 'resume');
+  /* ── The top bar before a voyage is running [Save/Load stage 4 · U1-A] ───────────────────────────────────
+     While the start card is up, the bar shows the name plate, Sound and Settings and nothing of a voyage: the day, ship
+     time, place, timeline, morale, cargo and the Map / Voyage / Look controls describe a voyage that is not being
+     played yet (the opening scene behind the card is scenery; on a page that may resume, the recorded voyage is not
+     installed until Continue). The parts are not displayed (styles/shared-ui.css, .sv-starthud), which also takes
+     them out of the keyboard order, and a click that reaches one of them by any other way is stopped here.
+     Off at the moment a voyage is live: the start card has gone (Start) or the recorded state is installed (resume). */
+  const StartBar = { on: false, app: document.getElementById('app'),
+    set(on) { this.on = !!on; try { if (this.app) this.app.classList.toggle('sv-starthud', this.on); } catch (_) { /* presentation only */ } } };
+  dom.hud.addEventListener('click', e => {
+    if (!StartBar.on) return;
+    const t = e.target && e.target.closest ? e.target : null;
+    if (t && t.closest('#btn-sound, #btn-settings, #btn-test')) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+  }, true);
   const Halt = { reason: null,
     now(reason) {
       if (this.reason) return; this.reason = reason || 'HALTED';
       try {
         document.documentElement.dataset.halted = this.reason;
         dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true');
-        dom.start.hidden = false; dom.start.classList.remove('is-gone');
+        dom.start.hidden = false; dom.start.classList.remove('is-gone'); StartBar.set(true);
         const card = dom.start.querySelector('.start-card') || dom.start, n = document.createElement('p');
         n.id = 'resume-halt'; n.setAttribute('role', 'alert'); n.style.cssText = 'margin:14px 0 0;padding:10px 12px;border:2px solid currentColor;border-radius:4px;font-weight:700';
         n.textContent = Settings.lang === 'en' ? 'This page could not resume the recorded voyage. Reload the page to start again.' : '本页无法继续已记录的航程。请重新加载页面后再开始。';
@@ -1889,7 +1904,12 @@
       ? seg(ui('start_from'), 'chapter', chapters.map(ch => [ch.id, chapterLabel(ch)])) + `<p class="p-help">${esc(ui('start_from_help'))}</p>` : '';
     const facilitator = `<details class="p-details"${Settings.testMode ? ' open' : ''}><summary>${esc(ui('facilitator'))}</summary>${seg(ui('test_mode'), 'testMode', [[false, ui('off')], [true, ui('on')]])}${chapterRow}${tools}</details>`;
     const pt = window.VoyageTelemetry ? window.VoyageTelemetry.panelHtml() : '';
-    return { title: ui('settings'), html: player + facilitator.replace('</details>', pt + '</details>'), mount: body => { wireSettingButtons(body); wireLogButtons(body); if (window.VoyageTelemetry) window.VoyageTelemetry.mount(body); } };
+    // [Save/Load stage 4 · U1-D, U1-G] The save interface (src/ui/save-ui.js) adds its own parts: the Progress block
+    // above the settings (only once a voyage is being played) and its rows inside the facilitator tools. It draws and
+    // wires them itself; this view only gives them their place.
+    const SV = window.VoyageSaveUI || null, part = fn => { try { return SV && typeof SV[fn] === 'function' ? (SV[fn]() || '') : ''; } catch (err) { console.error(err); return ''; } };
+    return { title: ui('settings'), html: part('progressHtml') + player + facilitator.replace('</summary>', '</summary>' + part('facilitatorHtml')).replace('</details>', pt + '</details>'),
+      mount: body => { wireSettingButtons(body); wireLogButtons(body); if (window.VoyageTelemetry) window.VoyageTelemetry.mount(body); try { if (SV && SV.mount) SV.mount(body); } catch (err) { console.error(err); } } };
   }
   function openSettings() { Panel.show('settings', settingsView); }
 
@@ -2122,6 +2142,9 @@
     e.stopPropagation();
     if (State.started) return;
     if (RESUME_PAGE || Halt.reason) return;   // a page initialized from a record never starts a new voyage (see Halt)
+    // [Save/Load stage 4 · U1-3] not while this page has another start-screen operation under way (a mode change about
+    // to reload it, an unresolved or just-verified New Game): the save coordinator says which
+    try { if (window.VoyageSave && window.VoyageSave.operation && window.VoyageSave.operation()) return; } catch (_) { /* no coordinator: nothing is pending */ }
     Log.start(); State.stats = newStats(); State.started = true;
     if (Settings.sound) Sound.start();
     // [Save/Load stage 3] The voyage's identity, where this page uses the player's slot (null everywhere else, and the
@@ -2134,7 +2157,7 @@
     }, voyageId ? { voyage_id: voyageId } : {}));
     dom.start.classList.add('is-gone');
     await sleep(D(260));
-    dom.start.hidden = true;
+    dom.start.hidden = true; StartBar.set(false);
     const first = startScene();
     if (first !== C.meta.start) Log.log('start_from', { scene: first });
     await Scene.go(first, 'fade');
@@ -2171,15 +2194,31 @@
      still no player save. What is NOT in it: the log, stats, busy / started / ended, the current prompt and dialogue,
      open panels and boards, plan drafts, timers, sound, language, texts and pictures. */
   const SaveBlockers = [];
-  function restProblem() {
-    if (!State.started) return 'NOT_STARTED';
-    if (State.busy) return 'BUSY';
-    if (State.ended) return 'END_CARD';
-    if (Frames.open.length) return 'LIST_RUNNING';
-    if (Ambient.run) return 'CONVERSATION';
-    if (Title.cur) return 'TITLE';
-    for (const fn of SaveBlockers) { let w = null; try { w = fn(); } catch (_) { w = 'BLOCKER_ERROR'; } if (w) return String(w); }
-    return null;
+  // Every reason the game is not at rest, in the order they are judged. restProblem() is the first of them, as before;
+  // the whole list only lets the Save control name the most telling one (U1-D). One set of rules, here.
+  function restProblems() {
+    const out = [];
+    if (!State.started) out.push('NOT_STARTED');
+    if (State.busy) out.push('BUSY');
+    if (State.ended) out.push('END_CARD');
+    if (Frames.open.length) out.push('LIST_RUNNING');
+    if (Ambient.run) out.push('CONVERSATION');
+    if (Title.cur) out.push('TITLE');
+    for (const fn of SaveBlockers) { let w = null; try { w = fn(); } catch (_) { w = 'BLOCKER_ERROR'; } if (w) out.push(String(w)); }
+    return out;
+  }
+  function restProblem() { const all = restProblems(); return all.length ? all[0] : null; }
+  const memoryScene = id => (C.scenes[id].period || 'present') !== 'present';
+  /* [Save/Load stage 4 · U1-D] Could the state be saved at a rest point NOW? { ok } or { ok: false, why, all }.
+     Read-only and cheap (nothing is serialized): the SAME checks saveState() below makes before it serializes, in the
+     same order (the halt, the session, restProblems() with the modules' save blockers, the memory scene), so the Save
+     control can never show a rule of its own. `why` is the reason saveState() would give; `all` every reason that
+     holds. It does not promise that a save succeeds: the serializer, the validation and storage still decide that. */
+  function saveAvailability() {
+    if (Halt.reason) return { ok: false, why: 'PAGE_HALTED', all: ['PAGE_HALTED'] };
+    if (!State.started || !State.scene || !C.scenes[State.scene]) return { ok: false, why: 'NOT_STARTED', all: ['NOT_STARTED'] };
+    const all = restProblems(); if (memoryScene(State.scene)) all.push('MEMORY_SCENE');
+    return all.length ? { ok: false, why: all[0], all } : { ok: true, why: null, all };
   }
   function saveState() {
     const no = (reason, why) => ({ ok: false, reason, why: why || null });
@@ -2189,7 +2228,7 @@
     let cursor;
     if (Frames.marking) cursor = { kind: 'marker', scene: Frames.marking.scene, list: Frames.marking.list, checkpoint: Frames.marking.checkpoint };
     else { const why = restProblem(); if (why) return no('NOT_AT_CHECKPOINT', why); cursor = { kind: 'rest', scene: State.scene }; }
-    if ((C.scenes[cursor.scene].period || 'present') !== 'present') return no('NOT_AT_CHECKPOINT', 'MEMORY_SCENE');
+    if (memoryScene(cursor.scene)) return no('NOT_AT_CHECKPOINT', 'MEMORY_SCENE');
     const VD = window.VoyageDays, VC = window.VoyageCards, K = window.VoyageCampaign;
     if (!VD || typeof VD.serialize !== 'function' || !VC || typeof VC.serialize !== 'function') return no('NO_SERIALIZER');
     try {
@@ -2306,7 +2345,7 @@
       if (cr) window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: 'RESTORE', day: cr.day, morale_changed: false } }));
       window.dispatchEvent(new CustomEvent('voyage:restored', { detail: { authority: sv.authority } }));
     } catch (_) { /* a listener's error never stops the resume */ }
-    dom.start.classList.add('is-gone'); dom.start.hidden = true;
+    dom.start.classList.add('is-gone'); dom.start.hidden = true; StartBar.set(false);
     // 4 · the scene
     const sr = await Scene.restore(copy(sv.cursor));
     if (!sr.ok) return no('SCENE_REFUSED: ' + sr.reason, sr.error ? [sr.error] : [], true);
@@ -2320,6 +2359,7 @@
   if (RESUME_PAGE) { dom.btnStart.disabled = true; dom.btnStart.setAttribute('aria-disabled', 'true'); }   // this page resumes or nothing (see Halt)
 
   // First frame: the opening scene sits behind the start card.
+  StartBar.set(true);
   applyStaticText();
   Scene.paint(startScene());
   applySettings();
@@ -2337,6 +2377,7 @@
     // [Save/Load stage 2] The game state at a checkpoint (no arguments; refuses anywhere else), and a way for a module
     // to say that something of its own is open (the function returns a reason, or nothing).
     saveState: function () { return saveState.apply(null, arguments); },
+    saveAvailability: function () { return saveAvailability(); },
     // [stage 3] Read-only: what the restore validation above would object to in this record (a production record as
     // the boot read hands it over), the owners' part included: days, cards and, under Campaign authority, the Campaign
     // State. Applies nothing, keeps nothing; the save coordinator asks before it writes a slot.
