@@ -48,10 +48,14 @@ window.VOYAGE_CONTENT = {
       actors: [], hotspots: [],
       onFirstEnter: [
         { checkpoint: 'd24_outer_open' },
-        { chapterBegin: 'd24_outer' },                 // Day 23's end card is over: this route's Day 24 is played
         { title: { kicker: 'Day 24 · Morning', text: 'OUTER PELAGIC', ms: 2300, pass: true } },
         { linger: { id: 'd24_outer', caption: 'Open water stretches to the horizon. No land is visible ahead.', auto: 3800, i18n: ['scenes', 'd24_outer', 'linger'] } },
-        { goto: 'outer_d24_dawn', transition: 'fade' }
+        // The day is played only on a voyage that was really handed off (and is not the facilitator's legacy world):
+        // Day 23's end card is over, and the list ends in the first scene of the day.
+        { chapterBegin: 'd24_outer', if: 'state:playable' },
+        { goto: 'outer_d24_dawn', transition: 'fade', if: 'state:playable' },
+        // Otherwise (a jump straight to this scene, a legacy world): the scenic preview and its honest end card, as before.
+        { title: { persist: true, prompt: false, fade: true, kicker: 'End of playtest preview', text: 'DAY 24', sub: 'The day’s work and its outcomes are not part of this build.', i18n: ['scenes', 'd24_outer', 'end'] }, if: '!state:playable' }
       ]
     },
 

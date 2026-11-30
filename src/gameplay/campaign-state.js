@@ -952,7 +952,6 @@
       if (L.closed !== has('advance:' + (n + 1))) e.push('daylog ' + d + ': closed exactly when the next day was entered');
       if (L.settled && !L.dispatch) e.push('daylog ' + d + ': settled without a dispatch');
       if (!L.settled && L.results.length) e.push('daylog ' + d + ': results before the settlement'); });
-    if (st.transition && Number.isInteger(day) && day >= 24 && !isObj(st.daylog[String(day)])) e.push('daylog: the current day has no record');
     if (!st.transition && (Object.keys(st.ops).length || Object.keys(st.daylog).length)) e.push('ops / daylog: nothing before the handoff');
     return e;
   }

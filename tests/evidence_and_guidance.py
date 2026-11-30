@@ -253,7 +253,7 @@ def run(br, L):
     evs = pg.evaluate("Voyage.log.events.map(e => ({ type: e.type, id: e.card_id || e.id || null, scene: e.scene }))")
     co = [e['id'] for e in evs if e['type'] == 'card_obtained']; rt = [e for e in evs if e['type'] in ('run_turn', 'tutorial_run_turn')]; rc = [e for e in evs if e['type'] == 'route_commit']
     gsn = {}; [gsn.__setitem__(e['id'], gsn.get(e['id'], 0) + 1) for e in evs if e['type'] == 'guide_shown']
-    ck(f'[{L}] J reached the Day 24 opening for the committed route', pg.evaluate("Voyage.state.scene") == 'd24_outer', pg.evaluate("Voyage.state.scene"))
+    ck(f'[{L}] J reached the Day 24 opening for the committed route (Outer Pelagic: the opening leads on into the day since Phase 4.2)', pg.evaluate("Voyage.state.scene") in ('d24_outer', 'outer_d24_dawn'), pg.evaluate("Voyage.state.scene"))
     ck(f'[{L}] J no duplicate events: each card obtained once, one run per day, one route commit, each guidance step shown once (the soft Journal glow returns when the player comes back to the wheelhouse)', len(co) == len(set(co)) and len(rt) == 2 and len(rc) == 1 and all(v == 1 for k, v in gsn.items() if k != 'd23_journal'), [co, len(rt), len(rc), gsn])
     ck(f'[{L}] J no stale prompt or spotlight left at the end', pg.evaluate("Voyage.state.guide") is None and pg.evaluate("document.querySelectorAll('#scene-motion .is-guide, #scene-motion .hs-tip').length") == 0 and pg.evaluate("document.getElementById('tut').hidden"))
     stamps = pg.evaluate("window.__stamps"); amap = pg.evaluate("VoyageCards.artMap")

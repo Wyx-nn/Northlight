@@ -137,7 +137,7 @@ with sync_playwright() as p:
         (sc.hotspots || []).forEach(h => (h.onClick || []).forEach((a, i) => { if ('goto' in a && (h.onClick || []).slice(i + 1).some(b => !excl(a, b))) out.afterGoto.push(id + '#' + h.id); })); });
       return out; }""")
     ids = [x['id'] for x in stat['found']]
-    ck('A18 static: ten checkpoint ids, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 10 and len(set(ids)) == 10 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
+    ck('A18 static: ten checkpoint ids and, since Phase 4.2, twelve more for Outer Pelagic Days 24–25, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 22 and len(set(ids)) == 22 and len([i for i in ids if i.startswith('outer_')]) == 12 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
     ck('A18 static: nothing can run after a goto in any scene entry list or hotspot list (only actions whose condition excludes the goto\'s follow one), and no scene that leaves by goto from onFirstEnter also has an onEnter', stat['afterGoto'] == [] and stat['gotoAndEnter'] == [], (stat['afterGoto'], stat['gotoAndEnter']))
     ck('A18 static: no scene entry list lets the player take two decisions (plan, 14:10, route) without a marker between them', stat['twoDecisions'] == [], stat['twoDecisions'])
     pg.close(); cx.close()
@@ -189,7 +189,7 @@ with sync_playwright() as p:
     K_ = run('kept', plan='A', accept=False, route='OUTER_PELAGIC')
     D23 = ['d23_brief_open', 'd23_1400_report', 'd23_1410_decided', 'd23_1730_results', 'd23_1800_meridian', 'd23_route_committed', 'd23_ended']
     ck('A reachability: an ordinary Day 23 passes every Day 23 marker and its route\'s Day 24 marker, in order, each accepted by the serializer (none refused); no page error',
-       list(M['recs']) == D23 + ['d24_inner_open'] and list(K_['recs']) == D23 + ['d24_outer_open'] and M['refused'] == [] and K_['refused'] == [] and not M['errs'] and not K_['errs'], (list(M['recs']), list(K_['recs']), M['refused'], M['errs']))
+       list(M['recs']) == D23 + ['d24_inner_open'] and list(K_['recs'])[:len(D23) + 1] == D23 + ['d24_outer_open'] and M['refused'] == [] and K_['refused'] == [] and not M['errs'] and not K_['errs'], (list(M['recs']), list(K_['recs']), M['refused'], M['errs']))
     ck('A each record names its marker and its authority: DAY23 without a Campaign State up to the end card, CAMPAIGN with the serialized Campaign State at the Day 24 opening; a marker record carries no guidance step',
        all(M['recs'][k]['cursor'] == {'kind': 'marker', 'scene': M['recs'][k]['cursor']['scene'], 'list': 'onFirstEnter', 'checkpoint': k} and M['recs'][k]['authority'] == 'DAY23' and M['recs'][k]['campaign'] is None and M['recs'][k]['engine']['guide'] is None for k in D23)
        and M['recs']['d24_inner_open']['authority'] == 'CAMPAIGN' and M['recs']['d24_inner_open']['campaign']['version'] == 4, {k: (v['authority'], v['cursor'], v['engine']['guide'], (v['campaign'] or {}).get('schema')) for k, v in M['recs'].items()})
@@ -273,12 +273,18 @@ with sync_playwright() as p:
         rec = RUNS[tag]['recs'][cp24]; fin = RUNS[tag]['fin']; shots = []
         N = 3 if lang == 'en' and tag == 'moved' else 1
         for n in range(N):
-            pg = resume(RUNS[tag]['cx'], rec, lang=lang, settle=1500); pg.wait_for_function("window.__r && window.__r !== 'pending'", timeout=40000); pg.wait_for_timeout(500); shots.append(snap(pg))
+            pg = resume(RUNS[tag]['cx'], rec, lang=lang, settle=1500)
+            # [Phase 4.2] Outer Pelagic's opening leads on into the playable day: its list ends in a goto and the day waits at its first line, so the resume is judged there
+            if scene == 'd24_outer': pg.wait_for_function("Voyage.state.scene === 'outer_d24_dawn' && !document.getElementById('dialogue').hidden", timeout=40000)
+            else: pg.wait_for_function("window.__r && window.__r !== 'pending'", timeout=40000)
+            pg.wait_for_timeout(500); shots.append(snap(pg))
             if n < N - 1: pg.close()
         a = shots[0]
         ck(f'B1 [{scene} {lang}] Day 24 opening: the Campaign State is active and byte-identical to the recorded one (and to the uninterrupted voyage); the scene is the route\'s; the opening plays again to its end card; one RESTORE announcement; no DAY_HANDOFF, no scene_enter, no decision event; morale comes from the Campaign State without a pulse',
-           a['active'] and a['campaign'] == json.dumps(rec['campaign'], separators=(',', ':'), ensure_ascii=False) and a['campaign'] == fin['campaign'] and a['scene'] == scene and a['title'] and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]]
-           and not (set(a['ev']) & GAMEPLAY) and a['morale'] == fin['morale'] and a['pulse'] == 0 and not pg.errs, (a['win'], a['ev'], a['title'], pg.errs))
+           a['active'] and a['campaign'] == json.dumps(rec['campaign'], separators=(',', ':'), ensure_ascii=False) and a['campaign'] == fin['campaign'] and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]]
+           and ((a['scene'] == 'outer_d24_dawn' and not (set(a['ev']) & (GAMEPLAY - {'scene_enter', 'scene_exit'})) and a['ev'].count('scene_enter') == 1) if scene == 'd24_outer'   # [4.2] the opening goes on into the day: one scene change, no decision, nothing dispatched
+                else (a['scene'] == scene and a['title'] and not (set(a['ev']) & GAMEPLAY)))
+           and a['morale'] == fin['morale'] and a['pulse'] == 0 and not pg.errs, (a['win'], a['ev'], a['title'], pg.errs))
         if len(shots) == 3: ck('B2 three reloads of the same record give the same Campaign State, days, cards and world each time', all(x['campaign'] == a['campaign'] and J(x['days']) == J(a['days']) and J(x['cards']) == J(a['cards']) and J(x['world']) == J(a['world']) for x in shots), '')
         if lang == 'en' and tag == 'moved':
             ck('B9 the restore is recorded in the new session in this order, from seq 1: session_start (resumed), hidden_state (restored world), session_resume, campaign_restore, scene_restore; none of the decision or handoff events',

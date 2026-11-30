@@ -8,6 +8,7 @@
  * 1. NARRATIVE SELECTORS   Voyage.conditions.state: a line or an action may carry `if: 'state:<name>'` or
  *    `'state:<name>=<value>'` (engine.js, "Conditions and actions"). A fixed table of names over the PLAYER'S view: no
  *    expressions, no hidden world, nothing is changed or triggered by asking. Names (SEL below):
+ *      playable            a Campaign State is active and has no legacy-excluded Core (asked before entering the day)
  *      day                 24 | 25
  *      h2 / h2e            Hold 2 now / when today began: NOT_INSPECTED | INSPECTED_UNRESOLVED | TOOL_SECURED_RESOLVED
  *      sc / sce            sea-chest now / when today began: RESOLVED | OPEN
@@ -72,7 +73,12 @@
     did: (v, a) => !!(result(v, a[0]) && result(v, a[0]).stages.includes(a[1])),
     by: (v, a) => ((result(v, a[0]) || {}).performers || [])[0] || 'NONE'
   };
+  /* `playable`: a Campaign State is active (the handoff succeeded: nobody jumped straight into Day 24) and it is a normal
+     game: a legacy-excluded Core (the facilitator-only "nothing loose" world) is outside the Day 24–25 rules, so such a
+     voyage keeps the scenic preview and its honest end card. */
+  const playable = () => { const a = K.active(); return !!a && !Object.values(a.cores).some(c => c.lifecycle === 'LEGACY_EXCLUDED'); };
   function select(expr) {
+    if (expr === 'playable') return playable();
     const v = K.playerView(); if (!v || typeof expr !== 'string') return false;
     const eq = expr.indexOf('='), name = eq < 0 ? expr : expr.slice(0, eq), want = eq < 0 ? null : expr.slice(eq + 1), parts = name.split('.');
     if (!own(SEL, parts[0])) { console.warn('[dayflow] unknown selector', expr); return false; }

@@ -12,6 +12,7 @@ R = []
 #   Simulated:  `dispatch` (people marked as sent to a task today), `interrupt`, `adv` (a later day). The game has no Day 24
 #               dispatch and no Day 24 -> Day 25 handoff; these fixtures only shape a copy of a state so the rules can be
 #               checked. Nothing is dispatched in the game.
+#   [4.2]       the copies asked about have the approved operational tasks removed (see FIX); the stored state is untouched.
 #   Synthetic:  the day tasks whose ids start with TEST_ONLY_. No Day 24 task is approved (the production list is empty);
 #               they exist only in this file and are passed in as an explicit definitions argument.
 S, N = 'LATENT_SLACK', 'NOMINAL_TENSION'
@@ -46,7 +47,12 @@ def play(br, plan, accept, route, lang='en'):
     return cx, pg, errs
 
 FIX = r"""
-  const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringify, C = o => JSON.parse(JSON.stringify(o)), act = K.active(), frozen = J(act);
+  const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringify, C = o => JSON.parse(JSON.stringify(o)), live0 = K.active(), frozen = J(live0);
+  // [Phase 4.2] This suite is about the planning rules for the INHERITED Cores and for day tasks passed in as test
+  // definitions. Since 4.2 a real Day 24 state also carries the approved operational tasks (O24-ETA, D24-SWELL): they are
+  // taken out of the copy the planner is asked about here, so the Core rules are seen on their own. The operational
+  // tasks, the dispatch and the Day 25 lock are covered by tests/campaign_dispatch.py and tests/day24_loop.py.
+  const act = (() => { const a = C(live0); a.ops = {}; return a; })(), frozenAct = J(act);
   // SYNTHETIC day tasks, test only. Not game content.
   const DEFS = { TEST_ONLY_D24_WATCH: { id: 'TEST_ONLY_D24_WATCH', day: 24, requirements: { capacity: 1, qualified: { CLAIRE: 'best', SAM: 'can do' }, needs_one_of: null } },
     TEST_ONLY_D24_PAIR: { id: 'TEST_ONLY_D24_PAIR', day: 24, requirements: { capacity: 2, qualified: { CAPTAIN: 'can do', CLAIRE: 'lead', SAM: 'can do', MAREK: 'can do' }, needs_one_of: ['CLAIRE', 'MAREK'] } },
@@ -104,7 +110,7 @@ EXTRA = "(() => {" + FIX + r"""
     cutValid: K.validate(cut).ok, afterCut: [T.eligibility(cut, who, first).reason, cut.crew[who].days['24'].primary_used, cut.crew[who].days['24'].current_task, cut.crew[who].days['24'].interrupted_from, T.validatePlan(cut, P()).free.includes(who)],
     draft: dr.ok ? { ok: true, valid: K.validate(dr.state).ok, day: dr.state.crew[who].days['24'], others: Object.keys(act.crew).filter(c => c !== who).map(c => dr.state.crew[c].days['24'].draft_task), eligAfter: T.eligibility(dr.state, who, first).ok, planAfter: T.validatePlan(dr.state, P([who, first])).ok,
       only: (() => { const a = C(act), b = C(dr.state); Object.values(a.crew).forEach(c => { c.days['24'].draft_task = null; c.days['24'].qualified_for = []; }); Object.values(b.crew).forEach(c => { c.days['24'].draft_task = null; c.days['24'].qualified_for = []; }); return J(a) === J(b); })(),
-      cleared: dr2.ok && dr2.state.crew[who].days['24'].draft_task === null && dr2.state.crew[who].days['24'].primary_used === false, same: J(drSame.state) === J(dr.state), quals: Object.fromEntries(Object.keys(dr.state.crew).map(c => [c, dr.state.crew[c].days['24'].qualified_for])), inputSame: J(act) === frozen } : dr,
+      cleared: dr2.ok && dr2.state.crew[who].days['24'].draft_task === null && dr2.state.crew[who].days['24'].primary_used === false, same: J(drSame.state) === J(dr.state), quals: Object.fromEntries(Object.keys(dr.state.crew).map(c => [c, dr.state.crew[c].days['24'].qualified_for])), inputSame: J(act) === frozenAct } : dr,
     dup: (() => { const r = T.validatePlan(act, P([who, first], [who, first], [who, first])); return [r.ok, r.assignments.length, (r.teams[first] || {}).team]; })(), twice: J(T.validatePlan(act, P([who, first]))) === J(T.validatePlan(act, P([who, first]))),
     prior: Object.keys(act.crew).filter(c => act.crew[c].days['23'].primary_used).map(c => [c, act.crew[c].days['24'].primary_used, T.validatePlan(act, P()).free.includes(c)]), d23Same: J(Object.values(sent.crew).map(c => c.days['23'])) === J(Object.values(act.crew).map(c => c.days['23'])),
     badDraft: [T.draftState(act, P(['JONAS', first])).reason, T.draftState(act, { day: 25, assignments: [] }).reason, T.draftState(act, P(['CLAIRE', 'TEST_ONLY_D24_WATCH']), ctx).reason, T.draftState(act, null).reason] };

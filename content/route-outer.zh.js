@@ -6,7 +6,8 @@ window.VOYAGE_I18N = { zh: {
     d24_outer: {
       day: '第 24 天', place: 'Outer Pelagic · 外海', time: '早晨',
       title: { kicker: '第 24 天 · 早晨', text: 'OUTER PELAGIC 外海航线' },
-      linger: { caption: '开阔的海面一直延伸到天边。前方看不到陆地。', button: '继续' }
+      linger: { caption: '开阔的海面一直延伸到天边。前方看不到陆地。', button: '结束预览' },
+      end: { kicker: '试玩预览到此结束', text: '第 24 天', sub: '这一天的工作和结果不在这个版本里。' }
     },
     outer_d24_dawn: { day: '第 24 天', place: '驾驶台', time: '船时 06:15' },
     outer_d24_handover: { day: '第 24 天', place: '驾驶台', time: '船时 07:45' },
@@ -187,8 +188,8 @@ window.VOYAGE_I18N = { zh: {
     outer_d25_board_confirm: '确认今日派工，推进至 11:30 船时',
     outer_d25_lock_single: '这项旧维修今天已进入必须执行的班次。Marek 已被安排负责；完成情况将在下午按实际工作记录结算。',
     outer_d25_lock_dual: '2 号货舱与海底门今天都已进入必须执行的班次。Marek 一天只能承担一个主项，请决定今天先处理哪一个。',
-    outer_d25_choose_h2: '先处理 2 号货舱（2 号货舱）',
-    outer_d25_choose_sc: '先处理海底门（Sea-chest）',
+    outer_d25_choose_h2: '先处理 2 号货舱',
+    outer_d25_choose_sc: '先处理海底门',
     outer_d25_card_recv_t: 'Northlight 研究站接收协调（11:30 电台窗口）',
     outer_d25_card_recv_b: 'Northlight 研究站驻站人手有限。11:30 频段开启，需安排 Claire 或船长本人联络站方，说明抵达估计并协调接船安排。可执行：Claire / 船长。',
     outer_d25_card_eta_t: '核对航程进度与预计到达时间（第 2 天继承）',
