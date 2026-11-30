@@ -169,6 +169,13 @@
      it, it never runs backwards across a resume, and in a fresh voyage it equals Log.now() exactly. The log's own clock
      is not touched: an event's `t` stays relative to its session. voyageAt(t) puts a log time of THIS session on it. */
   const VClock = { base: 0 };
+  /* [Save/Load stage 4 · U2] Research metadata only; nothing in the game reads either.
+     FORMAL        this page booted as a formal timed playtest. Taken from the frozen boot record's eligibility and from
+                   nothing else: not from a participant code, not from test mode, not from a shortcut or a fixture.
+     timedMeta()   for an event that reports a measured interval: { spans_resume, hidden_ms } from the telemetry
+                   module, which owns the session's visibility intervals. null / null when it cannot say. */
+  const FORMAL = (() => { try { return ((window.VoyageBoot || {}).saving || {}).reason === 'FORMAL_PLAYTEST'; } catch (_) { return false; } })();
+  const timedMeta = (key, start, end) => { try { const T = window.VoyageTelemetry; if (T && typeof T.interval === 'function') return T.interval(key, start, end); } catch (_) { /* instrumentation never stops the game */ } return { spans_resume: null, hidden_ms: null }; };
   const voyageNow = () => VClock.base + Log.now();
   const voyageAt = t => VClock.base + t;
 
@@ -808,7 +815,7 @@
         dom.dlg.classList.remove('is-ready');
         Actors.speaking(null);
         dom.dlgChoices.hidden = false;
-        const shown = performance.now();
+        const shown = performance.now(), shownV = voyageNow();   // shownV [U2]: the same moment on the voyage clock, for the hidden-time overlap only
         const kind = ln.kind || 'required';
         const key = ln.id || ('choice:' + id + ':' + idx);
         // Options may carry `when` (player-observation flags). Unavailable options are left out entirely:
@@ -830,7 +837,8 @@
           document.removeEventListener('keydown', onKey);
           State.stats.choices.push({ id: key, option: opt.id });
           if (kind === 'required') State.stats.required.push({ id: key, step: ln.step || null, t: Log.now() });
-          Log.log('choice_selected', { dialogue: id, choice: key, option: opt.id, text: opt.text, kind, step: ln.step || null, decide_ms: Math.round(performance.now() - shown), via });
+          Log.log('choice_selected', { dialogue: id, choice: key, option: opt.id, text: opt.text, kind, step: ln.step || null, decide_ms: Math.round(performance.now() - shown), via,
+            ...timedMeta(null, shownV, voyageNow()) });   // [U2] a choice is shown and taken in one session: spans_resume false, hidden_ms the hidden time inside it
           this.history.push({ you: true, opt, tl, memory: false });
           dom.dlgChoices.innerHTML = ''; dom.dlgChoices.hidden = true; this.state = null; this.choiceCtx = null;
           if (dom.dlgHint) dom.dlgHint.hidden = true;
@@ -2153,7 +2161,8 @@
     Log.log('session_start', Object.assign({
       build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
       touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
-      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg
+      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg,
+      formal_playtest: FORMAL
     }, voyageId ? { voyage_id: voyageId } : {}));
     dom.start.classList.add('is-gone');
     await sleep(D(260));
@@ -2310,7 +2319,11 @@
   let resumeUsed = false;
   async function resumeFromBoot() {
     // `applied`: something of the record has been put into the page. Any refusal on a resume page halts it (Halt).
-    const B = window.VoyageBoot, no = (reason, errors, applied) => { if (RESUME_PAGE) Halt.now(reason); return { ok: false, reason, errors: (errors || []).slice(0, 24), discard: !!applied, halted: !!Halt.reason }; };
+    const B = window.VoyageBoot, no = (reason, errors, applied) => {
+      // [U2] a restore that fails AFTER its play session began leaves that in the session's own log, so the session is
+      // never read as a completed restoration (session_start and session_resume are already in it)
+      if (State.started && Log.session) { try { Log.log('session_resume_failed', { reason: String(reason).slice(0, 120) }); } catch (_) { /* never stops the halt */ } }
+      if (RESUME_PAGE) Halt.now(reason); return { ok: false, reason, errors: (errors || []).slice(0, 24), discard: !!applied, halted: !!Halt.reason }; };
     if (arguments.length) return { ok: false, reason: 'NO_ARGUMENTS_ACCEPTED', errors: [], discard: false, halted: !!Halt.reason };
     if (!B || B.mode !== 'resume' || !B.save) return { ok: false, reason: 'NOT_RESUMING', errors: [], discard: false, halted: !!Halt.reason };
     if (Halt.reason) return { ok: false, reason: 'PAGE_HALTED', errors: [], discard: false, halted: true };
@@ -2335,7 +2348,8 @@
     Log.log('session_start', Object.assign({
       build: C.meta.build, viewport: innerWidth + 'x' + innerHeight,
       touch: !!(window.matchMedia && matchMedia('(hover: none)').matches),
-      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg, resumed: true
+      reduced_motion: reduceMotion, test_mode: !!Settings.testMode, settings: Object.assign({}, Settings), config: cfg, resumed: true,
+      formal_playtest: FORMAL
     }, sv.origin === 'production' ? { voyage_id: sv.meta.voyage_id } : {}));
     // [stage 3] which generation of which voyage this play session carries on from (additive; the fixture has none of it)
     Log.log('session_resume', Object.assign({ origin: sv.origin, authority: sv.authority, save_version: sv.save_version, cursor: { kind: sv.cursor.kind, scene: sv.cursor.scene, checkpoint: sv.cursor.checkpoint || null } },

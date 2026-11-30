@@ -40,7 +40,7 @@ SNAP = """() => { const q = (r, s) => [...r.querySelectorAll(s)], tx = n => (n ?
     draft: q(cb, '.cb-slot.is-draft').map(s => [s.dataset.task, s.dataset.draft, tx(s)]), opens: Voyage.log.events.filter(e => e.type === 'evidence_opened').map(e => [e.id, e.where, e.initiated_by]), decisions: Voyage.log.events.filter(e => e.type === 'revision_decision').length }; }"""
 snap = lambda pg: pg.evaluate(SNAP)
 FLAGS = "Object.fromEntries(Object.entries(Voyage.state.flags).filter(([k, v]) => v).sort())"
-DEC = "Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); ['decide_ms', 't', 'ms', 'at', 'n', 'seq', 'phase', 'ship_time'].forEach(k => delete o[k]); return o; })"
+DEC = "Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); ['decide_ms', 't', 'ms', 'at', 'n', 'seq', 'phase', 'ship_time', 'txn', 'spans_resume', 'hidden_ms'].forEach(k => delete o[k]); return o; })"
 def to_revise(pg):
     pg.click('#cb [data-act="continue"]'); pg.wait_for_timeout(300)
     s = until(pg, lambda s: s['board'] in ('revise', 'report_end') or (s['scene'] in ('d23_1730', 'd23_1800') and not s['busy'] and not s['dlg']))

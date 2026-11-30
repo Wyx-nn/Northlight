@@ -78,7 +78,11 @@ with sync_playwright() as p:
     ck('snapshot C+ = late_assignment_accepted, quota not used', cx('C+').get('outcome') == 'late_assignment_accepted' and cx('C+').get('reassignment_quota_used') is False, cx('C+'))
     ck('snapshot D+ = reassignment_accepted with the Captain displaced', cx('D+').get('outcome') == 'reassignment_accepted' and (cx('D+').get('proposed_change') or {}).get('displaced') == 'CAPTAIN', cx('D+'))
     ck('snapshot when no revision is offered = not_offered with a reason', cx('TEAM-').get('outcome') == 'not_offered' and bool(cx('TEAM-').get('reason')) and (nom['_ctx'] or [{}])[-1].get('outcome') == 'not_offered', cx('TEAM-'))
-    ck('snapshots carry new findings and player-opened evidence, and no hidden world', all('new_findings' in cx(k) and 'evidence_opened_by_player' in cx(k) and 'hidden' not in json.dumps(cx(k)).lower() and 'LATENT' not in json.dumps(cx(k)) for k in ['A+', 'A-', 'C+', 'D+']))
+    # [Save/Load stage 4 · U2] The snapshot event now also has the research field `hidden_ms` (time the PAGE was hidden
+    # inside the decision window). Its name contains the word this check searches for; it says nothing about the hidden
+    # world, so that one key is left out before the search. Everything else of the snapshot is searched as before.
+    nohm = lambda k: {a: b for a, b in cx(k).items() if a != 'hidden_ms'}
+    ck('snapshots carry new findings and player-opened evidence, and no hidden world', all('new_findings' in cx(k) and 'evidence_opened_by_player' in cx(k) and 'hidden' not in json.dumps(nohm(k)).lower() and 'LATENT' not in json.dumps(cx(k)) and isinstance(cx(k).get('hidden_ms'), int) for k in ['A+', 'A-', 'C+', 'D+']))
     for k in ['A+', 'A-', 'B+', 'C+', 'C-', 'D+']:
         print(f"   {k} crew @17:30: {res[k]['crew']}"); print(f"   {k} morale: {M(k)}")
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

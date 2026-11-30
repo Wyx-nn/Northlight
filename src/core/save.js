@@ -318,7 +318,14 @@
     } else if (b.reason === 'NEW_VOYAGE') { W.voyage = b.voyage_id; W.base = 0; W.keep = null; set('UNSAVED', null); }
     else if (b.reason === 'NO_SAVE') { set('UNSAVED', null); }                               // the voyage is created when play starts (begin)
     else { W.enabled = false; W.reason = 'EXISTING_SAVE_UNUSABLE'; set('DISABLED', 'EXISTING_SAVE_UNUSABLE'); }   // a save is there and was refused: it is never replaced without a confirmed New Game
-    try { V().onEvent(e => { if (e.type === 'save_published' || e.type === 'save_failed') return; if (V().state.started && usableNow()) { W.pending = true; W.differs = null; kick(350); } }); } catch (_) { /* no engine: nothing to coordinate */ }   // [U1-1] W.differs: what was compared is no longer the current game, so true and false both become unknown until the next comparison
+    // [stage 4 · U2 corrections, R2] Four log events are research records only: they are written by the telemetry module
+    // about the page or the participant code, they change nothing the serializer reads, and they are never a reason to
+    // save. They are passed over here, so that none of them makes an attempt pending, makes the last comparison unknown,
+    // re-reads the save keys, retries a publication that failed or publishes anything. (session_checkpoint and
+    // participant_set reached this listener before U2 as well; page_hidden and page_visible are new in U2.) Every other
+    // event is treated exactly as before, and an attempt that is already pending or waiting is not touched by this.
+    const RESEARCH_ONLY = { page_hidden: 1, page_visible: 1, participant_set: 1, session_checkpoint: 1 };
+    try { V().onEvent(e => { if (e.type === 'save_published' || e.type === 'save_failed' || RESEARCH_ONLY[e.type] === 1) return; if (V().state.started && usableNow()) { W.pending = true; W.differs = null; kick(350); } }); } catch (_) { /* no engine: nothing to coordinate */ }   // [U1-1] W.differs: what was compared is no longer the current game, so true and false both become unknown until the next comparison
     try { window.addEventListener('storage', e => { if (e.key !== K.HEAD || !usableNow() || W.busy) return; if (e.newValue === W.headRaw || (W.headUncertain && e.newValue === W.headUncertain) || (W.uncertain && e.newValue === W.uncertain.headText)) return; const h = e.newValue == null ? null : headOf(e.newValue); goStale(h && h.voyage_id === W.voyage ? 'ADVANCED_ELSEWHERE' : 'VOYAGE_REPLACED'); }); } catch (_) { /* no storage events: the check before each publication still applies */ }
   }
   /* One write of the head, and what became of it. `before` is the head text that stood until now (null: none).

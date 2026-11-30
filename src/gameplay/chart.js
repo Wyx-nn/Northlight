@@ -53,6 +53,16 @@
      cannot go negative after a reload. Only where a time is compared with the log's own event times is the session
      clock used (snow, B.routeAtS). */
   const now = () => (V.voyageNow ? V.voyageNow() : V.log.now());
+  /* [Save/Load stage 4 · U2] Research metadata on the events that record a commit. Instrumentation only: it is put on
+     the EVENT COPY, never into a day state, a snapshot that is stored, the ledger, the outbox or a run record, and
+     nothing in the game reads it.
+       txn            the committing action's own ledger id (TXN below): the same id the gate and the ledger use.
+       spans_resume   did the measured interval begin before this play session?   } from the telemetry module, which
+       hidden_ms      time the page was hidden inside the interval, or null        } owns the session's hidden intervals
+     began(key) tells the telemetry module that an interval's origin was stamped in THIS session; an origin found in a
+     restored state was not, and that (not a comparison of clock values) is what makes spans_resume true. */
+  const began = key => { try { const T = window.VoyageTelemetry; if (T && typeof T.intervalBegan === 'function') T.intervalBegan(key); } catch (_) { /* instrumentation never stops the game */ } };
+  const timed = (key, start, end) => { try { const T = window.VoyageTelemetry; if (T && typeof T.interval === 'function') return T.interval(key, start, end); } catch (_) { /* as above */ } return { spans_resume: null, hidden_ms: null }; };
   const voyageId = () => { try { return (window.VoyageSave && window.VoyageSave.voyageId()) || null; } catch (_) { return null; } };
   const snow = () => V.log.now();
   const atVoyage = t => (V.voyageAt ? V.voyageAt(t) : t);
@@ -886,10 +896,10 @@
     return new Promise(res => {
       B.mode = mode; B.sel = null; B.msg = null; B.done = res; B.move = null;
       guided = replay() && (mode === 'plan' || mode === 'report_end');
-      if (guided && mode === 'plan' && D.rpOpenedAt == null) D.rpOpenedAt = now();
+      if (guided && mode === 'plan' && D.rpOpenedAt == null) { D.rpOpenedAt = now(); began('replay:' + curDay); }
       B.draft = mode === 'revise' ? JSON.parse(JSON.stringify(D.assign)) : null;
-      if (mode === 'route') { B.route = null; B.routeSel = []; B.routeAt = now(); B.routeAtS = snow(); B.preview = null; B.routeFocus = []; B.ptrHome = lastPtr && lastPtr.slice(); B.ptrStill = true; }
-      if (mode === 'plan') { if (D.plan.openedAt == null) D.plan.openedAt = now(); D.plan.visits++; D.plan.visitStart = now(); }
+      if (mode === 'route') { B.route = null; B.routeSel = []; B.routeAt = now(); began('route:' + curDay); B.routeAtS = snow(); B.preview = null; B.routeFocus = []; B.ptrHome = lastPtr && lastPtr.slice(); B.ptrStill = true; }
+      if (mode === 'plan') { if (D.plan.openedAt == null) { D.plan.openedAt = now(); began('plan:' + curDay); } D.plan.visits++; D.plan.visitStart = now(); }
       render(); board.hidden = false; board.scrollTop = 0; B.openedAt = performance.now();
       if (Cards) Cards.seenAll();
       log('chart_open', mode === 'plan' ? { mode, visit: D.plan.visits, day: curDay } : { mode, day: curDay });
@@ -1327,7 +1337,7 @@
     D.recap = typeof X.recap === 'function' ? X.recap(D) : null;
     V.persistent.route_id = id;
     Object.assign(V.state.flags, { route_outer: id === 'OUTER_PELAGIC', route_inner: id === 'SHERRARD_SOUND' });
-    log('route_commit', snapshot);
+    log('route_commit', Object.assign({}, snapshot, { txn }, timed('route:' + curDay, B.routeAt, D.route.t)));   // [U2] on the event copy; decide_ms is unchanged
     closeBoard('route');
     return { ok: true, reason: null, txn };
   }
@@ -1412,7 +1422,7 @@
       V.state.flags[X.committedFlag || 'plan_committed'] = true;
       openTasks().forEach(task => { if (D.assign[task.id].length) D.status[task.id] = 'IN_PROGRESS'; });
       D.rpDone = { ms: now() - (D.rpOpenedAt || now()), redirects: D.rpRedirects || 0 };
-      log('run_turn', { assignments: JSON.parse(JSON.stringify(D.assign)), board_ms: D.rpDone.ms, redirects: D.rpDone.redirects });
+      log('run_turn', Object.assign({ assignments: JSON.parse(JSON.stringify(D.assign)), board_ms: D.rpDone.ms, redirects: D.rpDone.redirects, txn }, timed('replay:' + curDay, D.rpOpenedAt, D.plan.committedAt)));   // [U2] txn and the timing of board_ms
       closeBoard('run');
       return { ok: true, reason: null, txn };
     }
@@ -1433,7 +1443,9 @@
       cards: Cards ? Cards.snapshot() : null }, facts);
     openTasks().forEach(task => { if (D.assign[task.id].length) D.status[task.id] = 'IN_PROGRESS'; });
     D.plan.snapshot.evidence_opened_by_player = openedByPlayer(D); D.plan.snapshot.evidence_auto_displayed_only = openedAny(D).filter(id => !openedByPlayer(D).includes(id));
-    log('run_turn', D.plan.snapshot);
+    // [U2] txn and the timing metadata of planning_ms (first opening of the plan board to this commit) go on the event
+    // copy; D.plan.snapshot is stored state and is not touched. hidden_ms here is NOT a correction to chart_time_ms.
+    log('run_turn', Object.assign({}, D.plan.snapshot, { txn }, timed('plan:' + curDay, D.plan.openedAt, D.plan.committedAt)));
     closeBoard('run');
     return { ok: true, reason: null, txn };
   }
@@ -1456,7 +1468,8 @@
   function decideRevision(changed) {
     const txn = TXN.revision(curDay), g = gate(txn); if (g) return g;
     if (B.mode !== 'revise' || !D.revision || D.revision.available !== true) return txnRefused(txn, 'NO_OPEN_DECISION');
-    const R = D.revision, decide_ms = now() - (R.shownAt || now());
+    const R = D.revision, decidedAt = now(), decide_ms = decidedAt - (R.shownAt || decidedAt);
+    const meta = Object.assign({ txn }, timed('revise:' + curDay, R.shownAt, decidedAt));   // [U2] the same for both events of this one decision
     // v0.8: the decision keeps its v0.7 shape (kept / moved / from / to / displaced) and adds the revision kind.
     // EXTRA_WORK starts from an unassigned Marek, so `from` is null there; nothing below looks up a task for it.
     const rkind = R.kind || 'INTERRUPT';
@@ -1477,7 +1490,7 @@
       D.changes.push({ kind: 'kept', rkind, t: now(), read: readCopy() });
     }
     record(TXN.revision(curDay));
-    log('revision_decision', Object.assign({ decide_ms }, D.revisionDecision));
+    log('revision_decision', Object.assign({ decide_ms }, D.revisionDecision, meta));
     // [telemetry v2] What stood at the 14:10 decision, in one place (linked to revision_decision by decide_ms and seq order).
     // Player-visible information only; the hidden world is not in here. Accepting is not treated as the "right" answer.
     log('decision_context_snapshot', { stage: 'revision_1410', offer_kind: rkind,
@@ -1485,7 +1498,7 @@
       new_findings: ((D.mid || {}).evidence_new || []).slice(), evidence_available: D.evidence.map(x => x.id), evidence_opened_by_player: openedByPlayer(D), evidence_auto_displayed_only: openedAny(D).filter(id => !openedByPlayer(D).includes(id)),
       assignments_before: (D.plan.snapshot || {}).assignments || null, assignments_after: JSON.parse(JSON.stringify(D.assign)),
       proposed_change: D.revisionDecision.kept ? null : { crew: D.revisionDecision.moved, from: D.revisionDecision.from || null, to: D.revisionDecision.to, displaced: D.revisionDecision.displaced || null },
-      reassignment_quota_used: !!D.revisionDecision.reassignment_quota_used, commitments_interrupted: D.revisionDecision.commitments_changed || [], my_read: readCopy(), decide_ms });
+      reassignment_quota_used: !!D.revisionDecision.reassignment_quota_used, commitments_interrupted: D.revisionDecision.commitments_changed || [], my_read: readCopy(), decide_ms, ...meta });
     Object.assign(V.state.flags, { revision_kept: !!D.revisionDecision.kept, revision_moved: !D.revisionDecision.kept,
       revision_displaced: !!D.revisionDecision.displaced, extra_work_requested: rkind === 'EXTRA_WORK' && !D.revisionDecision.kept });
     closeBoard();
@@ -1539,7 +1552,7 @@
     if (mode === 'report_end' && a && a.view === 'debrief' && X.debrief) return openDebrief();
     const txn = mode === 'plan' ? TXN.plan(curDay) : mode === 'revise' ? TXN.revision(curDay) : mode === 'route' ? TXN.route(curDay) : null;
     if (txn && gate(txn)) return;
-    if (mode === 'revise') { D.revision.shownAt = now(); }
+    if (mode === 'revise') { D.revision.shownAt = now(); began('revise:' + curDay); }
     await openBoard(mode);
   });
   V.registerAction('resolve', async (which, a) => {
@@ -1556,9 +1569,11 @@
       D.revision = r.revision;
       record(TXN.settle(curDay, 'mid'));
       D.mid = { status: D.midStatus, evidence_new: r.evidence, knowledge: Object.assign({}, D.knowledge), cargo: D.cargo, revision: { available: r.revision.available, reason: r.revision.reason || null, conditions: r.revision.conditions } };
-      log('resolution', Object.assign({ phase: '14:00' }, D.mid));
-      if (!r.revision.available) { log('revision_not_offered', { reason: r.revision.reason, conditions: r.revision.conditions });
-        log('decision_context_snapshot', { stage: 'revision_1410', outcome: 'not_offered', reason: r.revision.reason, new_findings: r.evidence.slice(), evidence_available: D.evidence.map(x => x.id), evidence_opened_by_player: openedByPlayer(D),
+      log('resolution', Object.assign({ phase: '14:00' }, D.mid, { txn: TXN.settle(curDay, 'mid') }));
+      // [U2] No revision was offered, so there is no revision transaction and none is named: these two events carry
+      // settlement_txn, the settlement that decided it, and no txn.
+      if (!r.revision.available) { log('revision_not_offered', { reason: r.revision.reason, conditions: r.revision.conditions, settlement_txn: TXN.settle(curDay, 'mid') });
+        log('decision_context_snapshot', { stage: 'revision_1410', outcome: 'not_offered', settlement_txn: TXN.settle(curDay, 'mid'), reason: r.revision.reason, new_findings: r.evidence.slice(), evidence_available: D.evidence.map(x => x.id), evidence_opened_by_player: openedByPlayer(D),
           assignments_before: (D.plan.snapshot || {}).assignments || null, assignments_after: JSON.parse(JSON.stringify(D.assign)), my_read: readCopy() }); }
       await Promise.all(findings);
       return;
@@ -1569,7 +1584,7 @@
       if (r.flags) Object.assign(V.state.flags, r.flags);   // dialogue gating at 17:30 and 18:00
       D.end = { status: Object.assign({}, r.status), cargo: D.cargo, results: r.results, commitments: D.commitments.slice() };
       record(TXN.settle(curDay, 'end'));
-      log('outcome', Object.assign({ phase: '17:30' }, D.end));
+      log('outcome', Object.assign({ phase: '17:30' }, D.end, { txn: TXN.settle(curDay, 'end') }));
       return;
     }
     // Any other day: the day's own resolve(step, D) returns what changed. World state (hidden) and
@@ -1585,10 +1600,10 @@
     if (r.knowledge) Object.assign(D.knowledge, r.knowledge);
     if (r.flags) Object.assign(V.state.flags, r.flags);
     if (r.persistent) Object.assign(V.persistent, r.persistent);
-    lg('resolution', { day: curDay, step: which, status: Object.assign({}, D.status), hidden: Object.assign({}, D.hidden), knowledge: Object.assign({}, D.knowledge), flags: r.flags || {}, persistent: Object.assign({}, V.persistent) });
+    lg('resolution', { day: curDay, step: which, status: Object.assign({}, D.status), hidden: Object.assign({}, D.hidden), knowledge: Object.assign({}, D.knowledge), flags: r.flags || {}, persistent: Object.assign({}, V.persistent), txn: TXN.settle(curDay, String(which)) });
     if (r.end) {
       D.end = { status: Object.assign({}, D.status), results: Object.assign({}, D.results), hidden: Object.assign({}, D.hidden), knowledge: Object.assign({}, D.knowledge) };
-      lg('outcome', Object.assign({ day: curDay }, D.end));
+      lg('outcome', Object.assign({ day: curDay }, D.end, { txn: TXN.settle(curDay, String(which)) }));
     }
     await Promise.all((r.evidence || []).map(id => discover(id, 'task')));
   });
@@ -1665,7 +1680,7 @@
     if (!D.route || !D.end) return txnRefused(txn, 'NO_OPEN_DECISION');
     D.ended = true; record(txn);
     const rec = runRecord();
-    log('slice_end', rec);
+    log('slice_end', Object.assign({}, rec, { txn }));   // [U2] on the event copy only: the run record in the outbox keeps its exact shape
     OUTBOX.push({ kind: 'd23_run_record', txn, record: rec });
     return { ok: true, reason: null, txn };
   }

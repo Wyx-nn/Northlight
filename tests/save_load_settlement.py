@@ -40,7 +40,7 @@ def resumed_scenario(br, plan, accept, world='LATENT_SLACK', lang='en'):
         else: pg.click('[data-act="keep"]')
     pg.wait_for_function("!!window.__saves.d23_1410_decided", timeout=30000)
     rec = pg.evaluate("window.__saves.d23_1410_decided")
-    out['decision'] = pg.evaluate("Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); delete o.decide_ms; delete o.t; delete o.ms; delete o.at; delete o.n; delete o.seq; delete o.phase; delete o.ship_time; return o; })")
+    out['decision'] = pg.evaluate("Voyage.log.events.filter(e => e.type === 'revision_decision').map(e => { const o = Object.assign({}, e); delete o.txn; delete o.spans_resume; delete o.hidden_ms; delete o.decide_ms; delete o.t; delete o.ms; delete o.at; delete o.n; delete o.seq; delete o.phase; delete o.ship_time; return o; })")
     meta = { 'ended_before': pg.evaluate("VoyageDays.S.d23.end !== null"), 'session1': pg.evaluate("Voyage.log.session") }
     pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [KEY, json.dumps(rec)])
     pg.close()                                                                     # ── the page is closed here ──
