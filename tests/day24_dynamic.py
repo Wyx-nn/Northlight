@@ -139,7 +139,7 @@ RULES = r"""(() => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringi
   { const u = C(S); delete u.knowledge.hold2.reference; u.knowledge.evidence = u.knowledge.evidence.filter(e => e.id !== 'EV_D23_H2_CRATE_REFERENCE'); const c = mk(u); o.s7 = { made: !!c };
     if (c) { c.dispatch('morning', P(['SAM', 'D24-SWELL'], ['MAREK', 'SEA_CHEST'])); c.watch('OFFSHORE_ROLL_D24'); const a = c.read(); o.s7.d24 = [a.world.events || null, a.daylog['24'].watch, ev(a, 'EV_D24_SAM_CARGO_NOTE'), K.noonOptions(a).branch, led(a)];
       c.settle('afternoon'); c.advance(); c.dispatch('morning', P(['MAREK', 'HOLD2'])); c.radio(null); c.settle('afternoon'); o.s7.d25 = [ev(c.read(), 'EV_D25_H2_DELAYED_OBSERVATION'), c.read().daylog['25'].results.map(x => x.observed || null), c.read().cores.HOLD2.resolved]; }
-    const v3 = C(u); v3.version = 3; delete v3.ledger; delete v3.ops; delete v3.daylog; const mg = K.migrate(v3);
+    const v3 = C(u); v3.version = 3; delete v3.ledger; delete v3.ops; delete v3.daylog; delete v3.shared.photography; const mg = K.migrate(v3);
     o.s7.migrated = [mg.ok, mg.migrated, mg.state ? mg.state.knowledge.hold2.reference || null : 'x', mg.state ? mg.state.world.events || null : 'x', mg.state ? K.validate(mg.state).ok : null]; }
 
   // ── 8 · nobody at the radio; the estimate at the call; both Cores due ────────────────────────────────────────
@@ -342,7 +342,7 @@ with sync_playwright() as p:
        and 'Promised by · Claire' in d_com and 'Mandatory assignment · Marek' in d_dis and not any(x in (d_eta + d_radio + d_com + d_dis) for x in ('undefined', 'null', '{{', 'NaN')), (d_eta, d_radio, d_com, d_dis))
     jr_close(pg); ck('II JOURNAL reading changed nothing in the Campaign State and closing returns to the scene at rest', camp(pg) == c6 and st(pg)['hs'] and not pg.errs, pg.errs)
     pg.click('#scene-motion [data-id="outer_jonas_talk"]'); go(pg, lambda: len(shown(pg, 'outer_d25_07_jonas')) == 3 and not st(pg)['dlg'])
-    ck('II D25-07: the evening Wheelhouse at rest with Jonas and the night log; Jonas’s two lines and the one for a day Marek spent under a lock', sorted(hs) == ['outer_jonas_talk', 'outer_night_log'] and ids(shown(pg, 'outer_d25_07_jonas')) == ['NL_D25_07_010', 'NL_D25_07_011', 'NL_D25_07_012'], (hs, shown(pg, 'outer_d25_07_jonas')))
+    ck('II D25-07: the evening Wheelhouse at rest with Jonas and the night log; Jonas’s two lines and the one for a day Marek spent under a lock', sorted(hs) == ['outer_jonas_talk', 'outer_night_log', 'outer_stairs_mess_eve'] and ids(shown(pg, 'outer_d25_07_jonas')) == ['NL_D25_07_010', 'NL_D25_07_011', 'NL_D25_07_012'], (hs, shown(pg, 'outer_d25_07_jonas')))
     pg.click('#scene-motion [data-id="outer_night_log"]'); scene(pg, 'outer_d25_log'); saved_cp(pg, 'outer_d25_log'); go(pg, lambda: len(shown(pg, 'outer_d25_08_log')) == 4 and not st(pg)['dlg']); pg.wait_for_timeout(1200); shot(pg, 'II11_d25_log_end'); end = pg.evaluate("document.getElementById('title').innerText.replace(/\\s+/g, ' ').trim()")
     ck('II D25-08: the log header, "provisional hold only", the Day 26 note for the roster callback (and not the "no callback promised" note), the closing line; then the end of this build: no arrival, no result; the commitments are still on record and Day 26 cannot be entered',
        ids(shown(pg, 'outer_d25_08_log')) == ['NL_D25_08_001', 'NL_D25_08_004', 'NL_D25_08_008', 'NL_D25_08_011'] and 'end of this build' in end.lower() and 'Day 26 is not part of this build' in end and status(pg)['saved']['checkpoint'] == 'outer_d25_log'

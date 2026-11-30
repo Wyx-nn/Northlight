@@ -14,23 +14,29 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_walk_bridge: { day: '第 24 天', place: '驾驶台', time: '船时 08:00',
       hotspots: { outer_board_d24: '打开今天的派工板（09:00）', outer_door_deck: '舱门 · 去前甲板', outer_stairs_mess: '楼梯 · 下到餐厅' } },
     outer_d24_walk_deck: { day: '第 24 天', place: '前甲板', time: '船时 08:00', back: '返回驾驶台',
-      hotspots: { outer_claire_sketchbook: 'Claire 的素描本' } },
+      hotspots: { outer_claire_sketchbook: 'Claire 的素描本', outer_spot_fulmars: '海面与管鼻鹱' } },
     outer_d24_walk_mess: { day: '第 24 天', place: '餐厅', time: '船时 08:00', back: '回到驾驶台',
-      hotspots: { outer_coffee_corner: '咖啡角' } },
+      hotspots: { outer_coffee_corner: '咖啡角', outer_wall_d24: '照片墙' } },
     outer_d24_board: { day: '第 24 天', place: '驾驶台', time: '船时 09:00' },
     outer_d24_1030: { day: '第 24 天', place: '驾驶台', time: '船时 10:30', title: { text: '船时 10:30', sub: '内部通话' } },
     outer_d24_1400: { day: '第 24 天', place: '驾驶台', time: '船时 14:00', title: { text: '船时 14:00', sub: '交接' } },
     outer_d24_noon: { day: '第 24 天', place: '驾驶台', time: '船时 12:00', title: { text: '船时 12:00', sub: '风浪加大' } },
     outer_d24_results: { day: '第 24 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 15:45', sub: '工作结果' } },
     outer_d24_summary: { day: '第 24 天', place: '驾驶台', time: '船时 17:45' },
-    outer_d24_dusk: { day: '第 24 天', place: '前甲板', time: '黄昏' },
+    outer_d24_dusk: { day: '第 24 天', place: '前甲板', time: '黄昏', back: '结束今日，进入夜班交接',
+      hotspots: { outer_spot_sunset: '拍下北方日落', outer_sam_camera: '和拿相机的 Sam 聊两句', outer_wall_dusk: '去餐厅看看照片墙' } },
+    outer_d25_walk_bridge: { day: '第 25 天', place: '驾驶台', time: '船时 08:00',
+      hotspots: { outer_board_d25: '打开今天的派工板（09:00）', outer_door_deck_d25: '舱门 · 去前甲板', outer_stairs_mess_d25: '楼梯 · 下到餐厅' } },
+    outer_d25_walk_deck: { day: '第 25 天', place: '前甲板', time: '船时 08:00', back: '返回驾驶台', hotspots: { outer_spot_mist: '清晨海雾与远海' } },
+    outer_d25_walk_mess: { day: '第 25 天', place: '餐厅', time: '船时 08:00', back: '回到驾驶台', hotspots: { outer_wall_d25: '照片墙' } },
+    outer_d25_evening_mess: { day: '第 25 天', place: '餐厅', time: '傍晚', back: '回到驾驶台', hotspots: { outer_sam_film: 'Sam', outer_wall_eve: '照片墙' } },
     outer_d24_night: { day: '第 24 天', place: '驾驶台', time: '傍晚' },
     outer_d25_morning: { day: '第 25 天', place: '驾驶台', time: '船时 07:30', title: { kicker: 'Outer Pelagic 外海航线', text: '第 25 天', sub: '船时 07:30' } },
     outer_d25_board: { day: '第 25 天', place: '驾驶台', time: '船时 09:00' },
     outer_d25_radio: { day: '第 25 天', place: '驾驶台', time: '船时 11:30', title: { text: '船时 11:30', sub: '通联窗口' } },
     outer_d25_results: { day: '第 25 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 15:45', sub: '工作结果' } },
     outer_d25_evening_bridge: { day: '第 25 天', place: '驾驶台', time: '傍晚',
-      hotspots: { outer_jonas_talk: 'Jonas', outer_night_log: '写夜班航行日志' } },
+      hotspots: { outer_jonas_talk: 'Jonas', outer_night_log: '写夜班航行日志', outer_stairs_mess_eve: '楼梯 · 下到餐厅' } },
     outer_d25_log: { day: '第 25 天', place: '驾驶台', time: '傍晚',
       end: { kicker: '这个版本到此为止', text: '第 25 天', sub: '第 26 天还不在这个版本里。航程继续向北。' } }
   },
@@ -77,6 +83,50 @@ window.VOYAGE_I18N = { zh: {
     ],
     outer_d24_03_coffee: [
       { text: '滴滤咖啡机的玻璃壶里还剩半壶早起煮的浓咖啡，杯子稳稳挂在挂钩上，窗外灰蓝海平线正缓缓起伏。' }
+    ],
+    outer_d24_03_photo: [
+      { choice: {
+          take: { text: '拍一张留念（共用相纸余 {{sharedFilmRemaining}} 张）' },
+          no_film: { text: '相纸已用完（静静看一会儿）' },
+          skip: { text: '先不拍，返回甲板' }
+        } }
+    ],
+    outer_d24_10_photo: [
+      { choice: {
+          take: { text: '拍一张留念（共用相纸余 {{sharedFilmRemaining}} 张）' },
+          no_film: { text: '相纸已用完（静静看一会儿）' },
+          skip: { text: '先不拍，返回翼桥' }
+        } }
+    ],
+    outer_d25_02_photo: [
+      { choice: {
+          take: { text: '拍一张留念（共用相纸余 {{sharedFilmRemaining}} 张）' },
+          no_film: { text: '相纸已用完（静静看一会儿）' },
+          skip: { text: '先不拍，返回' }
+        } }
+    ],
+    outer_d24_10_sam: [
+      { text: '船上这盒相纸还剩 {{sharedFilmRemaining}} 张，省着点够咱们拍到 Northlight 研究站。' },
+      { text: '这盒相纸只剩 {{sharedFilmRemaining}} 张了，后面得挑着拍。' },
+      { text: '只剩最后一张相纸了，留给 Northlight 研究站码头吧。' },
+      { text: '十张相纸全用光了，不过餐厅墙上贴得挺热闹的——剩下的风景用眼睛记吧。' },
+      { text: '货舱稳住了，今天拍风景也不用老惦记底下的绑带。' },
+      { text: '脑子里还在惦记楼下那个松动的支架，一上来却看见这样的晚霞。真奇妙，两件事居然能同时存在。' },
+      { text: '楼下 2 号货舱还没正经查过，心里总悬着点。可一上来看到这样的晚霞，又觉得挺奇妙的。' }
+    ],
+    outer_d25_02_mess: [
+      { text: '昨天那张显影出来比肉眼看着还沉。留着吧，回港后给谁看都有说服力。' },
+      { text: '头一回不用端着杯子往底舱跑。' },
+      { text: '桌上只留着他匆忙放下的空红保温杯，人已经在梯口准备下舱。' }
+    ],
+    outer_d25_07_sam: [
+      { text: '昨天日落那会儿聊起相机，这盒相纸现在还剩 {{sharedFilmRemaining}} 张，够留给 Northlight 研究站了。' },
+      { text: '这盒相纸还剩 {{sharedFilmRemaining}} 张，打算挑几张留给 Northlight 研究站码头。' },
+      { text: '昨天还说挑着拍，现在就剩 {{sharedFilmRemaining}} 张相纸了，最后得留一张给 Northlight 研究站。' },
+      { text: '相纸只剩 {{sharedFilmRemaining}} 张了，后面得省着点留给 Northlight 研究站。' },
+      { text: '记得昨天聊相纸吗？现在真就只剩最后一张了，留着拍 Northlight 研究站吧。' },
+      { text: '这盒相纸只剩最后一张了，留着拍 Northlight 研究站码头吧。' },
+      { text: '十张相纸全拍完了。刚才抬头看了一眼餐厅照片墙，贴得挺满的——最后靠岸那段咱们用眼睛记吧。' }
     ],
     outer_d24_05_report: [
       { text: '十点半，船身开始带出更沉的横摇。驾驶台对讲机响了两声。' },
@@ -327,6 +377,10 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_res_eta_logged: '航程已核对 · 到港时间窗尚未确定',
     outer_d24_res_swell_done: '本船的横摇和涌浪观察已连同时间、地点归档。',
     outer_d24_res_sc_stage1: '滤网已清并复装（一阶段完成）；冷却水流待查。',
+    outer_photo_outer_photo_d24_fulmars: '前甲板外的管鼻鹱',
+    outer_photo_outer_photo_d24_sunset: '北方的日落',
+    outer_photo_outer_photo_d25_mist: '清晨海雾与远海',
+    outer_wall_empty: '软木板上只留着几枚空图钉与一张旧航线备忘条。',
     outer_d24_arr_sam_passage: '请 Sam 上午经过一趟 2 号货舱通道',
     outer_d24_arr_sam_passage_note: '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。',
     outer_d24_rec_sam_note: 'Sam 的货物记录 · 10:30',

@@ -31,8 +31,8 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
-`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 4; a schema 3 record from a
-Save/Load V1 save is migrated on load by `migrate()`). While Day 23 is played,
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 5: 4 = Phase 4.2, 5 = shared
+photography; a schema 3 or 4 record is migrated on load by `migrate()`, 3 → 4 → 5). While Day 23 is played,
 Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
 scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
 module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the
@@ -62,7 +62,10 @@ only (never to knowledge, the day log, a ledger id, a result or the log), and a 
 reference (`knowledge.hold2.reference`, filed by `chart.js` `h2Reference` only after an inspection he carried out); a
 state without it gets none and no event. Reserve alone never puts anyone anywhere: Sam passes the Hold 2 companionway
 only if the Captain asked for it with the 09:00 plan (`ARRANGEMENTS.SAM_RESERVE_PASSAGE`, off by default, kept in the
-dispatch record; no assignment, no credit, no morale, no allowance). Changes are announced by the window event `voyage:campaign`
+dispatch record; no assignment, no credit, no morale, no allowance). Shared photography (schema 5): ONE inventory, `shared.photography` (10 sheets, never replenished), changed only by
+`commitPhoto(<opportunity id>)` (ledger `photo:<id>`; one opportunity, one photograph, one sheet, once a voyage; no
+assignment, no morale). Opportunities are content (`photos: { <id>: { day, route } }` in the owning route's file);
+route files never touch the inventory. Day 23 has no approved photo spot yet. Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 `src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
 layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may
@@ -75,7 +78,9 @@ assignment only, never a result.
 `src/gameplay/dayflow.js` (after `task-lifecycle.js`) connects scenes to all this and holds no state: the named
 selectors behind `if: 'state:<name>'` (a fixed table over the player's view; the list is in its header), the shared
 Today's Work board and result page (`#db`, the Day 23 board's classes), and the actions `dayBoard`, `daySettle`,
-`dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayCard`. A scene passes the ids of its own texts (content
+`dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayCard`, `dayPhoto` (the player's confirmed capture) and
+`dayWall` (the Mess photo wall: photographs actually taken). `{{sharedFilmRemaining}}` in a line or option text is the
+live film count (`Voyage.values`). A scene passes the ids of its own texts (content
 `prompts`, `notes`); rules never live in a scene, and no selector can see the hidden world (a scene can ask whether
 Sam's report is filed, never whether the crate moved). A dialogue option may carry `do` (its own actions, run when it
 is picked): that is how a choice commits its answer, so a list run again after a reload asks nothing twice.

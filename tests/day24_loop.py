@@ -22,11 +22,17 @@ SCENE = "Voyage.state.scene"
 K = "VoyageCampaign"
 def shot(pg, name): pg.wait_for_timeout(350); pg.screenshot(path=str(SHOTS / (name + '.png')))
 def go(pg, cond, n=700):
-    """Advance spoken lines until cond() holds. Nothing else is clicked."""
+    """Advance spoken lines until cond() holds. Two free-look scenes that only wait are left by their own exit when the
+    caller wants something beyond them: the Day 24 dusk (End Day) and the Day 25 morning look (the chart table). A
+    caller that wants to stay there asks for that scene at rest, which holds before anything is clicked."""
     for _ in range(n):
         if cond(): return
         s = st(pg)
         if s['dlg'] and not s['choice']: pg.evaluate("document.activeElement && document.activeElement.blur()"); pg.keyboard.press('Space')
+        elif not s['busy'] and not s['dlg'] and s['hs'] > 0 and pg.evaluate(DB) is None:
+            sid = pg.evaluate(SCENE)
+            if sid == 'outer_d24_dusk' and pg.query_selector('.hs-back'): pg.wait_for_timeout(250); pg.click('.hs-back')
+            elif sid == 'outer_d25_walk_bridge' and pg.query_selector('.hs[data-id="outer_board_d25"]'): pg.wait_for_timeout(250); pg.click('.hs[data-id="outer_board_d25"]')
         pg.wait_for_timeout(70)
     raise RuntimeError('stuck ' + json.dumps(st(pg)) + ' db=' + str(pg.evaluate(DB)))
 def scene(pg, sid, rest=False): go(pg, lambda: pg.evaluate(SCENE) == sid and (not rest or (not st(pg)['busy'] and st(pg)['hs'] > 0)))
@@ -58,7 +64,7 @@ with sync_playwright() as p:
     pg = page(cx); prologue_to_day23(pg); day23(pg, 'C', False, 'OUTER_PELAGIC')
     saved_cp(pg, 'd24_outer_open'); k24 = prod(pg); e24 = env_of(k24)
     ck('A the Day 24 marker is published as before: authority CAMPAIGN, Campaign Schema 4, ledger [handoff:24]; the day opens with its approved tasks (O24-ETA, D24-SWELL open; O25-RECV not yet) and an entry snapshot: Hold 2 inspected and unresolved (by Sam), sea-chest untouched, the reassignment still available',
-       e24['authority'] == 'CAMPAIGN' and e24['campaign']['version'] == 4 and LEDGER(e24['campaign']) == ['handoff:24'] and sorted(e24['campaign']['ops']) == ['D24-SWELL', 'O24-ETA'] and all(o['status'] == 'OPEN' for o in e24['campaign']['ops'].values())
+       e24['authority'] == 'CAMPAIGN' and e24['campaign']['version'] == 5 and LEDGER(e24['campaign']) == ['handoff:24'] and sorted(e24['campaign']['ops']) == ['D24-SWELL', 'O24-ETA'] and all(o['status'] == 'OPEN' for o in e24['campaign']['ops'].values())
        and e24['campaign']['daylog']['24']['entry'] == {'h2': 'INSPECTED_UNRESOLVED', 'h2_legacy': False, 'h2_inspected_by_sam': True, 'sc_stage1': False, 'sc_resolved': False, 'reassignment_available': True, 'eta_done': False}, e24['campaign']['daylog'])
     scene(pg, 'outer_d24_handover'); shot(pg, 'A01_d24_handover')
     scene(pg, 'outer_d24_walk_bridge', rest=True); shot(pg, 'A02_d24_free_look')
@@ -146,7 +152,7 @@ with sync_playwright() as p:
     # A Save/Load V1 build wrote Campaign Schema 3 and knew no chalk reference: neither the reference nor its record is in such a state.
     REF = 'EV_D23_H2_CRATE_REFERENCE'
     def no_ref(c): c['knowledge']['hold2'].pop('reference', None); c['knowledge']['evidence'] = [e for e in c['knowledge']['evidence'] if e['id'] != REF]; return c
-    def to_v3(env): c = env['campaign']; [c.pop(k) for k in ('ledger', 'ops', 'daylog')]; no_ref(c); c['version'] = 3; env['content']['campaign_schema'] = 3
+    def to_v3(env): c = env['campaign']; [c.pop(k) for k in ('ledger', 'ops', 'daylog')]; c['shared'].pop('photography', None); no_ref(c); c['version'] = 3; env['content']['campaign_schema'] = 3
     slot24 = 'northlight.save.' + json.loads(k24[HEAD])['current']; k3 = seal(k24, slot24, to_v3); e3 = env_of(k3)
     shutil.rmtree(prof, ignore_errors=True); prof = tempfile.mkdtemp(prefix='northlight-d24b-')
     cx = launch(); put(cx, k3, {'voyage.d23.world': json.dumps({'mode': 'fixed', 'seed': '12345', 'hold2': 'LATENT_SLACK'})})
@@ -155,18 +161,18 @@ with sync_playwright() as p:
     pg.click('.start-card [data-sv="continue"]'); pg.wait_for_function("Voyage.state.started === true", timeout=60000); pg.wait_for_timeout(800); m = camp(pg)
     want = no_ref(copy.deepcopy(e24['campaign']))
     ck('B Continue: the Schema 3 state is migrated on a copy, validated and only then activated. The active state is Schema 4 and equals what a Schema 4 build recorded at that marker: ledger [handoff:24] (the one fact the state proves), the day\'s task definitions and entry snapshot, and NO dispatch, result, evidence, chalk reference or completed work that the save did not record; the stored save is byte-identical after the load',
-       m is not None and m['version'] == 4 and m == want and LEDGER(m) == ['handoff:24'] and m['daylog']['24']['dispatch'] is None and m['daylog']['24']['results'] == [] and prod(pg) == stored0 and not pg.errs, (m and m['version'], prod(pg) == stored0, pg.errs))
+       m is not None and m['version'] == 5 and m == want and LEDGER(m) == ['handoff:24'] and m['daylog']['24']['dispatch'] is None and m['daylog']['24']['results'] == [] and prod(pg) == stored0 and not pg.errs, (m and m['version'], prod(pg) == stored0, pg.errs))
     saved_cp(pg, 'outer_d24_dawn'); k1st = prod(pg); e1st = env_of(k1st); other = [s for s in (A, B_) if s != slot24][0]
     ck('B the first legitimate publication after the migration (the next marker) is a Schema 4 generation written to the OTHER slot; the original Schema 3 generation is still in its own slot, byte for byte, as the protected earlier generation',
-       e1st['campaign']['version'] == 4 and e1st['content']['campaign_schema'] == 4 and e1st['meta']['generation'] == e3['meta']['generation'] + 1 and json.loads(k1st[HEAD])['current'] == other.split('.')[-1] and k1st[slot24] == k3[slot24] and not pg.errs, (json.loads(k1st[HEAD]), pg.errs))
+       e1st['campaign']['version'] == 5 and e1st['content']['campaign_schema'] == 5 and e1st['meta']['generation'] == e3['meta']['generation'] + 1 and json.loads(k1st[HEAD])['current'] == other.split('.')[-1] and k1st[slot24] == k3[slot24] and not pg.errs, (json.loads(k1st[HEAD]), pg.errs))
     scene(pg, 'outer_d24_walk_bridge', rest=True); pg.click('.hs[data-id="outer_board_d24"]'); board(pg); assign(pg, 'MAREK', 'SEA_CHEST'); assign(pg, 'SAM', 'D24-SWELL'); pg.click('#db [data-act="confirm"]')
     scene(pg, 'outer_d24_noon'); saved_cp(pg, 'outer_d24_dispatched'); kb = prod(pg); eb = env_of(kb)
     ck('B the migrated voyage is played on and published normally: the generation at the work scene is Schema 4 with [handoff:24, d24:dispatch:morning]',
-       eb['campaign']['version'] == 4 and LEDGER(eb['campaign']) == ['handoff:24', 'd24:dispatch:morning', 'd24:watch:1030'] and eb['cursor']['checkpoint'] == 'outer_d24_dispatched' and not pg.errs, (eb['cursor'], pg.errs))
+       eb['campaign']['version'] == 5 and LEDGER(eb['campaign']) == ['handoff:24', 'd24:dispatch:morning', 'd24:watch:1030'] and eb['cursor']['checkpoint'] == 'outer_d24_dispatched' and not pg.errs, (eb['cursor'], pg.errs))
     ck('B an older save has no Day 23 chalk reference and none is made up: with Marek on the sea-chest and Sam on the swell watch (the plan that gives a 10:30 report in a new voyage) NOTHING happens at 10:30: no world event, no report, no 10:30 scene; noon is branch 1D: the narration, Claire, and Marek\'s line "Hold 2 will have to wait"', (scene(pg, 'outer_d24_results') or True) and spoken(pg, 'outer_d24_06_noon') == ['NL_D24_06_035', 'NL_D24_06_036', 'NL_D24_06_038'] and 'events' not in pg.evaluate(f"{K}.active().world") and camp(pg)['daylog']['24']['watch']['report'] is None and not any(e['id'] == 'EV_D24_SAM_CARGO_NOTE' for e in camp(pg)['knowledge']['evidence']) and spoken(pg, 'outer_d24_05_report') == [], spoken(pg, 'outer_d24_06_noon'))
     cx.close()
     # a newer schema is refused and kept; a migration that cannot be made activates nothing
-    for label, change, want_reason in (('a newer Campaign Schema (5)', lambda env: env['campaign'].__setitem__('version', 5), 'INCOMPATIBLE'), ('a "Schema 3" record that already carries a ledger', lambda env: (to_v3(env), env['campaign'].__setitem__('ledger', [])), 'MIGRATION_FAILED')):
+    for label, change, want_reason in (('a newer Campaign Schema (6)', lambda env: env['campaign'].__setitem__('version', 6), 'INCOMPATIBLE'), ('a "Schema 3" record that already carries a ledger', lambda env: (to_v3(env), env['campaign'].__setitem__('ledger', [])), 'MIGRATION_FAILED')):
         kx = seal(k24, slot24, change); cx = context3(br := p.chromium.launch()); put(cx, kx); pg = page(cx); bx = boot(pg)
         prob = pg.evaluate(f"(() => {{ const r = {K}.bootProblem(); return r ? r.reason : null; }})()")
         ck(f'B {label}: the Campaign owner refuses it ({want_reason}); no Campaign State is active on the page and the stored save is kept byte-identical', prob == want_reason and pg.evaluate(f"{K}.isActive()") is False and prod(pg) == kx, (bx['mode'], bx.get('reason'), prob))

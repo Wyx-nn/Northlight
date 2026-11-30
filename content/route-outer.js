@@ -39,7 +39,8 @@
  *       NL_D24_09_001 / 003, NL_D25_01_007, NL_D25_04_001 / 005 / 008 / 011 / 013–024 / 030 / 031 / 038 / 039 / 052 /
  *       053 / 058, NL_D25_06_008 and route A of the call. A finished reconciliation is shown with PLACEHOLDER wording.
  *     NL_D25_08_002 (the log's work line) needs two generated summaries the catalogue does not define.
- *     Photographs and film (D24-03 A, D24-10, D25-02, D25-07 A / B): shared photography is its own workstream.
+ *     Photographs: the three approved spots are here (D24-03, D24-10, D25-02) with Sam's film lines (D24-10, D25-07).
+ *       Photo illustrations do not exist: a print on the wall is a framed caption. Day 23 has no approved photo spot.
  *     Marek's cassette: no engine room.
  *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_swell_done,
  *     the Day 25 end card, the Reserve arrangement's label and note, the record headings and labels in `notes` /
@@ -120,7 +121,10 @@ window.VOYAGE_CONTENT = {
       back: { to: 'outer_d24_walk_bridge', label: 'Back to the wheelhouse', transition: 'fade' },
       hotspots: [
         { id: 'outer_claire_sketchbook', label: 'Claire’s sketchbook', kind: 'optional', actor: 'claire', rect: [-14, -4, 228, 408],
-          onClick: [{ dialogue: 'outer_d24_03_sketchbook' }] }
+          onClick: [{ dialogue: 'outer_d24_03_sketchbook' }] },
+        // Photo spot #1 (shared photography: the capture is the shared command; this file names the opportunity and its texts)
+        { id: 'outer_spot_fulmars', label: 'Sea & Fulmars', kind: 'optional', when: '!state:photo.outer_photo_d24_fulmars', rect: [560, 300, 520, 260],
+          onClick: [{ dialogue: 'outer_d24_03_photo' }] }
       ]
     },
     outer_d24_walk_mess: {
@@ -131,7 +135,9 @@ window.VOYAGE_CONTENT = {
       back: { to: 'outer_d24_walk_bridge', label: 'Back up to the wheelhouse', transition: 'fade' },
       hotspots: [
         { id: 'outer_coffee_corner', label: 'Coffee corner', kind: 'optional', rect: [132, 282, 236, 206],
-          onClick: [{ dialogue: 'outer_d24_03_coffee', mode: 'ambient' }] }
+          onClick: [{ dialogue: 'outer_d24_03_coffee', mode: 'ambient' }] },
+        { id: 'outer_wall_d24', label: 'Photo wall', kind: 'optional', rect: [1040, 250, 300, 230],
+          onClick: [{ dayWall: { empty: 'outer_wall_empty' } }] }
       ]
     },
 
@@ -246,9 +252,18 @@ window.VOYAGE_CONTENT = {
       period: 'present', day: 'Day 24', place: 'Foredeck', time: 'Dusk',
       art: 'vista',
       audio: { engine: 0.15, sea: 0.4, wind: 0.2 },
-      actors: [{ id: 'claire', x: 30, bottom: 6, h: 21 }],
-      hotspots: [],
-      onFirstEnter: [{ checkpoint: 'outer_d24_dusk' }, { dialogue: 'outer_d24_10_sunset' }, { goto: 'outer_d24_night', transition: 'fade' }]
+      actors: [{ id: 'claire', x: 30, bottom: 6, h: 21 }, { id: 'sam', x: 66, bottom: 6, h: 21 }],
+      onFirstEnter: [{ checkpoint: 'outer_d24_dusk' }, { dialogue: 'outer_d24_10_sunset' }],
+      back: { to: 'outer_d24_night', label: 'End Day, Hand Over to Night Watch', transition: 'fade' },
+      hotspots: [
+        // Photo spot #2
+        { id: 'outer_spot_sunset', label: 'Photograph the Northern Sunset', kind: 'optional', when: '!state:photo.outer_photo_d24_sunset', rect: [560, 300, 520, 260],
+          onClick: [{ dialogue: 'outer_d24_10_photo' }] },
+        { id: 'outer_sam_camera', label: 'Talk with Sam (Holding the Camera)', kind: 'optional', actor: 'sam', rect: [-14, -4, 228, 408],
+          onClick: [{ dialogue: 'outer_d24_10_sam' }, { set: { outer_sam_photo_talk_d24: true } }] },
+        { id: 'outer_wall_dusk', label: 'Check the Photo Wall in the Mess', kind: 'optional', rect: [60, 640, 300, 200],
+          onClick: [{ dayWall: { empty: 'outer_wall_empty' } }] }
+      ]
     },
 
     /* ── D24-11 · Jonas takes the wheel; Day 24 ends. STAND-IN: the evening Wheelhouse, labelled Evening (a night look
@@ -278,7 +293,49 @@ window.VOYAGE_CONTENT = {
         { checkpoint: 'outer_d25_open' },
         { title: { kicker: 'Outer Pelagic', text: 'DAY 25', sub: '07:30 ST', ms: 2000, pass: true } },
         { dialogue: 'outer_d25_01_open' }, { dialogue: 'outer_d25_01_state' }, { dialogue: 'outer_d25_01_radio_window' },
-        { goto: 'outer_d25_board', transition: 'fade' }
+        { goto: 'outer_d25_walk_bridge', transition: 'fade' }
+      ]
+    },
+
+    /* ── D25-02 · Morning free look (Foredeck, Mess) before the board. Nothing here is needed; the chart table opens
+       the board. STAND-INS: the Day 24 pictures (no morning mist yet). ──── */
+    outer_d25_walk_bridge: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '08:00 ST',
+      art: 'wheelhouse', artState: { logOpen: false, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.5 },
+      actors: [],
+      onFirstEnter: [{ checkpoint: 'outer_d25_walk' }],
+      hotspots: [
+        { id: 'outer_board_d25', label: 'Open today’s assignment board (09:00)', kind: 'required', step: 1, rect: [230.5, 690, 291.5, 172],
+          onClick: [{ goto: 'outer_d25_board', transition: 'fade' }] },
+        { id: 'outer_door_deck_d25', label: 'Door · out to the foredeck', kind: 'optional', rect: [1400, 220, 200, 700],
+          onClick: [{ goto: 'outer_d25_walk_deck', transition: 'light' }] },
+        { id: 'outer_stairs_mess_d25', label: 'Stairs · down to the mess', kind: 'optional', rect: [1110, 792, 280, 208],
+          onClick: [{ goto: 'outer_d25_walk_mess', transition: 'fade' }] }
+      ]
+    },
+    outer_d25_walk_deck: {
+      period: 'present', day: 'Day 25', place: 'Foredeck', time: '08:00 ST',
+      art: 'vista',
+      audio: { engine: 0.15, sea: 0.3, wind: 0.2 },
+      actors: [],
+      back: { to: 'outer_d25_walk_bridge', label: 'Back to the wheelhouse', transition: 'fade' },
+      hotspots: [
+        // Photo spot #3
+        { id: 'outer_spot_mist', label: 'Morning Mist & Open Sea', kind: 'optional', when: '!state:photo.outer_photo_d25_mist', rect: [560, 300, 520, 260],
+          onClick: [{ dialogue: 'outer_d25_02_photo' }] }
+      ]
+    },
+    outer_d25_walk_mess: {
+      period: 'present', day: 'Day 25', place: 'Mess', time: '08:00 ST',
+      art: 'mess', artState: { light: 'morning', clock: '08:00', galley: true },
+      audio: { engine: 0.3, sea: 0.15 },
+      actors: [{ id: 'sam', x: 62, bottom: 30, h: 38 }],
+      back: { to: 'outer_d25_walk_bridge', label: 'Back up to the wheelhouse', transition: 'fade' },
+      onFirstEnter: [{ dialogue: 'outer_d25_02_mess' }],
+      hotspots: [
+        { id: 'outer_wall_d25', label: 'Photo wall', kind: 'optional', rect: [1040, 250, 300, 230],
+          onClick: [{ dayWall: { empty: 'outer_wall_empty' } }] }
       ]
     },
 
@@ -352,7 +409,23 @@ window.VOYAGE_CONTENT = {
         { id: 'outer_jonas_talk', label: 'Jonas', kind: 'optional', actor: 'jonas', rect: [0, 0, 200, 400],
           onClick: [{ dialogue: 'outer_d25_07_jonas' }] },
         { id: 'outer_night_log', label: 'Write Night Log', kind: 'required', rect: [230.5, 690, 291.5, 172],
-          onClick: [{ goto: 'outer_d25_log', transition: 'fade' }] }
+          onClick: [{ goto: 'outer_d25_log', transition: 'fade' }] },
+        { id: 'outer_stairs_mess_eve', label: 'Stairs · down to the mess', kind: 'optional', rect: [1110, 792, 280, 208],
+          onClick: [{ goto: 'outer_d25_evening_mess', transition: 'fade' }] }
+      ]
+    },
+    // D25-07 A / B · the Mess in the evening: Sam and the film that is left, and the wall
+    outer_d25_evening_mess: {
+      period: 'present', day: 'Day 25', place: 'Mess', time: 'Evening',
+      art: 'mess', artState: { light: 'evening', clock: '19:00', galley: true },
+      audio: { engine: 0.3, sea: 0.15 },
+      actors: [{ id: 'sam', x: 62, bottom: 30, h: 38 }],
+      back: { to: 'outer_d25_evening_bridge', label: 'Back up to the wheelhouse', transition: 'fade' },
+      hotspots: [
+        { id: 'outer_sam_film', label: 'Sam', kind: 'optional', actor: 'sam', rect: [0, 0, 200, 400],
+          onClick: [{ dialogue: 'outer_d25_07_sam' }] },
+        { id: 'outer_wall_eve', label: 'Photo wall', kind: 'optional', rect: [1040, 250, 300, 230],
+          onClick: [{ dayWall: { empty: 'outer_wall_empty' } }] }
       ]
     },
 
@@ -369,6 +442,14 @@ window.VOYAGE_CONTENT = {
         { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'Day 26 is not part of this build. The voyage goes on north.', i18n: ['scenes', 'outer_d25_log', 'end'] } }
       ]
     }
+  },
+
+  /* ── Photography opportunities of this route (shared photography, Schema 5): ids and where they exist. One
+     photograph each; the inventory, the capture and the wall are shared code. Captions: prompts outer_photo_<id>. ── */
+  photos: {
+    outer_photo_d24_fulmars: { day: 24, route: 'OUTER_PELAGIC', spot: 1 },
+    outer_photo_d24_sunset: { day: 24, route: 'OUTER_PELAGIC', spot: 2 },
+    outer_photo_d25_mist: { day: 25, route: 'OUTER_PELAGIC', spot: 3 }
   },
 
   /* ── Records this route's days file. The text is the catalogue's; filing is the Campaign State's. ── */
@@ -423,6 +504,56 @@ window.VOYAGE_CONTENT = {
     /* D24-03 · hotspot D, coffee corner */
     outer_d24_03_coffee: [
       { src: 'NL_D24_03_016', text: 'Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the grey-blue horizon lifts and falls outside the porthole.' }
+    ],
+    /* D24-03 · photo spot #1: the player’s own choice. "Take a Photo" is the only thing that uses a sheet (one, once); with no film the scenery is still there */
+    outer_d24_03_photo: [
+      { id: 'outer_d24_03_photo_choice', kind: 'required', choice: [
+          { id: 'take', src: 'NL_D24_03_005', when: ['state:canphoto.outer_photo_d24_fulmars'], text: 'Take a Photo (Shared film left: {{sharedFilmRemaining}})', do: [{ dayPhoto: 'outer_photo_d24_fulmars' }] },
+          { id: 'no_film', src: 'NL_D24_03_006', when: ['state:film=0', '!state:photo.outer_photo_d24_fulmars'], text: 'Out of Film (Take a moment to look)' },
+          { id: 'skip', src: 'NL_D24_03_007', text: 'Skip Photo, Return to Deck' }
+        ] }
+    ],
+    /* D24-10 · photo spot #2: the player’s own choice. "Take a Photo" is the only thing that uses a sheet (one, once); with no film the scenery is still there */
+    outer_d24_10_photo: [
+      { id: 'outer_d24_10_photo_choice', kind: 'required', choice: [
+          { id: 'take', src: 'NL_D24_03_005', when: ['state:canphoto.outer_photo_d24_sunset'], text: 'Take a Photo (Shared film left: {{sharedFilmRemaining}})', do: [{ dayPhoto: 'outer_photo_d24_sunset' }] },
+          { id: 'no_film', src: 'NL_D24_03_006', when: ['state:film=0', '!state:photo.outer_photo_d24_sunset'], text: 'Out of Film (Take a moment to look)' },
+          { id: 'skip', src: 'NL_D24_10_005', text: 'Skip Photo, Return to Bridge Wing' }
+        ] }
+    ],
+    /* D25-02 · photo spot #3: the player’s own choice. "Take a Photo" is the only thing that uses a sheet (one, once); with no film the scenery is still there */
+    outer_d25_02_photo: [
+      { id: 'outer_d25_02_photo_choice', kind: 'required', choice: [
+          { id: 'take', src: 'NL_D24_03_005', when: ['state:canphoto.outer_photo_d25_mist'], text: 'Take a Photo (Shared film left: {{sharedFilmRemaining}})', do: [{ dayPhoto: 'outer_photo_d25_mist' }] },
+          { id: 'no_film', src: 'NL_D24_03_006', when: ['state:film=0', '!state:photo.outer_photo_d25_mist'], text: 'Out of Film (Take a moment to look)' },
+          { id: 'skip', src: 'NL_D25_02_007', text: 'Skip Photo, Return' }
+        ] }
+    ],
+    /* D24-10 · Sam with the camera: the film that is really left ({{sharedFilmRemaining}} is the live count), then his line by the state of Hold 2 */
+    outer_d24_10_sam: [
+      { src: 'NL_D24_10_007', if: ['state:filmband=SIX_PLUS'], who: 'sam', text: 'We’ve got {{sharedFilmRemaining}} sheets left in the pack. If we’re selective, that’ll carry us all the way to Northlight.' },
+      { src: 'NL_D24_10_008', if: ['state:filmband=TWO_TO_FIVE'], who: 'sam', text: 'Down to {{sharedFilmRemaining}} sheets left in the pack—we’ll have to pick our shots from here.' },
+      { src: 'NL_D24_10_009', if: ['state:filmband=ONE'], who: 'sam', text: 'Only one sheet left. Better save it for the Northlight pier.' },
+      { src: 'NL_D24_10_010', if: ['state:filmband=NONE'], who: 'sam', text: 'All ten sheets gone. Mess wall’s looking pretty full, though—we’ll keep the rest of the trip in our heads.' },
+      { src: 'NL_D24_10_011', if: ['state:h2=TOOL_SECURED_RESOLVED'], who: 'sam', text: 'With the hold braced, it’s nice taking a photo without thinking about straps down below.' },
+      { src: 'NL_D24_10_012', if: ['state:h2=INSPECTED_UNRESOLVED'], who: 'sam', text: 'Half my head’s still down on that loose frame, and then you step up here to a sky like this. Funny how both fit in the same day.' },
+      { src: 'NL_D24_10_013', if: ['state:h2=NOT_INSPECTED'], who: 'sam', text: 'Still feels a bit unsettled not having formally checked Hold 2 yet—and then you walk up to a sunset like this. Strange contrast.' }
+    ],
+    /* D25-02 · the Mess in the morning: Sam on yesterday’s photograph only if one was really taken on Day 24; Marek by the lock */
+    outer_d25_02_mess: [
+      { src: 'NL_D25_02_002', if: ['state:photoday.24'], who: 'sam', text: 'It developed even deeper than it looked yesterday. Keep it up there—once we’re back in port, it’ll show people what we saw out here.' },
+      { src: 'NL_D25_02_004', if: ['state:lock=FREE'], who: 'marek', text: 'First morning I haven’t had to carry my cup down a ladder.' },
+      { src: 'NL_D25_02_005', if: ['!state:lock=FREE'], text: 'Only his empty red thermos sits on the table where he left it in a hurry—he’s already at the companionway getting ready to head below.' }
+    ],
+    /* D25-07 A · Sam and the film that is left, by the live count and by whether the two of you talked about it at sunset */
+    outer_d25_07_sam: [
+      { src: 'NL_D25_07_003', if: ['state:filmband=SIX_PLUS', 'outer_sam_photo_talk_d24'], who: 'sam', text: 'Like we said at sunset yesterday, we still have {{sharedFilmRemaining}} sheets left—plenty to save for Northlight.' },
+      { src: 'NL_D25_07_004', if: ['state:filmband=SIX_PLUS', '!outer_sam_photo_talk_d24'], who: 'sam', text: 'Still have {{sharedFilmRemaining}} sheets left in the pack. Figured we’d save a few for the Northlight pier.' },
+      { src: 'NL_D25_07_005', if: ['state:filmband=TWO_TO_FIVE', 'outer_sam_photo_talk_d24'], who: 'sam', text: 'Yesterday we said we’d pick our shots—down to {{sharedFilmRemaining}} sheets now. Better keep at least one for Northlight.' },
+      { src: 'NL_D25_07_006', if: ['state:filmband=TWO_TO_FIVE', '!outer_sam_photo_talk_d24'], who: 'sam', text: 'Down to {{sharedFilmRemaining}} sheets left. We should stretch them so there’s one left for Northlight.' },
+      { src: 'NL_D25_07_007', if: ['state:filmband=ONE', 'outer_sam_photo_talk_d24'], who: 'sam', text: 'Remember talking film yesterday? Down to the very last sheet now—let’s save it for Northlight.' },
+      { src: 'NL_D25_07_008', if: ['state:filmband=ONE', '!outer_sam_photo_talk_d24'], who: 'sam', text: 'Only one sheet left in the pack. Let’s save it for the Northlight pier.' },
+      { src: 'NL_D25_07_009', if: ['state:filmband=NONE'], who: 'sam', text: 'All ten sheets used up. Glanced at the mess photo wall earlier, though—it’s pretty full. We’ll remember the approach by eye.' }
     ],
     /* D24-05 · 10:30 · Sam’s report, only when he really saw it (the scene is entered only with his filed report). The card can be opened or left: it is filed either way */
     outer_d24_05_report: [
@@ -700,6 +831,10 @@ window.VOYAGE_CONTENT = {
     outer_d24_res_eta_logged: 'Passage reviewed · Arrival window unavailable',
     outer_d24_res_swell_done: 'Own-ship roll and swell observations are filed with their time and place.',
     outer_d24_res_sc_stage1: 'Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.',
+    outer_photo_outer_photo_d24_fulmars: 'Fulmars off the foredeck',
+    outer_photo_outer_photo_d24_sunset: 'The northern sunset',
+    outer_photo_outer_photo_d25_mist: 'Morning mist and open sea',
+    outer_wall_empty: 'The board holds only a few empty pushpins and an old routing note.',
     outer_d24_arr_sam_passage: 'Ask Sam to pass the Hold 2 companionway this morning',
     outer_d24_arr_sam_passage_note: 'Only while Sam stays in Reserve. Not an assignment: no task is done by it.',
     outer_d24_rec_sam_note: 'Sam’s cargo note · 10:30',

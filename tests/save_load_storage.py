@@ -191,7 +191,7 @@ with sync_playwright() as p:
     pg.wait_for_function("/^d24_/.test(Voyage.state.scene || '')", timeout=60000); pg.wait_for_function("VoyageSave.status().saved && VoyageSave.status().saved.checkpoint === 'd24_inner_open'", timeout=30000); pg.wait_for_timeout(300)
     d = snap(pg); k24 = prod(pg); e24 = env_of(k24); camp = d['campaign']; keep(pg)
     ck('C15 the Day 24 button pressed twice after the resume hands off once; the generation published at the Day 24 marker has authority CAMPAIGN, the Campaign State (schema 4 since Phase 4.2), an empty outbox, and the same voyage; one run record still',
-       d['win'].count(['voyage:campaign', 'DAY_HANDOFF']) == 1 and d['ev'].count('scene_enter') == 1 and e24['authority'] == 'CAMPAIGN' and e24['campaign']['version'] == 4 and e24['content']['campaign_schema'] == 4 and e24['outbox'] == [] and e24['meta']['voyage_id'] == VID and pg.evaluate(RUNS_JS) == runs, (d['win'], e24['authority']))
+       d['win'].count(['voyage:campaign', 'DAY_HANDOFF']) == 1 and d['ev'].count('scene_enter') == 1 and e24['authority'] == 'CAMPAIGN' and e24['campaign']['version'] == 5 and e24['content']['campaign_schema'] == 4 and e24['outbox'] == [] and e24['meta']['voyage_id'] == VID and pg.evaluate(RUNS_JS) == runs, (d['win'], e24['authority']))
     cx.close()                                                                                       # ── browser closed (3) ──
     cx = launch(); pg = page(cx); r = resume3(pg, 2500); a = snap(pg)
     ck('R3 (browser restarted) the Day 24 opening under the Campaign State: the active state is byte-identical to the one handed off before the browser was closed; one RESTORE announcement, no second handoff, no scene_enter; nothing republished by resuming',

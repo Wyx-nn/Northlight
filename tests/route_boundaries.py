@@ -34,7 +34,8 @@ LEGACY_IDS = {'outer': ['d24_outer'], 'inner': ['d24_inner']}
 ROUTES = {'outer': 'Outer Pelagic', 'inner': 'Sherrard Sound'}
 CORE_CONTENT = ['prologue', 'day23', 'galley']        # meta.js registers through VoyagePack.meta and defines no scene; its text is checked below
 ID_GROUPS = ['scenes', 'dialogues', 'notes', 'inspects', 'prompts']
-ALLOWED_TOP = set(ID_GROUPS)                      # a route file may not set characters, days, galley, chapters, ui, art ...
+ALLOWED_TOP = set(ID_GROUPS) | {'photos'}   # [Schema 5] a route declares its own photography opportunities (ids and where; no rules)
+_ALLOWED_OLD = set(ID_GROUPS)                      # a route file may not set characters, days, galley, chapters, ui, art ...
 ALLOWED_TOP_ZH = set(ID_GROUPS)
 
 def allowed(route, path):

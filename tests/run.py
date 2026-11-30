@@ -36,6 +36,8 @@ SUITES = {
                               ['src/gameplay/dayflow', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'content/route-outer', 'src/core/engine', 'src/core/save', 'src/core/boot', 'styles/evidence-and-board', 'index.html'], True, True),
     'day24_dynamic':         ('Phase 4.2 · the dynamic loop of Days 24–25: the 10:30 event and Sam’s report as two things, the information-gated noon decision, the reassignment (allowance used once) and time-ordered settlement, the 11:30 radio window (operator, estimate at the call, commitments), the Day 25 delayed observation and mandatory assignment, idempotence, real saves at the new decisions',
                               ['src/gameplay/dayflow', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'content/route-outer', 'content/day23', 'src/gameplay/chart', 'src/core/engine', 'src/core/save', 'index.html'], True, True),
+    'photography':           ('Shared photography · Campaign Schema 5: one inventory of ten sheets, one photograph per opportunity, one sheet each, idempotent capture, refusals, the Mess wall, Sam’s live film lines, real saves, migration 3 → 4 → 5',
+                              ['src/gameplay/dayflow', 'src/gameplay/campaign-state', 'content/route-outer', 'content/pack', 'src/core/engine', 'src/core/save'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

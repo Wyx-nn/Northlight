@@ -25,6 +25,7 @@ def strip_common(t):
     t = re.sub(r'`[^`]*`\s*·\s*', '', t)                           # `D24-SWELL` · Today Only  ->  Today Only
     t = t.replace('`', '')
     return t.strip()
+LIVE = '{{sharedFilmRemaining}}'
 def en(sid, sub=None):
     if sid in OVR: return OVR[sid][0]
     s = cat[sid]; t = strip_common(s['en'])
@@ -37,7 +38,7 @@ def en(sid, sub=None):
         t = t.replace('bridge intercom', 'wheelhouse intercom').replace('lower bridge glass', 'lower wheelhouse windows').replace('bridge glass', 'wheelhouse windows')
         t = re.sub(r'^Bridge\.', 'Wheelhouse.', t); t = re.sub(r'\bonto the bridge\b', 'into the wheelhouse', t); t = re.sub(r'\bbridge\b', 'wheelhouse', t); t = re.sub(r'\bBridge view\b', 'Wheelhouse view', t)
     if sub: t = t.replace(sub[0], sub[1])
-    assert '{{' not in t, (sid, t)
+    assert '{{' not in t.replace(LIVE, ''), (sid, t)   # the live film count stays a token: the engine fills it
     return t
 def zh(sid, sub=None):
     if sid in OVR: return OVR[sid][1]
@@ -55,7 +56,7 @@ def zh(sid, sub=None):
     t = t.replace('2 号货舱（2 号货舱）', '2 号货舱').replace('（Sea-chest）', '')
     t = re.sub(r'(?<=[\u4e00-\u9fff])2 号货舱', ' 2 号货舱', t); t = re.sub(r'号货舱 (?=[\u4e00-\u9fff])', '号货舱', t); t = re.sub(r'(第 \d+ 天) (?=[\u4e00-\u9fff])', r'\1', t)
     t = re.sub(r'(?<=[\u4e00-\u9fff]) 第 (\d+) 天', r'第 \1 天', t); t = t.replace('Meridian 岬 ', 'Meridian 岬')
-    assert '{{' not in t, (sid, t)
+    assert '{{' not in t.replace(LIVE, ''), (sid, t)   # the live film count stays a token: the engine fills it
     return t
 q = lambda s: "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 S = lambda *c: ['state:' + x if not x.startswith('!') else '!state:' + x[1:] for x in c]
@@ -92,6 +93,18 @@ DLG = [
  ('D24-03 · hotspot B', 'outer_d24_03_sketchbook', [L('NL_D24_03_008'), L('NL_D24_03_009'), L('NL_D24_03_010'), L('NL_D24_03_011')]),
  ('D24-03 · hotspot C: held ready, shown by no scene (no engine-room scenery yet)', 'outer_d24_03_cassette', [L('NL_D24_03_012'), L('NL_D24_03_013'), L('NL_D24_03_014')]),
  ('D24-03 · hotspot D, coffee corner', 'outer_d24_03_coffee', [L('NL_D24_03_016')]),
+ *[(f'{beat} · photo spot #{n}: the player’s own choice. "Take a Photo" is the only thing that uses a sheet (one, once); with no film the scenery is still there', dlg, [
+   CH(dlg + '_choice', [OPT('take', 'NL_D24_03_005', S('canphoto.' + pid), "[{ dayPhoto: '" + pid + "' }]"), OPT('no_film', 'NL_D24_03_006', S('film=0', '!photo.' + pid)), OPT('skip', skip)])])
+   for beat, n, dlg, pid, skip in (('D24-03', 1, 'outer_d24_03_photo', 'outer_photo_d24_fulmars', 'NL_D24_03_007'), ('D24-10', 2, 'outer_d24_10_photo', 'outer_photo_d24_sunset', 'NL_D24_10_005'), ('D25-02', 3, 'outer_d25_02_photo', 'outer_photo_d25_mist', 'NL_D25_02_007'))],
+ ('D24-10 · Sam with the camera: the film that is really left ({{sharedFilmRemaining}} is the live count), then his line by the state of Hold 2', 'outer_d24_10_sam', [
+   L('NL_D24_10_007', S('filmband=SIX_PLUS')), L('NL_D24_10_008', S('filmband=TWO_TO_FIVE')), L('NL_D24_10_009', S('filmband=ONE')), L('NL_D24_10_010', S('filmband=NONE')),
+   L('NL_D24_10_011', S('h2=TOOL_SECURED_RESOLVED')), L('NL_D24_10_012', S('h2=INSPECTED_UNRESOLVED')), L('NL_D24_10_013', S('h2=NOT_INSPECTED'))]),
+ ('D25-02 · the Mess in the morning: Sam on yesterday’s photograph only if one was really taken on Day 24; Marek by the lock', 'outer_d25_02_mess', [
+   L('NL_D25_02_002', S('photoday.24')), L('NL_D25_02_004', S('lock=FREE')), L('NL_D25_02_005', S('!lock=FREE'))]),
+ ('D25-07 A · Sam and the film that is left, by the live count and by whether the two of you talked about it at sunset', 'outer_d25_07_sam', [
+   L('NL_D25_07_003', S('filmband=SIX_PLUS') + ['outer_sam_photo_talk_d24']), L('NL_D25_07_004', S('filmband=SIX_PLUS') + ['!outer_sam_photo_talk_d24']),
+   L('NL_D25_07_005', S('filmband=TWO_TO_FIVE') + ['outer_sam_photo_talk_d24']), L('NL_D25_07_006', S('filmband=TWO_TO_FIVE') + ['!outer_sam_photo_talk_d24']),
+   L('NL_D25_07_007', S('filmband=ONE') + ['outer_sam_photo_talk_d24']), L('NL_D25_07_008', S('filmband=ONE') + ['!outer_sam_photo_talk_d24']), L('NL_D25_07_009', S('filmband=NONE'))]),
  ('D24-05 · 10:30 · Sam’s report, only when he really saw it (the scene is entered only with his filed report). The card can be opened or left: it is filed either way', 'outer_d24_05_report', [
    L('NL_D24_05_001'), L('NL_D24_05_002', S('obs=SWELL_NEAR_H2')), L('NL_D24_05_009', S('obs=RESERVE_PASSAGE')), L('NL_D24_05_003'),
    CH('outer_d24_05_card', [OPT('view', 'NL_D24_05_004', do="[{ dayCard: { evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', where: 'call' } }]"), OPT('dismiss', 'NL_D24_05_005')])]),
@@ -194,6 +207,9 @@ PROMPTS = [
  ('outer_d24_res_swell_done', ('Own-ship roll and swell observations are filed with their time and place.', '本船的横摇和涌浪观察已连同时间、地点归档。')),
  # the red-ink line Marek writes at the handover: the text inside NL_D24_07_001
  ('outer_d24_res_sc_stage1', ('Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.', '滤网已清并复装（一阶段完成）；冷却水流待查。')),
+ # shared photography: captions of this route's photographs (PROVISIONAL: the catalogue names the spots, not the prints) and the empty wall (the second half of NL_D24_03_015)
+ ('outer_photo_outer_photo_d24_fulmars', ('Fulmars off the foredeck', '前甲板外的管鼻鹱')), ('outer_photo_outer_photo_d24_sunset', ('The northern sunset', '北方的日落')), ('outer_photo_outer_photo_d25_mist', ('Morning mist and open sea', '清晨海雾与远海')),
+ ('outer_wall_empty', ('The board holds only a few empty pushpins and an old routing note.', '软木板上只留着几枚空图钉与一张旧航线备忘条。')),
  # the Reserve arrangement (approved 11-30 as a design addition; its wording is PROVISIONAL)
  ('outer_d24_arr_sam_passage', ('Ask Sam to pass the Hold 2 companionway this morning', '请 Sam 上午经过一趟 2 号货舱通道')),
  ('outer_d24_arr_sam_passage_note', ('Only while Sam stays in Reserve. Not an assignment: no task is done by it.', '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。')),

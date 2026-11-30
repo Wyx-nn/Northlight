@@ -36,3 +36,9 @@ The Journal's texts for Days 24–25 are the prompts `outer_jr_*` (same sources 
 commitments use the Captain's log lines NL_D25_08_003–009) and the `evidence` / `title` of each note. The Journal's
 own labels ("Today's work confirmed", "Done by", the noon decision lines, provenance phrases) are shared UI text in
 `src/gameplay/dayflow.js` (`TXT`, both languages) and are provisional wording too.
+
+Photography (shared, Schema 5): this route declares its three approved spots under `photos` in the English template
+(`outer_photo_d24_fulmars`, `outer_photo_d24_sunset`, `outer_photo_d25_mist`). The buttons and Sam's film lines are the
+catalogue's (`{{sharedFilmRemaining}}` stays a token; the engine fills in the live count). PROVISIONAL: the three print
+captions (`outer_photo_outer_photo_*`), the "Photo wall" hotspot label, and the look of a print (a framed caption: no
+photo illustrations exist). `outer_wall_empty` is the second half of NL_D24_03_015.

@@ -8,7 +8,7 @@
  * `window.VOYAGE_I18N.zh = { ... }`. This file catches every one of those writes and merges
  * them in load order. content/meta.js (loaded last) sets the combined start card and chapters.
  *
- *   merged keys      characters, scenes, dialogues, notes, inspects, prompts, audioFiles, days, galley (v0.9.1)
+ *   merged keys      characters, scenes, dialogues, notes, inspects, prompts, audioFiles, days, galley (v0.9.1), photos
  *   legacy key       `day23` (Day 23 content) becomes days.d23 (and stays readable as day23)
  *   Chinese          scenes, dialogues, notes, inspects, art, ui, prompts, chapters, days (+ day23), galley
  *
@@ -19,7 +19,7 @@
   const parts = [], zhParts = [];
   let merged = null, mergedZh = null, meta = null, metaZh = null;
 
-  const KEYS = ['characters', 'scenes', 'dialogues', 'notes', 'inspects', 'prompts', 'audioFiles', 'days', 'galley'];
+  const KEYS = ['characters', 'scenes', 'dialogues', 'notes', 'inspects', 'prompts', 'audioFiles', 'days', 'galley', 'photos'];   // photos: photography opportunities (Schema 5), owned by their route's file
   const ZH_KEYS = ['scenes', 'dialogues', 'notes', 'inspects', 'art', 'ui', 'prompts', 'chapters', 'days', 'galley'];
 
   function union(list, key, check) {

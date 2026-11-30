@@ -35,6 +35,8 @@
  *      lockwas / lockchose the lock the 09:00 dispatch met, and the Core chosen under it (or NONE)
  *      seen.<EVIDENCE>     that record is filed          saw.<TASK>   today's work on it filed an observation
  *      commit.<ID>         that commitment is recorded
+ *      film / filmband     sheets left (a number) / SIX_PLUS | TWO_TO_FIVE | ONE | NONE
+ *      photo.<id> / photoday.<n> / canphoto.<id>   that photograph was taken / one was taken on day n / it can be taken now
  *    None of them can see the hidden world: an event nobody reported has no selector.
  * 2. ACTIONS (scene lists)
  *      { dayBoard: { opportunity: 'morning', when, title, sub, confirm, cards: { TASK: [{ if, title, body }] }, lock: {...} } }
@@ -48,6 +50,8 @@
  *      { dayNoon: 'KEEP' | 'REASSIGN' }     commitNoon, once (the player's answer in branch 1B)
  *      { dayRadio: { first, second } | null }   commitRadio, once (the two answers; null for the silent window)
  *      { dayCard: { evidence, note, where } }   opens a filed record (a content note); refused if it is not filed
+ *      { dayPhoto: '<opportunity id>' }     commitPhoto, once: the player's confirmed capture (one sheet). Never called for the player
+ *      { dayWall: { title, empty, go } }    the Mess photo wall: the photographs actually taken, nothing else
  *    Each of the three commands is idempotent in the controller, so a list re-run after a reload repeats nothing.
  * 3. LOG   Additive events only: day_board_open, day_assign, day_unassign, day_refused, day_dispatch (with txn),
  *    day_settle (with txn), day_advance (with txn), day_report_open, day_watch (txn only: it says that 10:30 passed,
@@ -101,7 +105,12 @@
     lockwas: v => ((((log(v) || {}).dispatch || {}).lock) || { state: 'FREE' }).state, lockchose: v => ((((log(v) || {}).dispatch || {}).lock) || {}).chosen || 'NONE',
     seen: (v, a) => (v.knowledge.evidence || []).some(e => e.id === a[0]),
     saw: (v, a) => !!(result(v, a[0]) && (result(v, a[0]).observed || []).length),
-    commit: (v, a) => (v.commitments || []).some(c => c.id === a[0])
+    commit: (v, a) => (v.commitments || []).some(c => c.id === a[0]),
+    // [Schema 5] shared photography: the one inventory and the photographs actually taken
+    film: v => String((v.photography || {}).remaining), filmband: v => { const n = (v.photography || {}).remaining; return n >= 6 ? 'SIX_PLUS' : n >= 2 ? 'TWO_TO_FIVE' : n === 1 ? 'ONE' : 'NONE'; },
+    photo: (v, a) => ((v.photography || {}).photos || []).some(x => x.id === a[0]),
+    photoday: (v, a) => ((v.photography || {}).photos || []).some(x => String(x.day) === a[0]),
+    canphoto: (v, a) => K.photoOffer(K.active(), a[0]).available === true
   };
   /* `playable`: a Campaign State is active (the handoff succeeded: nobody jumped straight into Day 24) and it is a normal
      game: a legacy-excluded Core (the facilitator-only "nothing loose" world) is outside the Day 24–25 rules, so such a
@@ -121,7 +130,7 @@
   const TXT = {
     en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'asleep after the night watch', take_off: 'Take {name} off this task',
       at_task: '→ {task}', no_one: 'No one on this yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
-      sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.', records_h: 'Records',
+      sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.', records_h: 'Records', wall_h: 'Photo wall', wall_left: 'Film left: {n} of {of}', wall_sheet: 'Sheet {n}', wall_close: 'Back',
       jr_day: 'Day {n}', jr_dispatch: 'Today’s work confirmed', jr_reserve: 'Reserve', jr_nobody: 'Nobody', jr_arr_SAM_RESERVE_PASSAGE: 'Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)',
       jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2',
       jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest. The reassignment is not used.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}). This uses the one reassignment.', jr_noon_basis: 'Decided on',
@@ -131,7 +140,7 @@
       PRIMARY_ASSIGNMENT_USED: '{name} already has today’s primary task.', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek’s place on this task is fixed today.', MANDATORY_CHOICE_REQUIRED: 'Choose which task Marek takes first.', REFUSED: 'That assignment is not possible.' },
     zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '值完夜班在睡觉', take_off: '把 {name} 从这项任务撤下',
       at_task: '→ {task}', no_one: '还没有人去。', room: '还可以再去一个人。', locked: '今天必须安排', choose: '请选一项',
-      sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。', records_h: '记录',
+      sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。', records_h: '记录', wall_h: '照片墙', wall_left: '相纸还剩 {n} 张（共 {of} 张）', wall_sheet: '第 {n} 张', wall_close: '返回',
       jr_day: '第 {n} 天', jr_dispatch: '当天工作已确认', jr_reserve: '预备', jr_nobody: '无人', jr_arr_SAM_RESERVE_PASSAGE: '留作预备时受托：上午经过一趟 2 号货舱通道（不是派工）',
       jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到',
       jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。没有使用改派。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。用掉了唯一一次改派。', jr_noon_basis: '依据',
@@ -289,6 +298,29 @@
     return true;
   }
 
+  /* ── the Mess photo wall (Schema 5): the photographs in the Campaign State, in the order they were taken. A print
+     shows its caption (the route's prompt ending in `_photo_<opportunity id>`), its day and its sheet. PROVISIONAL
+     LOOK: no photo illustrations exist yet, so a print is a framed caption. Nothing is shown that was not taken. ──── */
+  const PX = key => { const k = Object.keys(V.content.prompts || {}).find(x => x.endsWith('_' + key)); return k ? P(k) : ''; };
+  function openWall(cfg) {
+    return new Promise(resolve => {
+      const el = mount(), v = K.playerView(), ph = v.photography || { photos: [], remaining: 0, initial: 0 };
+      const prints = ph.photos.map(x => `<article class="cb-task db-print" data-photo="${esc(x.id)}"><div class="cb-task-top"><div><span class="cb-code">${esc(tx('jr_day', { n: x.day }))}</span><h3>${esc(PX('photo_' + x.id) || x.id)}</h3></div><span class="cb-status s-completed">${esc(tx('wall_sheet', { n: x.sheet }))}</span></div></article>`).join('');
+      el.dataset.mode = 'wall';
+      el.innerHTML = `<div class="jb"><nav class="jb-tabs"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('wall_h'))}</button></nav>
+        <div class="jb-frame"><div class="jb-paper"><section class="jb-left">
+          <div class="jb-headrow"><div><p class="cb-when">${esc(tx('wall_left', { n: ph.remaining, of: ph.initial }))}</p><h1 id="db-title" tabindex="-1">${esc(P(cfg.title) || tx('wall_h'))}</h1></div></div>
+          <section class="cb-tasks db-results db-wall">${prints || `<p class="cb-none"><b>${esc(P(cfg.empty))}</b></p>`}</section>
+          <footer class="cb-foot is-left"><p class="cb-msg"></p><button type="button" class="cb-btn primary" data-act="go">${esc(P(cfg.go) || tx('wall_close'))}</button></footer>
+        </section><section class="jb-right"></section></div></div></div>`;
+      const opened = performance.now();
+      const onClick = e => { if (!e.target.closest('[data-act="go"]') || performance.now() - opened < 350) return; el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; el.dataset.mode = 'plan'; unplace(); resolve(); };
+      el.addEventListener('click', onClick); place(); el.hidden = false; el.scrollTop = 0;
+      const h = el.querySelector('#db-title'); if (h) h.focus({ preventScroll: true });
+      V.log.log('photo_wall_open', { day: v.day, photos: ph.photos.map(x => x.id), remaining: ph.remaining });
+    });
+  }
+
   /* ── the Journal's records for the days after the handoff (chart.js draws them: window.VoyageJournalExt) ──────────
      Built from the PLAYER'S VIEW only, so an event nobody reported cannot appear: there is nothing here to read it
      from. One record per thing on record: the confirmed dispatch, each filed evidence record (with who saw it, when
@@ -358,6 +390,12 @@
     if (r.status === 'applied') V.log.log('day_radio', { day: K.active().voyage.day, txn: r.txn, actor: (L.radio || {}).actor || null, first: (L.radio || {}).first || null, outcome: (L.radio || {}).outcome || null, eta_at_call: (L.radio || {}).eta_at_call || null, commitments: (L.radio || {}).commitments || [] });
     else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); });
   V.registerAction('dayCard', async o => { await openCard(o || {}); });
+  // [Schema 5] The confirmed capture. Only a player's own choice carries this action; the command decides everything.
+  V.registerAction('dayPhoto', async id => { if (!K.active()) return; const r = K.commitPhoto(id), ph = (K.playerView() || {}).photography || {};
+    if (r.status === 'applied') V.log.log('photo_captured', { id, day: K.active().voyage.day, txn: r.txn, sheet: (ph.photos || []).length, remaining: ph.remaining });
+    else if (r.status === 'refused') V.log.log('photo_refused', { id, reason: r.reason }); });
+  V.registerAction('dayWall', async cfg => { if (K.active()) await openWall(cfg || {}); });
+  V.values.sharedFilmRemaining = () => { const v = K.playerView(); return v && v.photography ? v.photography.remaining : ''; };
 
   window.VoyageDayFlow = { select, selectors: Object.keys(SEL), isOpen: () => !!host && !host.hidden };
 })();

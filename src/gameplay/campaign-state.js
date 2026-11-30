@@ -139,7 +139,15 @@
  */
 (function () {
   'use strict';
-  const SCHEMA = 'northlight.campaign', VERSION = 4, MIGRATES_FROM = [3];
+  const SCHEMA = 'northlight.campaign', VERSION = 5, MIGRATES_FROM = [3, 4];   // [Schema 5 = shared photography, approved 2026-11-29]
+  /* ── Shared photography (Schema 5; rules: claude/northlight-shared-photography-spec.md §1–2) ─────────────────────
+     One ship-wide instant camera and ONE inventory: 10 sheets from Day 23, never replenished, kept in
+     shared.photography = { initial, remaining, photos: [{ id, day, route, sheet }] }. A photograph exists only through
+     the PHOTO transaction (ledger `photo:<opportunity id>`): one opportunity, one photograph, one sheet, once a voyage.
+     Opportunities are content (`photos`: { <id>: { day, route } }), owned by their route; the rules are here.
+     Photography uses no assignment, completes nothing and never touches morale, tasks or the reassignment. */
+  const FILM_SHEETS = 10, PHOTO_FIRST_DAY = 23;
+  const newPhotography = () => ({ initial: FILM_SHEETS, remaining: FILM_SHEETS, photos: [] });
   const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
   const DEADLINE = { day: 28, time: '07:30', time_basis: 'ST' };   // content/meta.js ui.tl_due "Day 28, 07:30 ST"; meta.voyage.deadlineDay 28
   const mandatoryDay = first => (first == null ? null : first + 2);
@@ -219,7 +227,7 @@
       knowledge: { hold2: { inspected: false, looseness_observed: null, temporary_securing: 'NONE', tool_secured: null, crate_exterior_checked: null, visible_damage_observed: null, instrument_interior_checked: null, cargo_state: 'UNCHANGED' },
         knocking: { reported: false, source: 'UNKNOWN' }, evidence: [], unobserved: [] },
       commitments: [],
-      shared: { reassignment: Object.assign({ used: false, used_on_day: null }, REASSIGNMENT), morale: { value: null, events_applied: [] }, incidents: [] },
+      shared: { reassignment: Object.assign({ used: false, used_on_day: null }, REASSIGNMENT), morale: { value: null, events_applied: [] }, incidents: [], photography: newPhotography() },
       gaps: [],
       ledger: [],     // [Schema 4] one entry per applied transaction, append-only (section 9)
       ops: {},        // [Schema 4] operational / day tasks approved for Day 24 onward (section 10)
@@ -442,6 +450,16 @@
       Object.keys(perDay).forEach(d => { if (perDay[d] > all[id].requirements.capacity) bad(id + ': over capacity on day ' + d); });
     });
     st.commitments.forEach(c => { if (!c.id || !c.source || c.status !== 'PENDING' && c.status !== 'KEPT' && c.status !== 'MISSED') bad('commitment ' + (c.id || '?')); });
+    { const ph = st.shared.photography, led = (Array.isArray(st.ledger) ? st.ledger : []).filter(x => isObj(x) && x.type === 'PHOTO');
+      if (!isObj(ph) || ph.initial !== FILM_SHEETS || !Number.isInteger(ph.remaining) || !Array.isArray(ph.photos)) bad('photography: one inventory of ' + FILM_SHEETS + ' sheets');
+      else {
+        if (ph.remaining !== ph.initial - ph.photos.length || ph.remaining < 0) bad('photography: remaining is the sheets not used, one per photograph');
+        const ids = ph.photos.map(x => isObj(x) ? x.id : null);
+        if (new Set(ids).size !== ids.length) bad('photography: one photograph per opportunity');
+        ph.photos.forEach((x, i) => { if (!isObj(x) || !/^[a-z][a-z0-9_]*$/.test(String(x.id)) || !Number.isInteger(x.day) || x.day < PHOTO_FIRST_DAY || x.day > DEADLINE.day || (Number.isInteger(st.voyage.day) && x.day > st.voyage.day) || x.sheet !== i + 1
+          || (x.route != null && x.route !== st.voyage.route.id)) bad('photography: photo ' + i + ' has no valid provenance'); });
+        if (led.length !== ids.length || led.some(x => !ids.includes(x.id.slice(6)))) bad('photography: every photograph has its transaction, and only those');
+      } }
     const r = st.shared.reassignment;
     if (typeof r.used !== 'boolean' || r.allowance !== REASSIGNMENT.allowance) bad('reassignment');
     incidentProblems(st, opts).forEach(bad);
@@ -670,7 +688,7 @@
       closed_daily: Object.values(st.daily).map(d => ({ id: d.id, day: d.day, outcome: d.outcome })),
       commitments: st.commitments, knowledge: st.knowledge,
       crew: Object.fromEntries(Object.values(st.crew).map(c => [c.id, { assignable: c.assignable, today: c.days[String(st.voyage.day)], history: Object.fromEntries(Object.keys(c.days).filter(d => d !== String(st.voyage.day)).map(d => [d, c.days[d]])) }])),
-      reassignment: st.shared.reassignment, morale: st.shared.morale, incidents: st.shared.incidents,
+      reassignment: st.shared.reassignment, morale: st.shared.morale, incidents: st.shared.incidents, photography: st.shared.photography,
       ops: st.ops || {}, daylog: st.daylog || {}, ledger: (st.ledger || []).map(e => e.id) };
   }
   /* The one hook: entering a Day 24 scene (the existing route-specific opening) asks for the handoff. The guard above
@@ -835,10 +853,11 @@
               25 (the architecture document's `d24:dispatch:morning` / `d25:dispatch:morning`).
               [Not here yet] approved Day 24–25 task definitions (DAY_TASK_DEFS is empty), their Daily Task records in
               the state, the Day 24 Reserve call-up, reassignment after Day 23, the Day 25 mandatory lock. */
-  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO'];
+  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO'];
   const LEDGER_ID = { DAY_HANDOFF: /^handoff:(\d+)$/, INCIDENT_REGISTER: /^incident:.+$/, INCIDENT_RECOVER: /^recovery:.+$/, DISPATCH: /^d(\d+):dispatch:([a-z][a-z0-9_]*)$/,
     SETTLE: /^d(\d+):settle:(afternoon)$/, DAY_ADVANCE: /^advance:(\d+)$/,
     // [4.2 dynamic loop] fixed moments of a day: the 10:30 watch (Day 24), the noon decision (Day 24), the 11:30 radio window (Day 25)
+    PHOTO: /^photo:([a-z][a-z0-9_]*)$/,
     WATCH: /^d(24):watch:(1030)$/, NOON_DECISION: /^d(24):noon:(decision)$/, RADIO: /^d(25):radio:(1130)$/ };
   const DISPATCH_OPPORTUNITIES = { 24: ['morning'], 25: ['morning'] };
   function ledgerEntry(id, type, day) { return { id, type, day }; }
@@ -861,7 +880,7 @@
       if (seen.has(x.id)) e.push(at + ': id ' + x.id + ' recorded twice'); seen.add(x.id);
     });
     if (st.transition && !L.some(x => isObj(x) && x.type === 'DAY_HANDOFF')) e.push('ledger: a handed-off state records its handoff');
-    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
+    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
     return e;
   }
   function migrate(record) {
@@ -869,16 +888,21 @@
       if (!isObj(record) || record.schema !== SCHEMA) return { ok: false, migrated: false, from: null, errors: ['not a Campaign State'], state: null };
       const st = clone(record);
       if (st.version === VERSION) return { ok: true, migrated: false, from: VERSION, errors: [], state: st };
+      const from = st.version;
+      // 4 → 5: the photography state as a voyage that has taken no photograph. Nothing is invented: no photo, no used sheet.
+      const to5 = x => { if (!isObj(x.shared) || 'photography' in x.shared) return false; x.shared.photography = newPhotography(); x.version = 5; return true; };
+      if (from === 4) return to5(st) ? { ok: true, migrated: true, from: 4, errors: [], state: st } : { ok: false, migrated: false, from: 4, errors: ['a version 4 state has no photography'], state: null };
       if (st.version !== 3) return { ok: false, migrated: false, from: st.version, errors: ['version ' + String(st.version) + ' cannot be migrated'], state: null };
       if ('ledger' in st) return { ok: false, migrated: false, from: 3, errors: ['a version 3 state has no ledger'], state: null };
       const L = [];
       if (isObj(st.transition) && st.transition.kind === 'DAY_HANDOFF' && Number.isInteger(st.transition.to_day)) L.push(ledgerEntry('handoff:' + st.transition.to_day, 'DAY_HANDOFF', st.transition.to_day));
       ((st.shared && Array.isArray(st.shared.incidents)) ? st.shared.incidents : []).forEach(i => { if (isObj(i) && str(i.id)) L.push(ledgerEntry('incident:' + i.id, 'INCIDENT_REGISTER', i.day)); });
-      st.ledger = L; st.version = VERSION;
+      st.ledger = L; st.version = 4;
       // The Phase 4.2 structures, empty of history: a Schema 3 state has no dispatch, result or settled work after Day 23.
       // What is added is definitions (the tasks approved for the day) and a snapshot of what the state already says.
       st.ops = {}; st.daylog = {};
       if (isObj(st.transition) && Number.isInteger(st.voyage && st.voyage.day) && st.voyage.day >= 24) openDay(st, st.voyage.day);
+      if (!to5(st)) return { ok: false, migrated: false, from: 3, errors: ['a version 3 state has no photography'], state: null };   // 3 → 4 → 5 in one pass
       return { ok: true, migrated: true, from: 3, errors: [], state: st };
     } catch (x) { return { ok: false, migrated: false, from: null, errors: [String(x && x.message || x)], state: null }; }
   }
@@ -1200,6 +1224,34 @@
     };
     return t;
   }
+  /* [Schema 5] One photograph. `defs` are the opportunities the content declares ({ id: { day, route } }).
+     Refused: an unknown opportunity, another day's, another route's, no film left. A repeat is ALREADY_APPLIED and
+     uses nothing. It changes shared.photography only. */
+  const photoDefOk = d => isObj(d) && Number.isInteger(d.day) && d.day >= PHOTO_FIRST_DAY && d.day <= DEADLINE.day && (d.route == null || str(d.route));
+  function photoOffer(st, id, defs) {
+    const none = { known: false, captured: false, available: false, reason: 'UNKNOWN_OPPORTUNITY', remaining: null };
+    if (!isObj(st) || !isObj(st.shared) || !isObj(st.shared.photography)) return none;
+    const ph = st.shared.photography, d = isObj(defs) && typeof id === 'string' && Object.prototype.hasOwnProperty.call(defs, id) ? defs[id] : null, out = { known: !!d && photoDefOk(d), captured: ph.photos.some(x => x.id === id), available: false, reason: null, remaining: ph.remaining };
+    if (!out.known) return Object.assign(out, { reason: 'UNKNOWN_OPPORTUNITY' });
+    if (out.captured) return Object.assign(out, { reason: 'ALREADY_CAPTURED' });
+    if (d.day !== st.voyage.day) return Object.assign(out, { reason: 'NOT_TODAY' });
+    if (d.route != null && d.route !== st.voyage.route.id) return Object.assign(out, { reason: 'OTHER_ROUTE' });
+    if (ph.remaining < 1) return Object.assign(out, { reason: 'NO_FILM' });
+    return Object.assign(out, { available: true });
+  }
+  function photoTransaction(cur, id, defs) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'PHOTO', id: null, txn: null, scope: { day }, transition: null };
+    if (!isObj(cur)) return t;
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9_]*$/.test(id) || !isObj(defs) || !Object.prototype.hasOwnProperty.call(defs, id) || !photoDefOk(defs[id])) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = 'photo:' + id;
+    t.transition = st => {
+      const o = photoOffer(st, id, defs); if (!o.available) return { ok: false, reason: o.reason };
+      const ph = st.shared.photography;
+      ph.photos.push({ id, day, route: defs[id].route == null ? null : defs[id].route, sheet: ph.photos.length + 1 }); ph.remaining = ph.initial - ph.photos.length;
+      return { ok: true, changed: true, always: true, reason: null, state: st };
+    };
+    return t;
+  }
   // Entering the next day as a transaction. Pure.
   function advanceTransaction(cur) {
     const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, to = Number.isInteger(day) ? day + 1 : null;
@@ -1243,6 +1295,8 @@
     NOON_DECISION:     (s, x) => { s.shared.reassignment = null; if (s.crew[x.crew] && s.crew[x.crew].days) s.crew[x.crew].days[String(x.day)] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].noon = null; },
     // the 11:30 call: its record, the commitments it makes, and the radio task's own record
     RADIO:             (s, x) => { s.commitments = null; if (isObj(s.ops)) s.ops['O25-RECV'] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].radio = null; },
+    // a photograph: the photography state and nothing else
+    PHOTO:             (s) => { s.shared.photography = null; },
     DAY_ADVANCE:       (s, x) => { s.voyage.day = null; Object.values(s.crew).forEach(c => { delete c.days[String(x.to)]; }); s.ops = null; delete s.daylog[String(x.to)]; if (isObj(s.daylog[String(x.from)])) s.daylog[String(x.from)].closed = null; }
   };
   const masked = (st, type, x) => { const s = clone(st); s.ledger = null; SCOPES[type](s, x || {}); return JSON.stringify(s); };
@@ -1309,6 +1363,7 @@
       watch: context => commit(watchTransaction(io.get(), context, io.watchContexts)),
       noon: choice => commit(noonTransaction(io.get(), choice)),
       radio: answers => commit(radioTransaction(io.get(), answers)),
+      photo: id => commit(photoTransaction(io.get(), id, io.photoDefs())),   // [Schema 5] the opportunity's id; its definition is the content's
       advance: () => commit(advanceTransaction(io.get()))
     };
     if (io.recovery) C.applyRecovery = completion => { const id = isObj(completion) ? completion.incidentId : null;
@@ -1316,10 +1371,12 @@
     return C;
   }
   // The real morale bounds: content/meta.js → meta.morale (the same object morale.js reads).
+  // [Schema 5] the photography opportunities the loaded content declares (content `photos`); read at the moment of use
+  const livePhotoDefs = () => clone((window.VOYAGE_CONTENT && window.VOYAGE_CONTENT.photos) || {});
   const liveBounds = () => { const m = (window.VOYAGE_CONTENT && window.VOYAGE_CONTENT.meta && window.VOYAGE_CONTENT.meta.morale) || {}; return { min: m.min, max: m.max }; };
   function announce(detail) { try { window.dispatchEvent(new CustomEvent('voyage:campaign', { detail: { type: detail.type, day: detail.day, morale_changed: !!detail.morale_changed } })); } catch (e) {} }
   // The live controller: the stored state, the production registry (empty), no Recovery command.
-  const LIVE = makeController({ get: () => ACTIVE, set: s => { ACTIVE = s; }, bounds: liveBounds, definitions: INCIDENT_DEFS, watchContexts: WATCH_CONTEXTS, notify: announce,
+  const LIVE = makeController({ get: () => ACTIVE, set: s => { ACTIVE = s; }, bounds: liveBounds, definitions: INCIDENT_DEFS, watchContexts: WATCH_CONTEXTS, photoDefs: livePhotoDefs, notify: announce,
     log: (t, d) => { if (window.Voyage && window.Voyage.log) window.Voyage.log.log(t, d); }, recovery: false });
   const commitIncident = occurrence => LIVE.registerIncident(occurrence);     // one argument: nothing else is read
   const commitDispatch = (opportunity, plan) => LIVE.dispatch(opportunity, plan);   // [4.2] two arguments; definitions are the production list
@@ -1327,6 +1384,7 @@
   const commitWatch = context => LIVE.watch(context);                               // [4.2] one argument: the name of the 10:30 context
   const commitNoon = choice => LIVE.noon(choice);                                   // [4.2] one argument: KEEP | REASSIGN
   const commitRadio = answers => LIVE.radio(answers == null ? null : answers);      // [4.2] the two answers, or nothing for the silent window
+  const commitPhoto = id => LIVE.photo(id);                                         // [Schema 5] one argument: the opportunity id
   const commitAdvance = () => LIVE.advance();                                       // [4.2] no argument: the next day, once
   const morale = () => LIVE.morale();                                         // null before the handoff
   /* For tests: the same mechanism around a state of its own (a copy of what is passed in). It has no access to the stored
@@ -1337,11 +1395,11 @@
     let v; try { v = validate(state, { bounds: o.bounds }); } catch (x) { return null; }
     if (!v.ok) return null;
     let own = clone(state); const b = { min: o.bounds.min, max: o.bounds.max }, defs = isObj(o.definitions) ? clone(o.definitions) : {};
-    return makeController({ get: () => own, set: s => { own = s; }, bounds: () => ({ min: b.min, max: b.max }), definitions: defs, watchContexts: WATCH_CONTEXTS,
+    return makeController({ get: () => own, set: s => { own = s; }, bounds: () => ({ min: b.min, max: b.max }), definitions: defs, watchContexts: WATCH_CONTEXTS, photoDefs: () => (isObj(o.photo_defs) ? clone(o.photo_defs) : livePhotoDefs()),
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
     // read-only validation of a candidate record (see recordProblem above): never an installation
     recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };

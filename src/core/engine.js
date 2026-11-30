@@ -128,6 +128,10 @@
   const ui = (key, vars) => { const z = Z(); const v = z && z.ui && z.ui[key] != null ? z.ui[key] : (UI_OVR[key] != null ? UI_OVR[key] : UI_EN[key]); return vars ? fill(v, vars) : (v != null ? v : key); };
   const at = (path) => { let o = Z(); for (const k of path) { if (o == null) return undefined; o = o[k]; } return o; };
   // Pick a field from the translated node when it exists, otherwise from the English one.
+  /* [Schema 5] Live values inside a text: `{{name}}` is replaced by a value a feature registered (Voyage.values.name, a
+     function). Used for the film count; a token nobody registered is left as written, so it shows up in review. */
+  const VALUES = {};
+  const fillValues = s => (typeof s !== 'string' || s.indexOf('{{') < 0 ? s : s.replace(/\{\{(\w+)\}\}/g, (m, k) => (typeof VALUES[k] === 'function' ? String(VALUES[k]()) : m)));
   const pick = (en, zh, field) => (zh && zh[field] != null ? zh[field] : (en ? en[field] : undefined));
   const sceneText = (id, field) => { const sc = C.scenes[id] || {}; const z = at(['scenes', id]); return pick(sc, z, field); };
   const hotspotLabel = (sceneId, h) => { const z = at(['scenes', sceneId, 'hotspots', h.lkey || h.id]); return z != null ? z : h.label; };
@@ -709,7 +713,7 @@
         const zo = Settings.lang !== 'en' ? at(ln.saidFrom.path) : undefined;
         note = ui('you_said', { t: zo && zo.text ? zo.text : ln.saidFrom.opt.text });
       }
-      return { ch, name, note, text: pick(ln, z, 'text') || '' };
+      return { ch, name, note, text: fillValues(pick(ln, z, 'text') || '') };
     },
     render(r, ln) {
       if (r.group) {
@@ -860,7 +864,7 @@
             // leaving (`type: 'leave'`). Icon + short label; the number is the existing keyboard shortcut.
             const k = CHOICE_ICON[opt.type] ? opt.type : 'talk';
             b.dataset.type = k;
-            b.innerHTML = `${CHOICE_ICON[k]}<span class="choice-label">${esc(optText(opt))}</span><span class="choice-what"><span class="choice-key" aria-hidden="true">${i + 1}</span>${esc(ui('k_' + k))}</span>`;
+            b.innerHTML = `${CHOICE_ICON[k]}<span class="choice-label">${esc(fillValues(optText(opt)))}</span><span class="choice-what"><span class="choice-key" aria-hidden="true">${i + 1}</span>${esc(ui('k_' + k))}</span>`;
             b.addEventListener('click', e => { e.stopPropagation(); pick(opt, 'click'); });
             dom.dlgChoices.appendChild(b);
           });
@@ -2388,7 +2392,7 @@
   /* ── Public API for extension and testing ───────────────────────────── */
   window.Voyage = {
     content: C, i18n: I18N, art: ART, state: State, settings: Settings, log: Log, guide: Guide, guideRefresh: () => Guide.afterAmbient(), docInspect: DocInspect, conditions: Conditions,
-    run: (list, ctx) => run(list, ctx), registerAction, test, setLanguage,
+    run: (list, ctx) => run(list, ctx), registerAction, test, setLanguage, values: VALUES,
     // [Save/Load stage 1] Read-only views of the running lists and the content's checkpoints; the sink a checkpoint is
     // reported to (one at a time; the function returned removes it); and the one entry that brings a scene back.
     frames: () => Frames.open.map(f => ({ kind: f.kind, scene: f.scene, list: f.list })),
