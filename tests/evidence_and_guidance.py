@@ -270,7 +270,8 @@ with sync_playwright() as p:
     m = pg.evaluate("""(() => { const A = window.VOYAGE_CARD_ART, M = VoyageCards.artMap, C = window.VOYAGE_CONTENT; const ev = Object.assign({}, C.days.d23.evidence, C.days.prologue.evidence);
       return { keys: Object.keys(A), unusedArt: Object.keys(A).filter(k => !Object.values(M).includes(k)), badIds: Object.keys(M).filter(id => !ev[id]), badKeys: Object.values(M).filter(k => !A[k]),
         noArt: Object.keys(ev).filter(id => /^EV_/.test(id) && !M[id]), okGap: ['EV_HOLD2_OK', 'EV_HOLD2_OK_CAPT', 'EV_HOLD2_OK_TEAM', 'EV_HOLD2_OK_MAREK'].every(id => /^hold2_ok_/.test((VoyageCards.art(id) || {}).key || '')) && new Set(['EV_HOLD2_OK', 'EV_HOLD2_OK_CAPT', 'EV_HOLD2_OK_TEAM', 'EV_HOLD2_OK_MAREK'].map(id => VoyageCards.art(id).key)).size === 4, mem: VoyageCards.art('MEM_P_TERSKEL') }; })()""")
-    ck('mapping: all 16 supplied images are embedded and each is used; every mapped id is real evidence; nothing left without art', not m['noArt'] and len(m['keys']) == 16 and not m['unusedArt'] and not m['badIds'] and not m['badKeys'], m)
+    # [V3.3 bridge] Sam's chalk reference (EV_D23_H2_CRATE_REFERENCE) has no supplied card face yet: it shows as a plain paper card (never another card's art). Known and listed for the art pass.
+    ck('mapping: all 16 supplied images are embedded and each is used; every mapped id is real evidence; nothing left without art except the new chalk reference (plain card, no art supplied yet)', m['noArt'] == ['EV_D23_H2_CRATE_REFERENCE'] and len(m['keys']) == 16 and not m['unusedArt'] and not m['badIds'] and not m['badKeys'], m)
     ck('mapping: nothing-moving Hold 2 results use the four "No loose movement" cards (one each), never the gap drawing; Memory card has no evidence art', m['okGap'] and m['mem'] is None, m)
     print('NO ARTWORK:', m['noArt'])
     br.close()

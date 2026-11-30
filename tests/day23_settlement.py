@@ -13,23 +13,8 @@ with sync_playwright() as p:
     base = json.loads(BASE.read_text()) if BASE.exists() else {}
     KEEP = lambda o: {f: v for f, v in o.items() if f not in ('errs', '_ctx')}
     NJ = lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False)
-    # [V3.3 bridge, 11-30] After a Hold 2 inspection by Sam, Day 23 now also files his chalk reference for crate H2-01
-    # (EV_D23_H2_CRATE_REFERENCE): one more record, no change to any outcome. The baseline records the settlement, and
-    # the baseline file is unchanged. Before comparing, the new record's own traces are taken out of the fresh result:
-    # its id among the cards, its seen_ flag, its link wherever a page lists records, and the one it adds to the Journal
-    # count on pages drawn after it was filed. Everything else is compared as before, so any other difference still fails.
-    # That the record is there, exactly when it should be, is checked in tests/day23_bridge.py.
-    import re
-    REF = 'EV_D23_H2_CRATE_REFERENCE'
-    REF_LINK = re.compile(r' (?:Hold 2 crate position mark(?: Evidence card · Hold 2 · Day 23 · Sam)?(?: NEW)?|2 号货舱箱位标记(?: 证据卡 · 2 号货舱 · 第 23 天 · Sam)?(?: 新)?)')
-    REF_COUNT = re.compile(r'^(Today’s Work Records & Log|今天的工作 记录与日志) (\d+) ')
-    def without_bridge(n):
-        if REF not in (n.get('cards') or []): return n
-        o = dict(n); o['cards'] = [c for c in n['cards'] if c != REF]; o['flags'] = {f: v for f, v in n['flags'].items() if f != 'seen_' + REF}
-        for f in ('revise_open', 'revise_moved', 'report_end'):
-            if isinstance(o.get(f), str) and REF_LINK.search(o[f]):
-                o[f] = REF_COUNT.sub(lambda m: m.group(1) + (' %d ' % (int(m.group(2)) - 1) if int(m.group(2)) > 1 else ' '), REF_LINK.sub('', o[f]))
-        return o
+    # [V3.3 bridge, 11-30] The new chalk-reference record is left out of the comparison (_helpers.py without_bridge): the
+    # baseline records the settlement, and the baseline file is unchanged.
     def same(k, n):
         n = without_bridge(n)
         if UPDATE or k not in base: base[k] = KEEP(n); return ck(f'{k} baseline ' + ('recorded' if UPDATE else 'was missing: recorded now, nothing compared'), UPDATE, '')

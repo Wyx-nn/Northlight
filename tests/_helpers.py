@@ -69,3 +69,20 @@ def scenario(br, plan, accept, world='LATENT_SLACK', lang='en'):
     pg.click('#cb [data-act="continue"]') if False else None
     cx.close(); return out
 
+# [V3.3 bridge, 11-30] After a Hold 2 inspection by Sam, Day 23 also files his chalk reference for crate H2-01
+# (EV_D23_H2_CRATE_REFERENCE): one more record, no change to any outcome. tests/baseline/day23_settlement.json records
+# the settlement and is unchanged. Suites that compare with it first take the new record's own traces out of the
+# FRESH result: its id among the cards, its seen_ flag, its link wherever a page lists records, and the one it adds to
+# the Journal count on pages drawn after it was filed. Everything else is compared as before, so any other difference
+# still fails. That the record is there exactly when it should be is checked in tests/day23_bridge.py.
+import re as _re
+BRIDGE_REF = 'EV_D23_H2_CRATE_REFERENCE'
+_REF_LINK = _re.compile(r' (?:Hold 2 crate position mark(?: Evidence card · Hold 2 · Day 23 · Sam)?(?: NEW)?|2 号货舱箱位标记(?: 证据卡 · 2 号货舱 · 第 23 天 · Sam)?(?: 新)?)')
+_REF_COUNT = _re.compile(r'^(Today’s Work Records & Log|今天的工作 记录与日志) (\d+) ')
+def without_bridge(n):
+    if BRIDGE_REF not in (n.get('cards') or []): return n
+    o = dict(n); o['cards'] = [c for c in n['cards'] if c != BRIDGE_REF]; o['flags'] = {f: v for f, v in n['flags'].items() if f != 'seen_' + BRIDGE_REF}
+    for f in ('revise_open', 'revise_moved', 'report_end'):
+        if isinstance(o.get(f), str) and _REF_LINK.search(o[f]):
+            o[f] = _REF_COUNT.sub(lambda m: m.group(1) + (' %d ' % (int(m.group(2)) - 1) if int(m.group(2)) > 1 else ' '), _REF_LINK.sub('', o[f]))
+    return o

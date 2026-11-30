@@ -65,6 +65,7 @@ with sync_playwright() as p:
     KEEP = lambda o: {f: v for f, v in o.items() if f not in ('errs', '_ctx', '_meta')}
     NJ = lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False)
     def same(k, n):
+        n = without_bridge(n)   # [V3.3 bridge] the new chalk-reference record is not part of the recorded settlement (_helpers.py)
         want = base.get(k)
         if want is None: return ck(f'{k} has a recorded baseline to compare with', False, 'missing')
         diff = [f for f in set(KEEP(n)) | set(want) if NJ(n.get(f)) != NJ(want.get(f))]

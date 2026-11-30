@@ -47,7 +47,8 @@ def to_revise(pg):
     pg.wait_for_timeout(550); return s['board'] == 'revise'
 def move_marek(pg): pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(300)
 def settle(pg): until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(400); return { 'flags': pg.evaluate(FLAGS), 'cards': pg.evaluate("VoyageCards.snapshot().map(c => c.id)"), 'persistent': pg.evaluate("Voyage.persistent"), 'decision': pg.evaluate(DEC) }
-SAME = lambda got, key: all(json.dumps(got[f], sort_keys=True) == json.dumps(BASE[key][f], sort_keys=True) for f in ('flags', 'cards', 'persistent')) and [{k: v for k, v in d.items() if k != 'lang'} for d in got['decision']] == [{k: v for k, v in d.items() if k != 'lang'} for d in BASE[key]['decision']]
+# [V3.3 bridge] the chalk-reference record is filed after the 14:00 report; it is not part of the recorded settlement (_helpers.py)
+SAME = lambda got0, key: (lambda got: all(json.dumps(got[f], sort_keys=True) == json.dumps(BASE[key][f], sort_keys=True) for f in ('flags', 'cards', 'persistent')) and [{k: v for k, v in d.items() if k != 'lang'} for d in got['decision']] == [{k: v for k, v in d.items() if k != 'lang'} for d in BASE[key]['decision']])(without_bridge(got0))
 with sync_playwright() as p:
     br = p.chromium.launch()
     # ── A · Sam alone found the loose support; Marek on the sea-chest ─────────────────────────────────
@@ -80,9 +81,9 @@ with sync_playwright() as p:
     # ── the 14:10 page ─────────────────────────────────────────────────────────────────────────────
     ck('A16 the same sequence as before: after the report the conditional lines play and the 14:10 board is offered', to_revise(pg), st(pg))
     r = snap(pg); HR = r['cards']['HOLD2']
-    ck('A17 entering the 14:10 page clears nothing: the opened card stays opened, the two unopened cards stay new, both counts still 3', HR['ev'][0]['mark'] == 'opened' and r['cards']['MF_RADIO']['ev'][0]['unread'] and r['cards']['WX_LOG']['ev'][0]['unread'] and r['tab'] == r['hud'] == r['unread'] == 3 and r['held'] == a['held'], (r['tab'], r['hud'], r['unread'], r['held']))
+    ck('A17 entering the 14:10 page clears nothing: the opened card stays opened, the two unopened cards stay new; Sam’s chalk reference, filed after the report, is the one new record (counts 3 → 4)', HR['ev'][0]['mark'] == 'opened' and r['cards']['MF_RADIO']['ev'][0]['unread'] and r['cards']['WX_LOG']['ev'][0]['unread'] and r['tab'] == r['hud'] == r['unread'] == 4 and r['held'] == a['held'] + [BRIDGE_REF], (r['tab'], r['hud'], r['unread'], r['held']))
     ck('A18 neutral heading; the Rules link and each person\'s real assignment are still there (compact name tags)', r['title'] == 'Review crew reassignment' and r['sub'] == 'Keep the current plan or move Marek to Hold 2.' and r['rules'] and r['crewWhere'] == {'CAPTAIN': 'Assigned · Weather', 'CLAIRE': 'Assigned · Radio', 'MAREK': 'Assigned · Sea chest', 'SAM': 'Assigned · Hold 2'}, (r['title'], r['sub'], r['crewWhere']))
-    ck('A19 the Hold 2 evidence is directly at hand on the 14:10 page, beside Records & Log, under a neutral heading', r['recsH'] == 'Available records' and r['recs'] == ['EV_HOLD2_FOUND', 'journal'] and [x['id'] for x in HR['ev']] == ['EV_HOLD2_FOUND'], (r['recsH'], r['recs']))
+    ck('A19 the Hold 2 evidence is directly at hand on the 14:10 page, beside Records & Log, under a neutral heading', r['recsH'] == 'Available records' and r['recs'] == ['EV_HOLD2_FOUND', BRIDGE_REF, 'journal'] and [x['id'] for x in HR['ev']] == ['EV_HOLD2_FOUND', BRIDGE_REF], (r['recsH'], r['recs']))
     c0, c1 = (r['cons'] + [{}, {}])[:2]
     ck('A20 both choices are stated side by side with the approved wording', [c0.get('k'), c1.get('k')] == ['move', 'keep'] and c0['h'] == 'Move Marek' and c0['p'] == 'Hold 2 securing can continue. Sea-chest Stage 1 is preserved; Stage 2 remains unfinished today.' and c1['h'] == 'Keep the plan' and c1['p'] == 'Marek continues Sea-chest maintenance. The Hold 2 support remains not fully secured today.', r['cons'])
     ck('A21 and with the same weight: same width, same colours, same type for heading and text', c0.get('w') == c1.get('w') and c0.get('css') == c1.get('css') and c0.get('pcss') == c1.get('pcss') and c0.get('hcss') == c1.get('hcss'), r['cons'])
@@ -94,7 +95,7 @@ with sync_playwright() as p:
     pg.click('#cb .rp-recs [data-ev="EV_HOLD2_FOUND"]'); pg.wait_for_timeout(450); op = pg.evaluate("!document.getElementById('cb-doc').hidden"); pg.click('#cb-doc [data-close]'); pg.wait_for_timeout(400); n = snap(pg)
     foc = pg.evaluate("(() => { const a = document.activeElement; return a ? [!!a.closest('.rp-recs'), a.dataset.ev || null] : null; })()")
     ck('A25 the card can be read again with a change pending: it opens, and on closing the proposal, the page, the scroll position and the focus are as they were', op and n['mode'] == 'revise' and n['draft'] == m['draft'] and n['crewWhere'] == m['crewWhere'] and n['assign'] == a['assign'] and n['decision'] is None and foc == [True, 'EV_HOLD2_FOUND'] and pg.evaluate("document.querySelector('#cb').scrollTop") == s0, (op, n['draft'], foc))
-    ck('A26 reading it again is logged as a second opening and as nothing else (no decision, no new card)', n['opens'] == [['EV_HOLD2_FOUND', 'chart', 'user']] * 2 and n['decisions'] == 0 and n['held'] == a['held'], n['opens'])
+    ck('A26 reading it again is logged as a second opening and as nothing else (no decision, no new card)', n['opens'] == [['EV_HOLD2_FOUND', 'chart', 'user']] * 2 and n['decisions'] == 0 and n['held'] == a['held'] + [BRIDGE_REF], n['opens'])
     pg.click('#cb .rp-recs [data-act="journal"]'); pg.wait_for_timeout(600); jo = pg.evaluate("!document.getElementById('cb-journal').hidden"); pg.click('#cb-journal [data-jtab="work"], #cb-journal .jb-tab:not(.is-on)'); pg.wait_for_timeout(600)
     if pg.evaluate("!document.getElementById('cb-journal').hidden"): pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
     j = snap(pg)
@@ -159,7 +160,7 @@ with sync_playwright() as p:
     to_revise(pg); move_marek(pg); m = snap(pg)
     ck('Z2 [zh] 14:10 page: heading, two columns, allowance line, proposal marks', m['title'] == '重新考虑人员安排' and [c['h'] for c in m['cons']] == ['调 Marek', '保持原计划'] and m['rule'] == '这是第 23–24 天唯一的一次改派机会。' and m['quota'] == 'quota_a' and m['draft'][0][1] == '尚未确认' and m['cards']['SEA_CHEST']['status'] == '确认后：将被中断' and m['cards']['SEA_CHEST']['slots'] == ['确认后空出'] and m['recsH'] == '可查阅的记录', (m['title'], m['cons'], m['rule'], m['draft']))
     pg.click('#cb [data-act="confirm"]'); pg.wait_for_timeout(300); got = settle(pg)
-    ck('Z3 [zh] confirming gives the same settled result as English (flags, cards, persistent)', all(json.dumps(got[f], sort_keys=True) == json.dumps(BASE['A+'][f], sort_keys=True) for f in ('flags', 'cards', 'persistent')), got['flags'])
+    ck('Z3 [zh] confirming gives the same settled result as English (flags, cards, persistent)', all(json.dumps(without_bridge(got)[f], sort_keys=True) == json.dumps(BASE['A+'][f], sort_keys=True) for f in ('flags', 'cards', 'persistent')), got['flags'])
     ck('Z no page errors', not pg.errs, pg.errs); cx.close()
     br.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
