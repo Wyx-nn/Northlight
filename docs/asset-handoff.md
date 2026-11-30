@@ -90,17 +90,22 @@ x 64.5 %, the wall link `[60, 640, 300, 200]`). Reference: `tests/.out/photograp
 | 14:00 handover | `outer_d24_1400` | Wheelhouse | wheelhouse variant or `outer_handover` |
 | Engine room (Marek, sea-chest; cassette player and red thermos, NL_D24_03_012–014) | none: the hotspot dialogue `outer_d24_03_cassette` is written but no scene shows it | — | `registerScene('outer_engine_room', …)`; needs a scene and a way in, which is content work, not an asset drop |
 
-## Supplied 11-30 and not integrated
+## Supplied 11-30: what was done with each card
 
-Six of the seven cards in `evidence_day24_25` have no evidence record to be the face of. Days 24–25 file two evidence
-records only (Sam's cargo note, Marek's delayed observation); the rest of the day is results in the day log, which the
-Journal lists as reports, not cards. Showing these needs a decision, not a file.
+A report's illustration is bound in `src/art/route-outer.art.js` by what the result is:
+`VOYAGE_ROUTE_CARD_ART.outer_<name> = { src, w: 640, h: 826, previewBox: '53 24 545 761', report: { task, outcome,
+stages?, performers? } }`. It shows in that record's page of the Journal (the Journal's card-face part, "Enlarge card")
+and only on a result that matches every term. Reports stay reports: they are not in the Evidence cards view and are
+not added to the card collection. No record was created for a picture.
 
-| Card | Would belong to | Open point |
+| Card | Status | Bound to / why not |
 |---|---|---|
-| Engine log, Marek · Sea-chest · Stage 1 note | the SEA_CHEST result | reports have no card face today |
-| Offshore swell log · Day 24 · 15:30 own-ship check | the D24-SWELL result (settled 15:30) | same |
-| Passage & ETA log · Reconciled run · Day 28 target | the O24-ETA result | same; only when the review is finished; no window (DEC-02) |
-| Northlight radio log · Day 25 · 11:30 receiving call | the 11:30 radio record | same |
-| Day 24 night log · Jonas · open-water watch | nothing in the game | no such record exists |
-| F/V Northern Star · 06:30 check-in · NE of track | Northern Star's Day 24 report | **DEC-05 is not approved: this cannot be shown** |
+| Sam's cargo note | **in** | evidence `EV_D24_SAM_CARGO_NOTE` |
+| Passage & ETA log · Reconciled run · Day 28 target | **in** (`passage_review.webp`) | the `O24-ETA` result with outcome DONE ("Passage reviewed · Arrival window unavailable"). No figure and no window in the picture; Day 28 is the stated deadline. |
+| Engine log, Marek · Sea-chest · Stage 1 note | held, text only | Would fit exactly one result: SEA_CHEST still open, stage CLEAN_FILTER, by Marek, signed 14:00 (noon reassignment). The open logbook has legible entry times 15:05, 15:45, 18:00 and values ("25 mm", "24 hours") that are in no record and are later than the 14:00 signing. Needs: no legible times or values on the page. Then: `report: { task: 'SEA_CHEST', outcome: 'OPEN', stages: ['CLEAN_FILTER'], performers: ['MAREK'] }`. |
+| Offshore swell log · Day 24 · 15:30 own-ship check | held, text only | Fits the `D24-SWELL` result (Day 24, 15:30, DONE). The gauge labelled "Roll" shows a needle at about 35–40°, and the sheet has number tables; the record holds no reading ("observations are filed with their time and place"). A drawn reading would be a finding the crew did not report. Needs: needle at rest or an unreadable dial, no numbers. Then: `report: { task: 'D24-SWELL', outcome: 'DONE' }`. |
+| Northlight radio log · Day 25 · 11:30 receiving call | held, text only | Fits the Day 25 radio record when somebody held the radio. The wall clock reads about 11:55; the record's time is 11:30. Needs: the clock at 11:30 or no readable clock. The radio record is a communication record, not a task result: it needs a `radio: { contacted: true }` binding next to `report`, a few lines in `dayflow.js`, to be added with the corrected picture. |
+| Day 24 night log · Jonas · open-water watch | held | No such record exists on Day 24 or 25 (the Day 25 "Write Night Log" is the Captain's log). Nothing to bind it to without inventing a record. |
+| F/V Northern Star · 06:30 check-in · NE of track | gated | DEC-05 is not approved. Not in the repository. |
+
+The four held pictures are not in the repository.

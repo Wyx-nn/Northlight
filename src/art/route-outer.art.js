@@ -18,6 +18,10 @@
   const R = window.VOYAGE_ROUTE_CARD_ART = window.VOYAGE_ROUTE_CARD_ART || {};
   // Sam's 10:30 cargo note (artwork supplied by the product owner 11-30: crate H2-01 at the chalk line, his notebook)
   R.outer_sam_cargo_note = { src: 'assets/images/route-outer/sam_cargo_note.webp', w: 640, h: 826, previewBox: '53 24 545 761', evidence: ['EV_D24_SAM_CARGO_NOTE'] };
+  // Work-report illustrations (not evidence cards): `report` says which result a picture belongs to; dayflow.js shows it on
+  // a result that matches every term, in that record's page of the Journal only.
+  // The passage review, finished: chart, dividers, a pencilled track. No figure, no window (DEC-02).
+  R.outer_passage_review = { src: 'assets/images/route-outer/passage_review.webp', w: 640, h: 826, previewBox: '53 24 545 761', report: { task: 'O24-ETA', outcome: 'DONE' } };
 })();
 (function () {
   'use strict';

@@ -52,7 +52,8 @@
   // ids it is the face of ({ src, w, h, previewBox, evidence: [ids] }). The shared map above always wins.
   const routeArt = id => { const R = window.VOYAGE_ROUTE_CARD_ART || {}, k = Object.keys(R).find(n => Array.isArray(R[n].evidence) && R[n].evidence.includes(id)); return k ? [k, R[k]] : null; };
   const art = id => { const k = ARTMAP[id], a = k && ARTS[k]; if (a) return { key: k, src: a.src, w: a.w, h: a.h, previewBox: a.previewBox };
-    const r = routeArt(id); return r ? { key: r[0], src: r[1].src, w: r[1].w, h: r[1].h, previewBox: r[1].previewBox } : null; };
+    const R = window.VOYAGE_ROUTE_CARD_ART || {}, r = Object.prototype.hasOwnProperty.call(R, id) ? [id, R[id]] : routeArt(id);   // a route face by its own name (a report's illustration), or by the evidence it is the face of
+    return r ? { key: r[0], src: r[1].src, w: r[1].w, h: r[1].h, previewBox: r[1].previewBox } : null; };
 
   const cards = {}, order = [], listeners = [];
   let seenUpTo = 0;
@@ -324,7 +325,7 @@
   let zoomBack = null, zoomId = null, zoomAt = 0;
   function zoom(id, o) {
     o = o || {};
-    const a = art(id); zoomBack = document.activeElement; zoomId = id; zoomAt = V.log.now();
+    const a = o.art ? art(o.art) : art(id); zoomBack = document.activeElement; zoomId = id; zoomAt = V.log.now();   // o.art: the illustration of a record that is not an evidence card (the id stays the record's)
     zoomBox.innerHTML = `<div class="cz-inner"><button type="button" class="cz-x" data-czx>${esc(ui('card_close'))} ✕</button>
       ${a ? `<img class="cz-img" src="${a.src}" width="${a.w}" height="${a.h}" alt="${esc(o.title || '')}">` : `<div class="cz-plain"><span>${esc(ui('card_EVIDENCE'))}</span><b>${esc(o.title || id)}</b><i>${esc(ui('card_noart'))}</i></div>`}
       <p class="cz-cap"><b>${esc(o.title || '')}</b>${o.source ? `<span>${esc(o.source)}</span>` : ''}</p></div>`;

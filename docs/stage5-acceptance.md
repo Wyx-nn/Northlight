@@ -41,16 +41,39 @@ Numbers of the run: `tests/.out/stage5_desktop/metrics.json`.
 - A really hidden or minimised tab, a second browser window, a browser other than Chromium.
 - Anything a person perceives: sound, timing, legibility, colour.
 
-## B · Actual desktop, by a person — not done
+## B · Actual desktop, by the product owner — not done yet
 
-No real desktop was available to this session. Nothing below has been verified; it is the list to walk through
-(about 15 minutes, Chrome or Edge, `python -m http.server 8000`, then `http://127.0.0.1:8000/`).
+Nothing below has been verified on a real screen, with the production fonts or by ear.
+
+### Launch
+
+```sh
+cd Northlight && git checkout feature/phase-4-2-day24-day25 && python -m http.server 8000 --bind 127.0.0.1
+```
+
+| | Address |
+|---|---|
+| Normal game (no saving, as players get it today) | `http://127.0.0.1:8000/` |
+| With Save, Continue and New Game | `http://127.0.0.1:8000/?save=1` |
+| Chinese | add `#zh` (for example `http://127.0.0.1:8000/?save=1#zh`) |
+
+Existing entry points that help (nothing was added for this review):
+
+- `?start=<scene id>` starts at a scene: `?start=d23_bridge` is the Day 23 wheelhouse at 08:30 (no Prologue). A whole
+  voyage begun this way was not run in the tests; the tested path starts at the Prologue.
+- Settings (the gear) → Facilitator tools → Test mode: chapter start and the decision trace.
+- Days 24–25 exist only after a real Day 23 with Outer Pelagic chosen (`?start=d24_outer` shows the preview card, by
+  design). The quick way back in: play once with `?save=1`; afterwards **Continue** returns to the last marker
+  (Day 24 opening, the 09:00 board, noon, Day 25 opening, …). Chrome or Edge.
+
+### Checklist (about 15 minutes)
 
 1. Window maximised and in full screen (F11): no page scrollbar; the top bar and the scene fit.
-2. Fonts: headings in Alegreya, body in Atkinson Hyperlegible; Chinese (`#zh`) readable; no clipped label on the boards.
+2. Fonts: headings in Alegreya, body in Atkinson Hyperlegible; Chinese readable; no clipped label on the boards.
 3. Sound on: engine and sea ambience, the voiced lines of the Prologue and Day 23, no clicks or overlap at scene changes.
 4. Day 23: Sam on the foredeck → the camera topic; "The Morning Watch"; the Mess wall shows it.
-5. Day 24 on Outer Pelagic: board, 10:30, noon, results, dusk; Journal → Today's Work shows Day 24.
+5. Day 24 on Outer Pelagic: board, 10:30, noon, results, dusk; Journal → Today's Work shows Day 24; Records & Log →
+   the passage review shows its picture, Sam's cargo note its card.
 6. Day 25: the mandatory assignment, the 11:30 call, the Captain's log.
 7. With `?save=1`: close the browser mid-day, Continue; then New Game. Open the same address in a second tab and
    continue there: the first tab says it is no longer saving.

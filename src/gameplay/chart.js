@@ -1904,7 +1904,12 @@
       const doc = x.doc ? `<h3 class="jr-bh">${esc(t('jr_says'))}</h3><div class="jr-doc note--${esc(x.doc.style || 'log')}"><div class="note-head">${esc(x.doc.heading || '')}</div><p class="note-text">${esc(x.doc.text || '')}</p></div>` : '';
       const lines = (x.lines || []).length ? `<ul class="jr-plain">${x.lines.map(l => `<li>${l.b ? `<b>${esc(l.b)}</b>` + (l.t ? ' · ' : '') : ''}${esc(l.t || '')}</li>`).join('')}</ul>` : '';
       const att = (x.attached || []).length ? `<h3 class="jr-bh">${esc(t('jr_attached'))}</h3><div class="jr-att">${x.attached.map(a => `<button type="button" class="cb-ev-chip" data-jrec="${esc(a.id)}">${esc(a.title)}</button>`).join('')}</div>` : '';
-      return head + doc + lines + att;
+      // [11-30] The record's picture, with the Journal's own card-face part. Evidence: its card face (list view; in the
+      // card view it is already selected on the left). A work report or a communication record: the illustration the
+      // provider bound to THIS record (x.face), never shown among the evidence cards.
+      const a = Cards ? (x.face ? Cards.art(x.face) : r.kind === 'EVIDENCE' ? Cards.art(r.id) : null) : null, inGrid = J.view === 'cards' && r.kind === 'EVIDENCE';
+      const face = a && !inGrid ? `<button type="button" class="jr-face" data-jcard="${esc(r.id)}" aria-label="${esc(t('jr_enlarge'))}: ${esc(r.title)}">${journalPreview(a)}<span>${esc(t('jr_enlarge'))}</span></button>` : '';
+      return face ? `${head}<div class="jr-evrow">${face}<div class="jr-evtext">${doc}${lines}${att}</div></div>` : head + doc + lines + att;
     }
     return withDay(r.day, () => {
       const tags = `<div class="jr-tags">${r.cat ? catTag(r.cat) : kindTag(r)}${(r.cat ? r.sec || [] : []).map(k => catTag(k, true)).join('')}</div>`;
@@ -2075,7 +2080,7 @@
     if ((n = q('[data-jview]'))) { J.view = n.dataset.jview === 'cards' ? 'cards' : 'list'; J.edit = null; J.exit = 'view_change'; log('journal_view', { view: J.view }); return renderJournal(`[data-jview="${J.view}"]`); }
     if ((n = q('[data-jcard]'))) { const id = n.dataset.jcard, rec = allRecords().find(x => x.id === id);
       const src = rec && !rec.ext ? withDay(rec.day, () => { const ev = D.evidence.find(x => x.id === id); return ev ? foundWhere(ev) : ''; }) : '';
-      if (JS) JS.attachments++; return Cards.zoom(id, { title: rec ? rec.title : id, source: src, via: 'journal' }); }
+      if (JS) JS.attachments++; return Cards.zoom(id, { title: rec ? rec.title : id, source: src, via: 'journal', art: rec && rec.ext && rec.ext.face ? rec.ext.face : null }); }
     if ((n = q('[data-jh2]'))) { if (JS) JS.attachments++; return openH2(n.dataset.jh2, 'journal'); }
     if ((n = q('[data-jrec]'))) return selectRecord(n.dataset.jrec, e.detail === 0 ? 'keyboard' : (e.pointerType === 'touch' || e.pointerType === 'pen') ? e.pointerType : 'mouse');
     if ((n = q('[data-jread]'))) {

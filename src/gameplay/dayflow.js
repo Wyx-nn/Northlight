@@ -342,6 +342,14 @@
   const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; return Object.assign({ id }, N[id], z); };
   const JCAT = { HOLD2: 'cargo', SEA_CHEST: 'eng', 'O24-ETA': 'route', 'D24-SWELL': 'weather', 'O25-RECV': 'route' };
   const names = list => (list || []).map(crewName).join(zh() ? '、' : ', ');
+  /* A report's illustration: the route's art file may bind a picture to a result by what the result IS
+     (`report: { task, outcome, stages?, performers? }` on its VOYAGE_ROUTE_CARD_ART entry). It is shown only on a result
+     that matches every term given, so a picture never claims a completion, a stage or a person the record does not. */
+  const sameList = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+  function reportFace(r) {
+    const R = window.VOYAGE_ROUTE_CARD_ART || {};
+    return Object.keys(R).find(k => { const w = R[k].report; return !!w && w.task === r.task && w.outcome === r.outcome && (!w.stages || sameList(w.stages, r.stages || [])) && (!w.performers || sameList(w.performers, r.performers || [])); }) || null;
+  }
   function journalGroups() { const v = K.playerView(); return !v ? [] : Object.keys(v.daylog || {}).map(Number).sort((a, b) => b - a).map(n => ({ key: 'c' + n, label: tx('jr_day', { n }) })); }
   function journalRecords() {
     const v = K.playerView(); if (!v) return [];
@@ -364,7 +372,7 @@
         (v.commitments || []).filter(c => c.source && c.source.day === n && PJ('commit_' + c.id)).forEach(c => push({ id: key + ':com:' + c.id, kind: 'COMMIT', cat: 'route', ship: R.time, title: PJ('commit_' + c.id), ext: { lines: [{ b: tx('jr_made_by'), t: crewName(c.source.by) }, { t: tx('jr_pending') }] } })); }
       (L.results || []).forEach(r => push({ id: key + ':res:' + r.task + ':' + r.time, kind: 'REPORT', cat: JCAT[r.task] || null, ship: r.time, title: (PJ('task_' + r.task) || r.task) + ' · ' + tx('jr_out_' + r.outcome),
         ext: { lines: [{ b: tx('jr_by'), t: names(r.performers) || '—' }, { t: PJ('res_' + r.task + '_' + r.outcome + '_d' + n) || PJ('res_' + r.task + '_' + r.outcome) }].filter(l => l.t),
-          attached: (r.observed || []).map(id => ({ id, title: evTitle(id) })) } }));
+          attached: (r.observed || []).map(id => ({ id, title: evTitle(id) })), face: reportFace(r) } }));
       rs.map((r, i) => [r, i]).sort((a, b) => (a[0].ship < b[0].ship ? -1 : a[0].ship > b[0].ship ? 1 : a[1] - b[1])).forEach(x => out.push(x[0]));
     });
     return out;
