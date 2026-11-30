@@ -202,8 +202,10 @@
   /* ── Conditions and actions ─────────────────────────────────────────── */
   // A condition is a flag name, or 'card:ID' (the Captain holds that card; see cards.js), optionally negated with '!'.
   // [v0.9.1] card conditions let lines name the crew member's actual report (e.g. card:EV_RADIO_CLAIRE).
-  const Conditions = { card: () => false };
-  const holds = c => (c.startsWith('card:') ? !!Conditions.card(c.slice(5)) : !!State.flags[c]);
+  // [4.2] 'state:NAME' or 'state:NAME=VALUE' asks a named, read-only selector over the player's view of the Campaign State
+  // (src/gameplay/dayflow.js; a fixed table of names, no expressions). Until that script sets it, every such condition is false.
+  const Conditions = { card: () => false, state: () => false };
+  const holds = c => (c.startsWith('card:') ? !!Conditions.card(c.slice(5)) : c.startsWith('state:') ? !!Conditions.state(c.slice(6)) : !!State.flags[c]);
   function test(cond) {
     if (!cond) return true;
     return [].concat(cond).every(c => (c[0] === '!' ? !holds(c.slice(1)) : holds(c)));
@@ -1768,6 +1770,9 @@
 
   // End of a chapter in the combined build: let the scene breathe, then record the chapter's summary.
   // No prompt is shown; the next chapter's own title card says where and when the story picks up.
+  // [4.2] { chapterBegin: '<id>' }: play goes on after a chapter's end card (Day 23's end card leaves the game "ended": no
+  // hotspots, no idle hints, no save at rest). A scene that continues the voyage says so once, in its entry list.
+  registerAction('chapterBegin', id => { if (!State.ended) return; State.ended = false; State.sceneT = Log.now(); Log.log('chapter_begin', { id: typeof id === 'string' ? id : null }); });
   registerAction('chapterEnd', async o => {
     o = o || {};
     await sleep(D(o.lingerMs || 3000));

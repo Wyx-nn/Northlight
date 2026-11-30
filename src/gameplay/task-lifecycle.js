@@ -90,7 +90,7 @@
     Object.keys(defs).forEach(id => {
       const d = defs[id], r = isObj(d) ? d.requirements : null, no = why => rejected.push({ task_id: id, reason: why });
       if (!isObj(d) || d.id !== id || !str(id)) return no('MALFORMED');
-      if (own(state.cores, id) || own(state.daily, id)) return no('ID_IN_USE');                  // never a way to reopen yesterday's record
+      if (own(state.cores, id) || own(state.daily, id) || own(state.ops || {}, id)) return no('ID_IN_USE');                  // never a way to reopen yesterday's record
       if (!Number.isInteger(d.day)) return no('NO_DAY');
       if (d.day !== day) return;                                                                 // approved, but for another day: simply not today's work
       if (!isObj(r) || !Number.isInteger(r.capacity) || r.capacity < 1 || !isObj(r.qualified) || !Object.keys(r.qualified).length) return no('MALFORMED');
@@ -126,6 +126,12 @@
     Object.values(state.daily).forEach(d => {
       if (d.day === day && d.final !== true && d.closed !== true) work[d.id] = { task_id: d.id, kind: 'DAILY', source: 'DAY_RECORD', core_id: null, day, requirements: clone(d.requirements), first_available_day: day, mandatory_day: null, due: null, remaining: [], required_remaining: [], optional_available: [], done: [] };
       else unavailable[d.id] = 'DAILY_TASK_CLOSED';
+    });
+    // [4.2] Operational tasks the state carries (campaign-state.js OPS_DEFS: O24-ETA, D24-SWELL, O25-RECV): open, and
+    // today within their days. A finished or expired one is history, like a closed Daily Task.
+    Object.values(state.ops || {}).forEach(o => {
+      if (o.status === 'OPEN' && o.day <= day && o.last_day >= day) work[o.id] = { task_id: o.id, kind: 'OPERATIONAL', source: 'APPROVED_DAY_TASK', core_id: null, day: o.day, requirements: clone(o.requirements), first_available_day: o.day, mandatory_day: null, due: null, remaining: [], required_remaining: [], optional_available: [], done: [], carried: o.day < day };
+      else unavailable[o.id] = o.status === 'DONE' ? 'TASK_DONE' : o.status === 'EXPIRED' ? 'TASK_EXPIRED' : 'NOT_TODAY';
     });
     const dt = dayTasks(state, ctx); Object.assign(work, dt.good);
     return { day, work, unavailable, rejected: dt.rejected };
@@ -201,7 +207,11 @@
       teams[t] = { planned, already_dispatched: already, team, capacity: task.requirements.capacity, stages_team_can_do: st.can, stages_team_cannot_do: st.cannot };
       const p = teamProblem(task, team); if (p) errors.push({ code: p.code, crew: null, task: t, detail: p.detail });
     });
-    return out(!errors.length, errors, { day, assignments: list, teams,
+    // [4.2] Day 25 Mandatory Assignment Enforcement (approved 2026-11-23): see lockState() below.
+    const lock = lockIn(state, cat), mk = byCrew[K.TOOL_SPECIALIST] || null;
+    if (lock.state !== 'FREE' && !today(state, K.TOOL_SPECIALIST).primary_used && !lock.due.includes(mk))
+      errors.push({ code: lock.state === 'LOCKED_SINGLE' ? 'MANDATORY_ASSIGNMENT_REQUIRED' : 'MANDATORY_CHOICE_REQUIRED', crew: K.TOOL_SPECIALIST, task: lock.state === 'LOCKED_SINGLE' ? lock.due[0] : null, detail: lock.due.join(',') });
+    return out(!errors.length, errors, { day, assignments: list, teams, lock,
       free: Object.keys(state.crew).filter(c => state.crew[c].assignable && !today(state, c).primary_used && !byCrew[c]) });
   }
   // The plan as today's DRAFT on a copy of the state. Nothing is dispatched: primary assignments, current tasks, Cores,
@@ -209,16 +219,31 @@
   function draftState(state, plan, ctx) {
     const v = validatePlan(state, plan, ctx);
     if (!v.ok) return { ok: false, reason: v.reason, errors: v.errors, state: null };
-    const missing = v.assignments.filter(a => !own(state.cores, a.task) && !own(state.daily, a.task));
+    const missing = v.assignments.filter(a => !own(state.cores, a.task) && !own(state.daily, a.task) && !own(state.ops || {}, a.task));
     if (missing.length) return { ok: false, reason: 'DAY_TASK_RECORD_MISSING', errors: missing.map(a => ({ code: 'DAY_TASK_RECORD_MISSING', crew: a.crew, task: a.task, detail: null })), state: null };
     const next = clone(state), q = qualifications(state, ctx), d = String(v.day);
     Object.keys(next.crew).forEach(c => { const x = next.crew[c].days[d], a = v.assignments.find(y => y.crew === c);
-      x.qualified_for = q[c].filter(t => own(state.cores, t) || own(state.daily, t));
+      x.qualified_for = q[c].filter(t => own(state.cores, t) || own(state.daily, t) || own(state.ops || {}, t));
       if (!x.primary_used) x.draft_task = a ? a.task : null; });
     const chk = K.validate(next);
     if (!chk.ok) return { ok: false, reason: 'INVALID_RESULT', errors: chk.errors.slice(0, 8).map(e => ({ code: 'INVALID_RESULT', crew: null, task: null, detail: e })), state: null };
     return { ok: true, reason: null, errors: [], state: next };
   }
+  /* [4.2] Day 25 Mandatory Assignment Enforcement. Shared by both routes; the route is never read.
+       An inherited Core that is still OPEN on its mandatory day (first day + 2) takes the tool specialist's primary
+       assignment that day:
+         FREE                no such Core: Marek may take any approved work he is qualified for, or stay in Reserve
+         LOCKED_SINGLE       one: Marek's assignment today is that Core
+         LOCKED_DUAL_CHOOSE  two: the Captain chooses which one Marek takes; there is no default and no ranking here.
+                             The other stays open and overdue.
+       It enforces the ASSIGNMENT only. Nothing is completed, resolved, penalised or failed by it: what the work achieves
+       is settled from the stages actually done. A legacy-excluded Core is not part of it. Cores whose mandatory day
+       has passed (overdue) stay in the list for as long as they are open. */
+  function lockIn(state, cat) {
+    const day = cat.day, due = Object.values(cat.work).filter(w => w.kind === 'CORE' && Number.isInteger(w.mandatory_day) && w.mandatory_day <= day && own(w.requirements.qualified || {}, K.TOOL_SPECIALIST)).map(w => w.task_id);
+    return { state: !due.length ? 'FREE' : due.length === 1 ? 'LOCKED_SINGLE' : 'LOCKED_DUAL_CHOOSE', due, crew: K.TOOL_SPECIALIST };
+  }
+  function lockState(state, ctx) { const bad = entry(state); if (bad) return { state: 'FREE', due: [], crew: K.TOOL_SPECIALIST, reason: bad.reason }; return lockIn(state, catalog(state, ctx)); }
   // Would moving this person, already dispatched today, to another task be legal, and would it use the allowance?
   function checkReassignment(state, move, ctx) {
     const no = (reason, detail) => ({ ok: false, reason, detail: detail || null, from: null, to: null, uses_allowance: false });
@@ -250,10 +275,10 @@
         offered_stages: w.kind === 'CORE' ? (shown[w.task_id] || []).slice() : [],
         optional_stages: w.optional_available.slice(),   // optional work whose prerequisites already hold (observed, earlier stages done); never owed
         done_stages: w.done.slice(), requirements: clone(w.requirements) })),
-      closed: a.unavailable.filter(u => u.reason !== 'LEGACY_EXCLUDED'),
+      closed: a.unavailable.filter(u => u.reason !== 'LEGACY_EXCLUDED'), lock: lockState(state, ctx),
       commitments: a.commitments, reassignment: a.reassignment,
       crew: Object.keys(state.crew).map(c => ({ id: c, assignable: state.crew[c].assignable, primary_used_today: !!today(state, c).primary_used, current_task: today(state, c).current_task || null, draft_task: today(state, c).draft_task || null, qualified_for: q[c] })) };
   }
 
-  window.VoyageTasks = { DAY_TASK_DEFS: clone(DAY_TASK_DEFS), STAGE_PERFORMERS: clone(STAGE_PERFORMERS), availableWork, qualifications, eligibility, validatePlan, draftState, checkReassignment, planningView };
+  window.VoyageTasks = { DAY_TASK_DEFS: clone(DAY_TASK_DEFS), STAGE_PERFORMERS: clone(STAGE_PERFORMERS), availableWork, qualifications, eligibility, validatePlan, draftState, checkReassignment, planningView, lockState };
 })();

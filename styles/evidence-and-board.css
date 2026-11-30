@@ -156,3 +156,12 @@ svg.jr-preview { display: block; }
   background: #f6e7bf; color: #18272d; border: 2px solid #e0a83c; box-shadow: 0 8px 18px -8px #000; text-align: center; font: 700 max(13px, calc(var(--u, 1px) * 14))/1.25 var(--f-body); letter-spacing: 0; }
 .hs-chip.is-above { bottom: calc(100% + 10px); } .hs-chip.is-below { top: calc(100% + 10px); }
 .hs-chip.is-left { left: 0; transform: none; } .hs-chip.is-right { left: auto; right: 0; transform: none; }
+
+/* ── [4.2] Days 24–25: the shared Today's Work board and result page (src/gameplay/dayflow.js). It reuses the Day 23
+   board's classes; only what is new is styled here. ── */
+.db .db-notice { margin: 0 0 14px; }
+.db .db-notice p { margin: 0; }
+.db .db-choose { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.db .db-lock { font-weight: 700; }
+.db .cb-tasks.db-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
+.db .cb-tasks.db-results .cb-desc { margin-top: 6px; }

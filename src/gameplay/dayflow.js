@@ -1,0 +1,244 @@
+/* dayflow.js */
+/*
+ * Northlight — Days 24–25: what connects the scenes to the Campaign State (Phase 4.2). Shared, route-independent code.
+ * Loaded after campaign-state.js and task-lifecycle.js. It holds NO gameplay state: everything it shows is read from
+ * VoyageCampaign (playerView / active) and VoyageTasks, and everything it changes goes through one of the three
+ * commands commitDispatch / commitSettlement / commitAdvance. Rules live there, never here.
+ *
+ * 1. NARRATIVE SELECTORS   Voyage.conditions.state: a line or an action may carry `if: 'state:<name>'` or
+ *    `'state:<name>=<value>'` (engine.js, "Conditions and actions"). A fixed table of names over the PLAYER'S view: no
+ *    expressions, no hidden world, nothing is changed or triggered by asking. Names (SEL below):
+ *      day                 24 | 25
+ *      h2 / h2e            Hold 2 now / when today began: NOT_INSPECTED | INSPECTED_UNRESOLVED | TOOL_SECURED_RESOLVED
+ *      sc / sce            sea-chest now / when today began: RESOLVED | OPEN
+ *      sc1 / sc1e          the filter stage is done now / was done when today began (true when asked without a value)
+ *      h2sam               Sam is a recorded performer of the Hold 2 inspection
+ *      reassign            the one reassignment is still available today
+ *      maint               CLEARED (both inherited Cores resolved) | BACKLOG
+ *      eta                 RECONCILED (work done AND an approved window: never today, DEC-02) | LOGGED | OPEN
+ *      lock                FREE | LOCKED_SINGLE | LOCKED_DUAL_CHOOSE          lockdue.<TASK>   that Core is due today
+ *      dispatched / settled                 today's 09:00 plan is confirmed / today's work is settled
+ *      on.<CREW>           the task that person was sent to today, or RESERVE
+ *      team.<TASK>         today's team on it, crew ids joined by '+' in roster order (CAPTAIN+SAM), or NONE
+ *      res.<TASK>          today's settled outcome for it: RESOLVED | OPEN | DONE | NONE
+ *      did.<TASK>.<STAGE>  that stage was done in today's settlement
+ *      by.<TASK>           who performed an operational task today (CLAIRE | CAPTAIN | SAM), or NONE
+ * 2. ACTIONS (scene lists)
+ *      { dayBoard: { opportunity: 'morning', when, title, sub, confirm, cards: { TASK: [{ if, title, body }] }, lock: {...} } }
+ *                          the Today's Work board. The scene supplies ids of its own texts (content `prompts`); the board
+ *                          shows the work VoyageTasks.planningView offers and commits through commitDispatch. If today's
+ *                          dispatch is already in the ledger (a resume after it), the action does nothing.
+ *      { daySettle: 'afternoon' }           commitSettlement, once
+ *      { dayReport: { title, cards: { 'TASK:OUTCOME': promptId }, none, go } }   the day's results, read from the day log
+ *      { dayAdvance: true }                 commitAdvance, once
+ *    Each of the three commands is idempotent in the controller, so a list re-run after a reload repeats nothing.
+ * 3. LOG   Additive events only: day_board_open, day_assign, day_unassign, day_refused, day_dispatch (with txn),
+ *    day_settle (with txn), day_advance (with txn), day_report_open. No state and no hidden value.
+ */
+(function () {
+  'use strict';
+  const V = window.Voyage, K = window.VoyageCampaign, T = window.VoyageTasks;
+  if (!V || !K || !T) return;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const zh = () => V.settings.lang !== 'en';
+  const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+  /* ── 1 · selectors ─────────────────────────────────────────────────────────────────────────────── */
+  const core = (v, id) => (v.cores || []).find(c => c.id === id) || null;
+  const log = v => (v.daylog || {})[String(v.day)] || null;
+  const entry = v => (log(v) || {}).entry || {};
+  const h2 = v => { const c = core(v, 'HOLD2'); return c && c.resolved === true ? 'TOOL_SECURED_RESOLVED' : v.knowledge.hold2.inspected === true ? 'INSPECTED_UNRESOLVED' : 'NOT_INSPECTED'; };
+  const scRes = v => { const c = core(v, 'SEA_CHEST'); return !!(c && c.resolved === true); };
+  const sc1 = v => { const c = core(v, 'SEA_CHEST'); return !!(c && c.done.some(s => s.id === 'CLEAN_FILTER')); };
+  const taskOf = (v, crew) => { const c = v.crew[crew]; if (!c || !c.today) return null; return c.today.current_task || c.today.confirmed_task || null; };
+  const team = (v, task) => Object.keys(v.crew).filter(c => taskOf(v, c) === task);
+  const result = (v, task) => ((log(v) || {}).results || []).find(r => r.task === task) || null;
+  const lockNow = () => { const a = K.active(); return a ? T.lockState(a) : { state: 'FREE', due: [] }; };
+  const SEL = {
+    day: v => String(v.day),
+    h2, h2e: v => entry(v).h2 || 'NOT_INSPECTED',
+    sc: v => (scRes(v) ? 'RESOLVED' : 'OPEN'), sce: v => (entry(v).sc_resolved ? 'RESOLVED' : 'OPEN'),
+    sc1, sc1e: v => !!entry(v).sc_stage1,
+    h2sam: v => { const c = core(v, 'HOLD2'); return !!(c && c.done.some(s => s.id === 'INSPECT_SUPPORTS' && s.performers.includes('SAM'))); },
+    reassign: v => { const r = v.reassignment; return r.used === false && v.day >= r.first_day && v.day <= r.last_day; },
+    maint: v => (h2(v) === 'TOOL_SECURED_RESOLVED' && scRes(v) ? 'CLEARED' : 'BACKLOG'),
+    eta: v => { const o = (v.ops || {})['O24-ETA']; return !o || o.status !== 'DONE' ? 'OPEN' : o.result && o.result.window != null ? 'RECONCILED' : 'LOGGED'; },
+    lock: () => lockNow().state,
+    lockdue: (v, a) => lockNow().due.includes(a[0]),
+    dispatched: v => !!(log(v) && log(v).dispatch), settled: v => !!(log(v) && log(v).settled),
+    on: (v, a) => (log(v) && log(v).dispatch ? (taskOf(v, a[0]) || 'RESERVE') : 'NONE'),
+    team: (v, a) => team(v, a[0]).join('+') || 'NONE',
+    res: (v, a) => (result(v, a[0]) || { outcome: 'NONE' }).outcome,
+    did: (v, a) => !!(result(v, a[0]) && result(v, a[0]).stages.includes(a[1])),
+    by: (v, a) => ((result(v, a[0]) || {}).performers || [])[0] || 'NONE'
+  };
+  function select(expr) {
+    const v = K.playerView(); if (!v || typeof expr !== 'string') return false;
+    const eq = expr.indexOf('='), name = eq < 0 ? expr : expr.slice(0, eq), want = eq < 0 ? null : expr.slice(eq + 1), parts = name.split('.');
+    if (!own(SEL, parts[0])) { console.warn('[dayflow] unknown selector', expr); return false; }
+    let got; try { got = SEL[parts[0]](v, parts.slice(1)); } catch (x) { return false; }
+    return want == null ? got === true : String(got) === want;
+  }
+  V.conditions.state = select;
+
+  /* ── texts: shared labels here (both languages); a scene's own texts by id from content `prompts` ─── */
+  const TXT = {
+    en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'asleep after the night watch', take_off: 'Take {name} off this task',
+      at_task: '→ {task}', no_one: 'No one on this yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
+      sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.',
+      NOT_QUALIFIED: '{name} is not qualified for this work.', CAPACITY_EXCEEDED: 'This task has no place left.', NEEDS_ONE_OF_UNMET: 'This team cannot start the work: it needs {who}.', SPECIALIST_REQUIRED: 'The work that is left here needs {who}.',
+      PRIMARY_ASSIGNMENT_USED: '{name} already has today’s primary task.', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek’s place on this task is fixed today.', MANDATORY_CHOICE_REQUIRED: 'Choose which task Marek takes first.', REFUSED: 'That assignment is not possible.' },
+    zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '值完夜班在睡觉', take_off: '把 {name} 从这项任务撤下',
+      at_task: '→ {task}', no_one: '还没有人去。', room: '还可以再去一个人。', locked: '今天必须安排', choose: '请选一项',
+      sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。',
+      NOT_QUALIFIED: '{name} 做不了这项工作。', CAPACITY_EXCEEDED: '这项任务没有空位了。', NEEDS_ONE_OF_UNMET: '这几个人开不了工：需要 {who}。', SPECIALIST_REQUIRED: '剩下的工作需要 {who}。',
+      PRIMARY_ASSIGNMENT_USED: '{name} 今天已经有主要任务了。', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek 今天必须留在这项任务上。', MANDATORY_CHOICE_REQUIRED: '请先选 Marek 今天做哪一项。', REFUSED: '不能这样安排。' }
+  };
+  const tx = (k, vars) => { let s = (zh() && TXT.zh[k]) || TXT.en[k] || k; Object.keys(vars || {}).forEach(n => { s = s.replace('{' + n + '}', vars[n]); }); return s; };
+  // a scene's own text, by its id in content `prompts` (route files own theirs)
+  const P = id => { if (!id) return ''; const z = zh() && V.i18n.zh && V.i18n.zh.prompts ? V.i18n.zh.prompts[id] : null; return z || (V.content.prompts || {})[id] || ''; };
+  const CREW = () => ((V.content.days || {}).d23 || {}).crew || [];
+  const crewDef = id => CREW().find(c => c.id === id) || { id, name: id, color: '#999', role: '' };
+  const crewName = id => crewDef(id).name;
+  const crewRole = id => { const z = zh() && V.i18n.zh && V.i18n.zh.days && V.i18n.zh.days.d23 && V.i18n.zh.days.d23.crew ? V.i18n.zh.days.d23.crew[id] : null; return (z && z.role) || crewDef(id).role || ''; };
+  const glyph = c => `<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="14" r="8" fill="${c.color}"/><path d="M5,40 Q6,24 20,23 Q34,24 35,40 Z" fill="${c.color}"/></svg>`;
+  const pick = list => (list || []).find(x => !x.if || V.test(x.if)) || null;      // the first variant whose condition holds
+
+  /* ── 2 · the board ─────────────────────────────────────────────────────────────────────────────── */
+  let host = null;
+  function mount() {
+    if (host) return host;
+    host = document.createElement('div'); host.className = 'cb db'; host.id = 'db'; host.hidden = true;
+    host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true'); host.setAttribute('aria-labelledby', 'db-title'); host.dataset.paper = '1'; host.dataset.mode = 'plan';
+    const cb = document.getElementById('cb'); (cb && cb.parentNode ? cb.parentNode : document.body).appendChild(host);
+    return host;
+  }
+  function place() {
+    const h = document.getElementById('hud'), b = h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom + 6)) : 0;
+    document.documentElement.style.setProperty('--hud-b', b + 'px'); if (h) h.classList.add('jb-over');
+  }
+  const unplace = () => { const h = document.getElementById('hud'); if (h && document.getElementById('cb') && document.getElementById('cb').hidden) h.classList.remove('jb-over'); };
+
+  function openBoard(cfg) {
+    return new Promise(resolve => {
+      const el = mount(), B = { plan: {}, sel: null, msg: null, busy: false, opened: performance.now() };
+      const state = () => K.active(), pv = () => T.planningView(state());
+      const lock = pv().lock;
+      if (lock.state === 'LOCKED_SINGLE') B.plan[lock.crew] = lock.due[0];                 // the assignment is made for the Captain; confirming dispatches it
+      const assignments = () => Object.keys(B.plan).map(c => ({ crew: c, task: B.plan[c] }));
+      const check = () => T.validatePlan(state(), { day: state().voyage.day, assignments: assignments() });
+      const lockedCrew = c => lock.state !== 'FREE' && c === lock.crew;
+      const refusal = e => tx(own(TXT.en, e.code) ? e.code : 'REFUSED', { name: e.crew ? crewName(e.crew) : '', who: String(e.detail || '').split(',').map(crewName).join(' / ') });
+      function tryAssign(c, task) {
+        const prev = B.plan[c]; B.plan[c] = task;
+        const v = check(), bad = v.errors.filter(e => (e.crew === c && e.task === task) || (e.crew == null && e.task === task));
+        if (bad.length) { if (prev) B.plan[c] = prev; else delete B.plan[c]; B.msg = { task, text: refusal(Object.assign({}, bad[0], { crew: c })) }; V.log.log('day_refused', { crew: c, task, reason: bad[0].code }); return false; }
+        B.msg = null; V.log.log('day_assign', { crew: c, task, from: prev || null }); return true;
+      }
+      function render() {
+        const view = pv(), v = check(), cards = cfg.cards || {};
+        const chip = (c, fixed) => { const d = crewDef(c); return `<span class="cb-chip${fixed ? ' is-locked' : ''}" style="--c:${d.color}">${glyph(d)}<span>${esc(d.name)}</span>${fixed ? '' : `<button type="button" class="cb-x" data-remove="${c}" aria-label="${esc(tx('take_off', { name: d.name }))}">×</button>`}</span>`; };
+        const tasks = view.work.map(w => {
+          const card = pick(cards[w.task_id]) || {}, on = Object.keys(B.plan).filter(c => B.plan[c] === w.task_id), cap = w.requirements.capacity, due = lock.due.includes(w.task_id);
+          let slots = '';
+          for (let i = 0; i < cap; i++) slots += on[i] ? `<div class="cb-slot is-filled${lockedCrew(on[i]) && lock.state === 'LOCKED_SINGLE' ? ' is-locked' : ''}" data-task="${esc(w.task_id)}" data-slot="${i}">${chip(on[i], lockedCrew(on[i]) && lock.state === 'LOCKED_SINGLE')}</div>`
+            : `<button type="button" class="cb-slot is-open" data-task="${esc(w.task_id)}" data-slot="${i}" aria-label="${esc(tx('add'))}"><span>${esc(tx('add'))}</span></button>`;
+          const note = due ? `<p class="cb-meta db-lock">${esc(tx('locked'))}${lock.state === 'LOCKED_DUAL_CHOOSE' ? ' · ' + esc(tx('choose')) : ''}</p>` : '';
+          const why = B.msg && B.msg.task === w.task_id ? `<p class="cb-why" role="status">${esc(B.msg.text)}</p>` : '';
+          const count = !on.length ? `<p class="cb-none"><b>${esc(tx('no_one'))}</b></p>` : cap > 1 && on.length < cap ? `<p class="cb-meta">${esc(tx('room'))}</p>` : '';
+          return `<article class="cb-task${due ? ' is-target' : ''}" data-task-card="${esc(w.task_id)}">
+            <div class="cb-task-top"><div><h3>${esc(P(card.title) || w.task_id)}</h3></div><span class="cb-status ${on.length ? 's-ok' : 's-none'}">${esc(on.length ? (zh() ? '已安排' : 'Assigned') : (zh() ? '未安排' : 'Unassigned'))}</span></div>
+            <p class="cb-desc">${esc(P(card.body))}</p>${note}<div class="cb-slots">${slots}</div>${count}${why}</article>`;
+        }).join('');
+        const L = cfg.lock || {}, notice = lock.state === 'LOCKED_SINGLE' ? `<p class="jb-box db-notice" data-lock="single">${esc(P(L.single))}</p>`
+          : lock.state === 'LOCKED_DUAL_CHOOSE' ? `<div class="jb-box db-notice" data-lock="dual"><p>${esc(P(L.dual))}</p><div class="db-choose">${lock.due.map(id => `<button type="button" class="cb-btn${B.plan[lock.crew] === id ? ' primary' : ' ghost'}" data-choose="${esc(id)}" aria-pressed="${B.plan[lock.crew] === id}">${esc(P((L.choose || {})[id]) || id)}</button>`).join('')}</div></div>` : '';
+        const crew = view.crew.filter(c => c.assignable).map(c => { const d = crewDef(c.id), at = B.plan[c.id], fixed = lockedCrew(c.id), card = at ? pick(cards[at]) || {} : null;
+          const where = at ? tx('at_task', { task: P(card.title) || at }) : tx('free');
+          return `<button type="button" class="cb-crew${B.sel === c.id ? ' is-sel' : ''}${fixed ? '' : ' is-movable'}${at ? ' is-placed' : ''} s-${at ? 'plan' : 'avail'}" data-crew="${c.id}" style="--c:${d.color}" ${fixed ? 'aria-disabled="true"' : ''} aria-pressed="${B.sel === c.id}">
+            <span class="cb-crew-pic" aria-hidden="true">${glyph(d)}</span><span class="cb-crew-body"><b class="cb-crew-n">${esc(d.name)}</b><span class="cb-crew-tags">${String(crewRole(c.id)).split(/\s*·\s*/).filter(Boolean).map(x => `<i>${esc(x)}</i>`).join('')}</span></span><span class="cb-crew-where">${esc(where)}</span></button>`; }).join('');
+        const off = view.crew.filter(c => !c.assignable).map(c => `<p class="jb-off"><b>${esc(crewName(c.id))}</b> · ${esc(tx('off_duty'))} · ${esc(tx('off_line'))}</p>`).join('');
+        const first = v.errors[0], foot = B.sel ? tx('sel', { name: crewName(B.sel) }) : first && /^MANDATORY/.test(first.code) ? tx(first.code) : '';
+        el.innerHTML = `<div class="jb">
+          <nav class="jb-tabs" aria-label="${esc(tx('tab'))}"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('tab'))}</button></nav>
+          <div class="jb-frame"><div class="jb-paper">
+            <section class="jb-left">
+              <div class="jb-headrow"><div><p class="cb-when">${esc(P(cfg.when))}</p><h1 id="db-title" tabindex="-1">${esc(P(cfg.title) || tx('tab'))}</h1><p class="cb-sub">${esc(P(cfg.sub))}</p></div></div>
+              ${notice}
+              <section class="cb-tasks" aria-label="${esc(tx('tab'))}">${tasks}</section>
+              <footer class="cb-foot is-left"><p class="cb-msg" aria-live="polite">${esc(foot)}</p><button type="button" class="cb-btn primary" data-act="confirm"${v.ok && !B.busy ? '' : ' disabled'}>${esc(P(cfg.confirm) || 'Confirm')}</button></footer>
+            </section>
+            <section class="jb-right">
+              <h2 class="jb-h">${esc(tx('crew_h'))}</h2>
+              <section class="cb-crewbar" aria-label="${esc(tx('crew_h'))}">${crew}</section>
+              ${off}
+              <div class="jb-box"><h3>${esc(tx('reserve'))}</h3><p>${esc(view.crew.filter(c => c.assignable && !B.plan[c.id]).map(c => crewName(c.id)).join(' · ') || '—')}</p></div>
+            </section>
+          </div></div></div>`;
+      }
+      function onClick(e) {
+        const q = s => e.target.closest(s);
+        if (performance.now() - B.opened < 350 || B.busy) return;
+        let n;
+        if ((n = q('[data-remove]'))) { const c = n.dataset.remove; if (!lockedCrew(c) || lock.state !== 'LOCKED_SINGLE') { V.log.log('day_unassign', { crew: c, task: B.plan[c] }); delete B.plan[c]; B.msg = null; } return render(); }
+        if ((n = q('[data-choose]'))) { tryAssign(lock.crew, n.dataset.choose); B.sel = null; return render(); }
+        if ((n = q('[data-crew]'))) { const c = n.dataset.crew; if (lockedCrew(c)) return; B.sel = B.sel === c ? null : c; B.msg = null; return render(); }
+        if ((n = q('button.cb-slot[data-task]'))) { if (!B.sel) return; if (tryAssign(B.sel, n.dataset.task)) B.sel = null; return render(); }
+        if ((n = q('[data-act="confirm"]'))) {
+          const v = check(); if (!v.ok) return render();
+          B.busy = true;
+          const r = K.commitDispatch(cfg.opportunity || 'morning', { assignments: assignments() });
+          if (!r.ok || (r.status !== 'applied' && r.reason !== 'ALREADY_APPLIED')) { B.busy = false; B.msg = null; V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); return render(); }
+          V.log.log('day_dispatch', { day: state().voyage.day, opportunity: cfg.opportunity || 'morning', txn: r.txn, assignments: assignments(), reserve: (r.dispatch && r.dispatch.free) || [], lock: lock.state, board_ms: Math.round(performance.now() - B.opened) });
+          el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; unplace(); resolve(r);
+        }
+      }
+      el.addEventListener('click', onClick);
+      place(); render(); el.hidden = false; el.scrollTop = 0;
+      const h = el.querySelector('#db-title'); if (h) h.focus({ preventScroll: true });
+      V.log.log('day_board_open', { day: state().voyage.day, opportunity: cfg.opportunity || 'morning', lock: lock.state });
+    });
+  }
+
+  /* ── the day's results: read from the day log, in the order they were settled ────────────────────── */
+  function openReport(cfg) {
+    return new Promise(resolve => {
+      const el = mount(), v = K.playerView(), L = (v.daylog || {})[String(v.day)] || { results: [] }, cards = cfg.cards || {};
+      const rows = L.results.map(r => { const d = r.team.map(crewName).join(' · ');
+        return `<article class="cb-task" data-result="${esc(r.task)}" data-outcome="${esc(r.outcome)}"><div class="cb-task-top"><div><span class="cb-code">${esc(r.time)}</span><h3>${esc(P((cfg.titles || {})[r.task]) || r.task)}</h3></div><span class="cb-status s-${r.outcome === 'OPEN' ? 'pending' : 'completed'}">${esc(d)}</span></div>
+          <p class="cb-desc">${esc(P(cards[r.task + ':' + r.outcome]))}</p></article>`; }).join('');
+      el.dataset.mode = 'report_end';
+      el.innerHTML = `<div class="jb"><nav class="jb-tabs"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('tab'))}</button></nav>
+        <div class="jb-frame"><div class="jb-paper"><section class="jb-left">
+          <div class="jb-headrow"><div><p class="cb-when">${esc(P(cfg.when))}</p><h1 id="db-title" tabindex="-1">${esc(P(cfg.title) || tx('results_h'))}</h1></div></div>
+          <section class="cb-tasks db-results">${rows || `<p class="cb-none"><b>${esc(P(cfg.none) || tx('nothing'))}</b></p>`}</section>
+          <footer class="cb-foot is-left"><p class="cb-msg"></p><button type="button" class="cb-btn primary" data-act="go">${esc(P(cfg.go) || 'Continue')}</button></footer>
+        </section><section class="jb-right"><h2 class="jb-h">${esc(tx('reserve'))}</h2><p class="jb-sub">${esc(((L.dispatch || {}).reserve || []).map(crewName).join(' · ') || '—')}</p></section></div></div></div>`;
+      const opened = performance.now();
+      const onClick = e => { if (!e.target.closest('[data-act="go"]') || performance.now() - opened < 350) return; el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; el.dataset.mode = 'plan'; unplace(); resolve(); };
+      el.addEventListener('click', onClick); place(); el.hidden = false; el.scrollTop = 0;
+      const h = el.querySelector('#db-title'); if (h) h.focus({ preventScroll: true });
+      V.log.log('day_report_open', { day: v.day, results: L.results.map(r => [r.time, r.task, r.outcome]) });
+    });
+  }
+
+  /* ── 3 · actions ───────────────────────────────────────────────────────────────────────────────── */
+  const done = id => { const a = K.active(); return !!a && a.ledger.some(e => e.id === id); };
+  V.registerAction('dayBoard', async cfg => {
+    const a = K.active(); if (!a) { console.warn('[dayflow] no active Campaign State: the board is not opened'); return; }
+    if (done(K.txnId(a.voyage.day, 'dispatch', (cfg && cfg.opportunity) || 'morning'))) return;
+    await openBoard(cfg || {});
+  });
+  V.registerAction('daySettle', async which => {
+    if (!K.active()) return;
+    const r = K.commitSettlement(which);
+    if (r.status === 'applied') V.log.log('day_settle', { day: K.active().voyage.day, txn: r.txn, results: (r.results || []).map(x => [x.time, x.task, x.outcome]) });
+  });
+  V.registerAction('dayReport', async cfg => { if (K.active()) await openReport(cfg || {}); });
+  V.registerAction('dayAdvance', async () => {
+    if (!K.active()) return;
+    const r = K.commitAdvance();
+    if (r.status === 'applied') V.log.log('day_advance', { day: K.active().voyage.day, txn: r.txn });
+  });
+
+  window.VoyageDayFlow = { select, selectors: Object.keys(SEL), isOpen: () => !!host && !host.hidden };
+})();

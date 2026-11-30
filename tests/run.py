@@ -30,6 +30,8 @@ SUITES = {
                               ['src/gameplay/task-lifecycle', 'src/gameplay/campaign-state', 'content/day23', 'index.html'], True, True),
     'campaign_dispatch':     ('Phase 4.2 · Campaign Schema 4: the transaction ledger, the Day 24 morning dispatch through commitDispatch (opportunities, whole-plan revalidation, ALREADY_APPLIED, scope), ledger rules, a real reload after a dispatch, Schema 3 records migrated on load',
                               ['src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'src/core/save', 'src/core/boot', 'src/core/engine', 'index.html'], True, True),
+    'day24_loop':            ('Phase 4.2 · the playable Day 24 loop on Outer Pelagic and Day 25 to its dispatch, through the real controls: board, refusals, dispatch, a real save / close / Continue, noon, settlement, results, day advance, the Day 25 lock (single and choose), a Schema 3 save continued and republished',
+                              ['src/gameplay/dayflow', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'content/route-outer', 'src/core/engine', 'src/core/save', 'src/core/boot', 'styles/evidence-and-board', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

@@ -217,7 +217,9 @@
       commitments: [],
       shared: { reassignment: Object.assign({ used: false, used_on_day: null }, REASSIGNMENT), morale: { value: null, events_applied: [] }, incidents: [] },
       gaps: [],
-      ledger: []      // [Schema 4] one entry per applied transaction, append-only (section 9)
+      ledger: [],     // [Schema 4] one entry per applied transaction, append-only (section 9)
+      ops: {},        // [Schema 4] operational / day tasks approved for Day 24 onward (section 10)
+      daylog: {}      // [Schema 4] per day from Day 24: entry snapshot, confirmed dispatch, settled results (section 10)
     };
   }
 
@@ -352,15 +354,17 @@
     if (!st || typeof st !== 'object') return { ok: false, errors: ['not an object'] };
     if (st.schema !== SCHEMA) bad('schema');
     if (st.version !== VERSION) bad('version');
-    ['source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'ledger'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
+    ['source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'ledger', 'ops', 'daylog'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
     if (!('transition' in st)) bad('missing transition');
     if (e.length) return { ok: false, errors: e };
     try { if (JSON.stringify(JSON.parse(JSON.stringify(st))) !== JSON.stringify(st)) bad('not JSON-stable'); } catch (x) { bad('not serializable'); }
     const tr = st.transition;
     if (tr) {
-      if (tr.to_day !== tr.from_day + 1 || st.voyage.day !== tr.to_day) bad('transition: the active day must be the day entered');
+      // [Schema 4] the handoff record stays; later days are entered by `advance:<day>` transactions (section 10)
+      if (tr.to_day !== tr.from_day + 1 || !Number.isInteger(st.voyage.day) || st.voyage.day < tr.to_day) bad('transition: the active day must be the day entered, or a later one');
+      if (st.voyage.day !== tr.to_day + (Array.isArray(st.ledger) ? st.ledger : []).filter(x => isObj(x) && x.type === 'DAY_ADVANCE').length) bad('transition: every day after the handoff is entered by one recorded advance');
       if (!st.voyage.route.committed || !st.voyage.route.id) bad('transition: no committed route');
-      Object.values(st.crew).forEach(c => { if (!c.days[String(tr.to_day)] || !c.days[String(tr.from_day)]) bad(c.id + ': a handed-off state keeps the old day and has the new one'); });
+      Object.values(st.crew).forEach(c => { if (!c.days[String(tr.to_day)] || !c.days[String(tr.from_day)] || !c.days[String(st.voyage.day)]) bad(c.id + ': a handed-off state keeps the old day and has the new one'); });
       Object.values(st.daily).forEach(d => { if (d.day <= tr.from_day && (!d.final || !d.closed)) bad(d.id + ': a Daily Task of a finished day must be final and closed'); });
       Object.values(st.cores).forEach(c => { if (!c.day_outcome_final) bad(c.id + ': handed off before the day’s outcome was final'); });
     }
@@ -401,7 +405,7 @@
     if (h.inspected === false && (h.looseness_observed !== null || h.crate_exterior_checked !== null || h.tool_secured !== null)) bad('hold2: observations without an inspection');
     if (h.looseness_observed === false && h.tool_secured) bad('hold2: securing without observed looseness');
     if ((st.knowledge.knocking || {}).source !== 'UNKNOWN') bad('knocking: source must stay UNKNOWN');
-    const all = Object.assign({}, st.cores, st.daily);
+    const all = Object.assign({}, st.cores, st.daily, isObj(st.ops) ? st.ops : {});
     Object.values(st.crew).forEach(c => Object.keys(c.days).forEach(d => {
       const x = c.days[d];
       if (!c.assignable && (x.primary_used || x.current_task || x.confirmed_task)) bad(c.id + ': assigned but not assignable');
@@ -425,6 +429,7 @@
     if (typeof r.used !== 'boolean' || r.allowance !== REASSIGNMENT.allowance) bad('reassignment');
     incidentProblems(st, opts).forEach(bad);
     ledgerProblems(st).forEach(bad);
+    dayProblems(st).forEach(bad);
     // the hidden world must not appear anywhere outside `world`
     const outside = JSON.stringify(Object.assign({}, st, { world: null }));
     Object.values(st.world.hidden || {}).forEach(v => { if (typeof v === 'string' && v && outside.includes(v)) bad('hidden value "' + v + '" appears outside world'); });
@@ -522,6 +527,7 @@
     // exists yet, so nobody is listed as qualified for one.
     Object.values(st.crew).forEach(c => { c.days['24'] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; });
     st.ledger = [ledgerEntry('handoff:24', 'DAY_HANDOFF', 24)];   // [Schema 4] the handoff is recorded as the first transaction
+    openDay(st, 24);                                              // [Schema 4] Day 24's approved tasks and its entry snapshot
     return st;
   }
   function handoffToDay24(src) {
@@ -639,7 +645,8 @@
       closed_daily: Object.values(st.daily).map(d => ({ id: d.id, day: d.day, outcome: d.outcome })),
       commitments: st.commitments, knowledge: st.knowledge,
       crew: Object.fromEntries(Object.values(st.crew).map(c => [c.id, { assignable: c.assignable, today: c.days[String(st.voyage.day)], history: Object.fromEntries(Object.keys(c.days).filter(d => d !== String(st.voyage.day)).map(d => [d, c.days[d]])) }])),
-      reassignment: st.shared.reassignment, morale: st.shared.morale, incidents: st.shared.incidents };
+      reassignment: st.shared.reassignment, morale: st.shared.morale, incidents: st.shared.incidents,
+      ops: st.ops || {}, daylog: st.daylog || {}, ledger: (st.ledger || []).map(e => e.id) };
   }
   /* The one hook: entering a Day 24 scene (the existing route-specific opening) asks for the handoff. The guard above
      decides; a refusal (for example a facilitator jumping straight to Day 24) changes nothing and the scene carries on.
@@ -803,8 +810,9 @@
               25 (the architecture document's `d24:dispatch:morning` / `d25:dispatch:morning`).
               [Not here yet] approved Day 24–25 task definitions (DAY_TASK_DEFS is empty), their Daily Task records in
               the state, the Day 24 Reserve call-up, reassignment after Day 23, the Day 25 mandatory lock. */
-  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH'];
-  const LEDGER_ID = { DAY_HANDOFF: /^handoff:(\d+)$/, INCIDENT_REGISTER: /^incident:.+$/, INCIDENT_RECOVER: /^recovery:.+$/, DISPATCH: /^d(\d+):dispatch:([a-z][a-z0-9_]*)$/ };
+  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE'];
+  const LEDGER_ID = { DAY_HANDOFF: /^handoff:(\d+)$/, INCIDENT_REGISTER: /^incident:.+$/, INCIDENT_RECOVER: /^recovery:.+$/, DISPATCH: /^d(\d+):dispatch:([a-z][a-z0-9_]*)$/,
+    SETTLE: /^d(\d+):settle:(afternoon)$/, DAY_ADVANCE: /^advance:(\d+)$/ };
   const DISPATCH_OPPORTUNITIES = { 24: ['morning'], 25: ['morning'] };
   function ledgerEntry(id, type, day) { return { id, type, day }; }
   function txnId(day, kind, opportunity) { return Number.isInteger(day) && typeof kind === 'string' && /^[a-z]+$/.test(kind) && typeof opportunity === 'string' && /^[a-z][a-z0-9_]*$/.test(opportunity) ? 'd' + day + ':' + kind + ':' + opportunity : null; }
@@ -819,12 +827,14 @@
       const m = typeof x.id === 'string' ? LEDGER_ID[x.type].exec(x.id) : null;
       if (!m) return e.push(at + ': id ' + String(x.id) + ' is not a ' + x.type + ' id');
       if (!Number.isInteger(x.day) || (today != null && x.day > today)) e.push(at + ': day');
+      if (x.type === 'SETTLE' && Number(m[1]) !== x.day) e.push(at + ': id and day differ');
+      if (x.type === 'DAY_ADVANCE' && Number(m[1]) !== x.day + 1) e.push(at + ': an advance is recorded on the day that is left');
       if (x.type === 'DAY_HANDOFF' && Number(m[1]) !== x.day) e.push(at + ': handoff id and day differ');
       if (x.type === 'DISPATCH' && (Number(m[1]) !== x.day || !(DISPATCH_OPPORTUNITIES[x.day] || []).includes(m[2]))) e.push(at + ': not a dispatch opportunity of day ' + x.day);
       if (seen.has(x.id)) e.push(at + ': id ' + x.id + ' recorded twice'); seen.add(x.id);
     });
     if (st.transition && !L.some(x => isObj(x) && x.type === 'DAY_HANDOFF')) e.push('ledger: a handed-off state records its handoff');
-    if (!st.transition && L.some(x => isObj(x) && (x.type === 'DAY_HANDOFF' || x.type === 'DISPATCH'))) e.push('ledger: no handoff or dispatch before the handoff');
+    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
     return e;
   }
   function migrate(record) {
@@ -838,6 +848,10 @@
       if (isObj(st.transition) && st.transition.kind === 'DAY_HANDOFF' && Number.isInteger(st.transition.to_day)) L.push(ledgerEntry('handoff:' + st.transition.to_day, 'DAY_HANDOFF', st.transition.to_day));
       ((st.shared && Array.isArray(st.shared.incidents)) ? st.shared.incidents : []).forEach(i => { if (isObj(i) && str(i.id)) L.push(ledgerEntry('incident:' + i.id, 'INCIDENT_REGISTER', i.day)); });
       st.ledger = L; st.version = VERSION;
+      // The Phase 4.2 structures, empty of history: a Schema 3 state has no dispatch, result or settled work after Day 23.
+      // What is added is definitions (the tasks approved for the day) and a snapshot of what the state already says.
+      st.ops = {}; st.daylog = {};
+      if (isObj(st.transition) && Number.isInteger(st.voyage && st.voyage.day) && st.voyage.day >= 24) openDay(st, st.voyage.day);
       return { ok: true, migrated: true, from: 3, errors: [], state: st };
     } catch (x) { return { ok: false, migrated: false, from: null, errors: [String(x && x.message || x)], state: null }; }
   }
@@ -856,12 +870,152 @@
       if (p.day != null && p.day !== day) return { ok: false, reason: 'WRONG_DAY' };
       const r = T.validatePlan(st, { day, assignments: p.assignments });                          // production definitions only
       if (!r.ok) return { ok: false, reason: 'ILLEGAL_PLAN', errors: (r.errors || []).map(x => [x.code, x.crew, x.task].join(':')) };
-      const has = id => Object.prototype.hasOwnProperty.call(st.cores, id) || Object.prototype.hasOwnProperty.call(st.daily, id);
+      const has = id => Object.prototype.hasOwnProperty.call(st.cores, id) || Object.prototype.hasOwnProperty.call(st.daily, id) || Object.prototype.hasOwnProperty.call(st.ops, id);
+      if (!isObj(st.daylog[String(day)])) return { ok: false, reason: 'NO_DAY_RECORD' };
       if (r.assignments.some(a => !has(a.task))) return { ok: false, reason: 'DAY_TASK_RECORD_MISSING' };   // an approved day task the state has no record of
       const q = T.qualifications(st), d = String(day);
       r.assignments.forEach(a => { Object.assign(st.crew[a.crew].days[d], { primary_used: true, confirmed_task: a.task, current_task: a.task, draft_task: null, qualified_for: (q[a.crew] || []).filter(has) }); });
       scope.crew = r.assignments.map(a => a.crew);
+      const lock = typeof T.lockState === 'function' ? T.lockState(st) : null, mk = r.assignments.find(a => a.crew === TOOL_SPECIALIST);
+      st.daylog[d].dispatch = { opportunity, time: '09:00', assignments: r.assignments.map(a => ({ crew: a.crew, task: a.task })), reserve: (r.free || []).slice(),
+        lock: lock ? { state: lock.state, due: lock.due.slice(), chosen: lock.state === 'FREE' ? null : (mk ? mk.task : null) } : null };
       return { ok: true, changed: true, always: true, reason: null, state: st, dispatch: { day, opportunity, assignments: r.assignments.map(a => ({ crew: a.crew, task: a.task })), free: (r.free || []).slice() } };
+    };
+    return t;
+  }
+
+  /* ── 10 · Days 24–25: approved tasks, the day log, settlement and the step into the next day (Phase 4.2) ─────────────
+     Source: V3.3 Integration Contract and scripts (D24-04, D24-08, D25-03), V3.2 Scene Integration Contract §3–4.
+     OPS      state.ops[id]: an operational task approved for a day. O24-ETA (Day 24, carried into Day 25 while open),
+              D24-SWELL (Day 24 only), O25-RECV (Day 25, the 11:30 window). One person each. They are records of their
+              own: never Daily Tasks (MF_RADIO / WX_LOG stay closed history) and never Cores.
+              O24-ETA: DEC-02 (concrete arrival windows) is NOT approved, so a finished reconciliation records
+              `window: null`: the work is logged, no arrival window exists, and nothing may call it a verified estimate.
+     DAYLOG   state.daylog[day] = { entry, dispatch, settled, results, closed }.
+              entry     what the day opened with (Hold 2 three-state, sea-chest stage 1 / resolved, allowance): lines
+                        such as "before this morning's dispatch" read this, never the live state after the work.
+              dispatch  the confirmed 09:00 plan (written by the dispatch transaction), with the Day 25 lock it met.
+              results   what the afternoon settlement recorded, in ship-time order (15:30 swell, 15:45 Cores, 16:15
+                        arrival estimate). The order of this list is the order of settlement; a screen may show it otherwise.
+     SETTLE   `d<day>:settle:afternoon`, once a day, after the dispatch. For each task its day's team actually did:
+              Hold 2   Marek in the team: an inspection not yet done is done (performers: Marek, and Sam if he is in the
+                       team), then the tool securing (Marek alone) resolves the Core. The Captain is a participant only.
+                       Sam without Marek: the inspection (if not done) and the temporary securing (if offered); the
+                       Core stays open. Dispatched is not done, done is not resolved: three separate facts.
+              Sea-chest (Marek): the stages that remain, in order, in one shift.
+              Nothing here moves morale, makes an Incident, uses the allowance or decides anything by chance.
+              NOT HERE  the Day 24 10:30 crate shift and Sam's observation: they need the Day 23 chalk baseline record
+                        (contract §1), which no Day 23 game writes yet; with no baseline the contract says the event
+                        does not occur. The noon reassignment (branch 1B) is reachable only through that observation.
+     ADVANCE  `advance:<day>`, once, after the day is settled: the next day's empty crew entries, D24-SWELL expires if
+              nobody did it, O25-RECV opens on Day 25, the new day's entry snapshot. Day 25 is the last playable day. */
+  const LAST_PLAYABLE_DAY = 25;
+  const OP_REQ = (...who) => ({ capacity: 1, qualified: Object.fromEntries(who.map(c => [c, 'can do'])), needs_one_of: null });
+  const OPS_DEFS = {
+    'O24-ETA':   { id: 'O24-ETA',   day: 24, last_day: 25, time: '16:15', requirements: OP_REQ('CLAIRE', 'CAPTAIN') },
+    'D24-SWELL': { id: 'D24-SWELL', day: 24, last_day: 24, time: '15:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN', 'SAM') },
+    'O25-RECV':  { id: 'O25-RECV',  day: 25, last_day: 25, time: '11:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN') }
+  };
+  const OP_STATUS = ['OPEN', 'DONE', 'EXPIRED'];
+  const stageOf = (core, id) => core.stages.find(x => x.id === id);
+  const h2State = st => (st.cores.HOLD2 && st.cores.HOLD2.resolved === true ? 'TOOL_SECURED_RESOLVED' : st.knowledge.hold2.inspected === true ? 'INSPECTED_UNRESOLVED' : 'NOT_INSPECTED');
+  function entrySnapshot(st) {
+    const H = st.cores.HOLD2, S = st.cores.SEA_CHEST, r = st.shared.reassignment, day = st.voyage.day;
+    return { h2: H ? h2State(st) : null, h2_legacy: !!(H && H.lifecycle === 'LEGACY_EXCLUDED'), h2_inspected_by_sam: !!(H && (stageOf(H, 'INSPECT_SUPPORTS') || { performers: [] }).performers.includes('SAM')),
+      sc_stage1: !!(S && (stageOf(S, 'CLEAN_FILTER') || {}).state === 'DONE'), sc_resolved: !!(S && S.resolved === true),
+      reassignment_available: r.used === false && day >= r.first_day && day <= r.last_day,
+      eta_done: !!(st.ops && st.ops['O24-ETA'] && st.ops['O24-ETA'].status === 'DONE') };
+  }
+  // Opens a day in the state handed in (a copy): the tasks approved to start that day, and its log with the entry snapshot.
+  function openDay(st, day) {
+    if (!isObj(st.ops)) st.ops = {}; if (!isObj(st.daylog)) st.daylog = {};
+    Object.values(OPS_DEFS).forEach(d => { if (d.day <= day && d.last_day >= day && !st.ops[d.id]) st.ops[d.id] = { id: d.id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
+    st.daylog[String(day)] = { entry: entrySnapshot(st), dispatch: null, settled: false, results: [], closed: false };
+  }
+  function dayProblems(st) {
+    const e = [];
+    if (!isObj(st.ops) || !isObj(st.daylog)) return ['ops / daylog: not objects'];
+    Object.keys(st.ops).forEach(id => { const o = st.ops[id], d = OPS_DEFS[id];
+      if (!d || !isObj(o) || o.id !== id || o.kind !== 'OPERATIONAL') return e.push('ops: unknown or malformed task ' + id);
+      if (o.day !== d.day || o.last_day !== d.last_day || JSON.stringify(serialize(o.requirements)) !== JSON.stringify(serialize(d.requirements))) e.push(id + ': not the approved definition');
+      if (!OP_STATUS.includes(o.status)) e.push(id + ': status');
+      if ((o.status === 'DONE') !== (isObj(o.settled) && o.performers.length === 1)) e.push(id + ': done exactly when settled with one performer');
+      if (o.performers.some(p => !Object.prototype.hasOwnProperty.call(d.requirements.qualified, p))) e.push(id + ': performer without the qualification');
+      if (id === 'O24-ETA' && o.result && o.result.window != null) e.push('O24-ETA: no arrival window is approved (DEC-02)'); });
+    const day = st.voyage && st.voyage.day;
+    Object.keys(st.daylog).forEach(d => { const L = st.daylog[d], n = Number(d);
+      if (!isObj(L) || !isObj(L.entry) || !Array.isArray(L.results) || typeof L.settled !== 'boolean' || typeof L.closed !== 'boolean') return e.push('daylog ' + d + ': malformed');
+      if (!Number.isInteger(n) || n < 24 || (Number.isInteger(day) && n > day)) e.push('daylog ' + d + ': not a day played after the handoff');
+      const has = id => (Array.isArray(st.ledger) ? st.ledger : []).some(x => isObj(x) && x.id === id);
+      if ((L.dispatch != null) !== has('d' + d + ':dispatch:morning')) e.push('daylog ' + d + ': dispatch record and ledger disagree');
+      if (L.settled !== has('d' + d + ':settle:afternoon')) e.push('daylog ' + d + ': settlement and ledger disagree');
+      if (L.closed !== has('advance:' + (n + 1))) e.push('daylog ' + d + ': closed exactly when the next day was entered');
+      if (L.settled && !L.dispatch) e.push('daylog ' + d + ': settled without a dispatch');
+      if (!L.settled && L.results.length) e.push('daylog ' + d + ': results before the settlement'); });
+    if (st.transition && Number.isInteger(day) && day >= 24 && !isObj(st.daylog[String(day)])) e.push('daylog: the current day has no record');
+    if (!st.transition && (Object.keys(st.ops).length || Object.keys(st.daylog).length)) e.push('ops / daylog: nothing before the handoff');
+    return e;
+  }
+  // The afternoon settlement as a transaction. Pure.
+  function settleTransaction(cur, opportunity) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'SETTLE', id: null, txn: null, scope: { day }, transition: null };
+    if (!isObj(cur)) return t;
+    if (opportunity !== 'afternoon' || !Number.isInteger(day) || day < 24 || day > LAST_PLAYABLE_DAY) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = txnId(day, 'settle', opportunity);
+    t.transition = st => {
+      const d = String(day), L = st.daylog[d];
+      if (!isObj(L) || !L.dispatch) return { ok: false, reason: 'NOT_DISPATCHED' };
+      const order = Object.keys(st.crew), team = id => order.filter(c => st.crew[c].days[d].current_task === id), res = [];
+      const done = (core, sid, performers, participants, time) => Object.assign(stageOf(core, sid), { state: 'DONE', performers: performers.slice(), participants: participants.slice(), day, time });
+      const close = core => { core.remaining = core.stages.filter(x => x.state === 'NOT_DONE').map(x => x.id); };
+      // Hold 2 (15:45)
+      const H = st.cores.HOLD2, hT = team('HOLD2');
+      if (H && H.lifecycle === 'OPEN' && hT.length) {
+        const k = st.knowledge.hold2, did = [], insp = stageOf(H, 'INSPECT_SUPPORTS'), temp = stageOf(H, 'TEMPORARY_SECURE'), tool = stageOf(H, 'TOOL_SECURE');
+        const marek = hT.includes(TOOL_SPECIALIST), sam = hT.includes('SAM');
+        if ((marek || sam) && insp.state !== 'DONE') { done(H, 'INSPECT_SUPPORTS', hT.filter(c => c === 'SAM' || c === TOOL_SPECIALIST), hT, '15:45'); did.push('INSPECT_SUPPORTS');
+          Object.assign(k, { inspected: true, looseness_observed: true, crate_exterior_checked: k.crate_exterior_checked == null ? true : k.crate_exterior_checked, tool_secured: false }); }
+        if (marek) { done(H, 'TOOL_SECURE', [TOOL_SPECIALIST], hT, '15:45'); did.push('TOOL_SECURE'); if (temp.state === 'NOT_DONE') temp.state = 'NOT_REQUIRED';
+          Object.assign(k, { tool_secured: true, cargo_state: 'FITTINGS_RESECURED' }); close(H); Object.assign(H, { resolved: true, resolution_basis: 'TOOL_SECURED', lifecycle: 'RESOLVED' }); }
+        else if (sam && temp.state !== 'DONE' && insp.state === 'DONE') { done(H, 'TEMPORARY_SECURE', ['SAM'], hT, '15:45'); did.push('TEMPORARY_SECURE');
+          Object.assign(k, { temporary_securing: 'HAND_TIGHTENED', cargo_state: 'HAND_TIGHTENED' }); close(H); H.resolution_basis = 'TEMPORARY_SECURING_ONLY'; }
+        if (did.length) res.push({ time: '15:45', task: 'HOLD2', stages: did, team: hT, performers: marek ? (did.includes('INSPECT_SUPPORTS') && sam ? ['SAM', TOOL_SPECIALIST] : [TOOL_SPECIALIST]) : ['SAM'], outcome: H.resolved === true ? 'RESOLVED' : 'OPEN' });
+      }
+      // Sea-chest (15:45)
+      const S = st.cores.SEA_CHEST, sT = team('SEA_CHEST');
+      if (S && S.lifecycle === 'OPEN' && sT.includes(TOOL_SPECIALIST)) {
+        const did = S.stages.filter(x => x.state === 'NOT_DONE').map(x => x.id);
+        did.forEach(sid => done(S, sid, [TOOL_SPECIALIST], sT, '15:45')); close(S);
+        Object.assign(S, { resolved: true, resolution_basis: 'BOTH_STAGES_DONE', lifecycle: 'RESOLVED' });
+        if (did.length) res.push({ time: '15:45', task: 'SEA_CHEST', stages: did, team: sT, performers: [TOOL_SPECIALIST], outcome: 'RESOLVED' });
+      }
+      // Operational tasks at their own times
+      Object.values(st.ops).forEach(o => { const who = team(o.id), def = OPS_DEFS[o.id];
+        if (o.status !== 'OPEN' || who.length !== 1 || o.id === 'O25-RECV') return;       // the 11:30 radio window is its own decision, not afternoon work
+        Object.assign(o, { status: 'DONE', performers: who.slice(), settled: { day, time: def.time }, result: o.id === 'O24-ETA' ? { window: null, window_status: 'NOT_APPROVED' } : { evidence: 'EV_D24_SWELL_OBS' } });
+        res.push({ time: def.time, task: o.id, stages: [], team: who, performers: who.slice(), outcome: 'DONE' }); });
+      res.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+      L.settled = true; L.results = res;
+      return { ok: true, changed: true, always: true, reason: null, state: st, results: res };
+    };
+    return t;
+  }
+  // Entering the next day as a transaction. Pure.
+  function advanceTransaction(cur) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, to = Number.isInteger(day) ? day + 1 : null;
+    const t = { type: 'DAY_ADVANCE', id: null, txn: null, scope: { from: day, to }, transition: null };
+    if (!isObj(cur)) return t;
+    if (!Number.isInteger(day) || day < 24) return Object.assign(t, { refuse: 'NOT_AFTER_HANDOFF' });
+    if (to > LAST_PLAYABLE_DAY) return Object.assign(t, { refuse: 'PROTOTYPE_BOUNDARY' });
+    t.id = t.txn = 'advance:' + to;
+    t.transition = st => {
+      const L = st.daylog[String(day)];
+      if (!isObj(L) || !L.settled) return { ok: false, reason: 'DAY_NOT_SETTLED' };
+      L.closed = true; st.voyage.day = to;
+      Object.values(st.crew).forEach(c => { c.days[String(to)] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; });
+      Object.values(st.ops).forEach(o => { if (o.status === 'OPEN' && o.last_day < to) o.status = 'EXPIRED'; });
+      openDay(st, to);
+      return { ok: true, changed: true, always: true, reason: null, state: st };
     };
     return t;
   }
@@ -876,7 +1030,13 @@
     INCIDENT_RECOVER:  (s) => { s.shared.incidents = null; s.shared.morale.value = null; },
     // today's assignment entries of the people in the plan, and nothing else (not morale, Incidents, stages, the
     // reassignment allowance, another day, or anyone not in the plan)
-    DISPATCH:          (s, x) => { (x.crew || []).forEach(c => { if (s.crew[c] && s.crew[c].days) s.crew[c].days[String(x.day)] = null; }); }
+    DISPATCH:          (s, x) => { (x.crew || []).forEach(c => { if (s.crew[c] && s.crew[c].days) s.crew[c].days[String(x.day)] = null; }); if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].dispatch = null; },
+    // the day's work: stages and status of the tasks, what the crew now knows, and the day's own result record. Not
+    // morale, Incidents, the allowance, assignments, another day's log, the day itself.
+    SETTLE:            (s, x) => { s.cores = null; s.ops = null; s.knowledge = null; const L = s.daylog[String(x.day)]; if (isObj(L)) { L.settled = null; L.results = null; } },
+    // entering the next day: the day, each person's new empty day entry, the tasks that open or expire with the day,
+    // the new day's log, and closing the finished day's log. No result of a finished day.
+    DAY_ADVANCE:       (s, x) => { s.voyage.day = null; Object.values(s.crew).forEach(c => { delete c.days[String(x.to)]; }); s.ops = null; delete s.daylog[String(x.to)]; if (isObj(s.daylog[String(x.from)])) s.daylog[String(x.from)].closed = null; }
   };
   const masked = (st, type, x) => { const s = clone(st); s.ledger = null; SCOPES[type](s, x || {}); return JSON.stringify(s); };
   /* Transactions whose own pure rule already answers a repeat (an Incident registered again: ALREADY_REGISTERED; a
@@ -901,7 +1061,7 @@
     function commit(t) {
       const type = t.type, cur = io.get(), day = cur && cur.voyage ? cur.voyage.day : null, tid = str(t.id) ? t.id : null, txn = str(t.txn) ? t.txn : null;
       const out = (status, reason, extra) => { report({ transaction: type, id: tid, day, status, reason: reason || null, txn }, { type, day, morale_changed: !!(extra && extra.morale_changed) });
-        return Object.assign({ ok: status !== 'refused', changed: status === 'applied', status, reason: reason || null, incident: null, morale_changed: false, restored: 0, txn, dispatch: null, errors: [] }, extra || {}); };
+        return Object.assign({ ok: status !== 'refused', changed: status === 'applied', status, reason: reason || null, incident: null, morale_changed: false, restored: 0, txn, dispatch: null, errors: [], results: null }, extra || {}); };
       if (!cur) return out('refused', 'NOT_ACTIVE');
       if (t.refuse) return out('refused', t.refuse);
       const b = io.bounds(); if (!okBounds(b)) return out('refused', 'NO_MORALE_BOUNDS');
@@ -919,10 +1079,10 @@
       if (JSON.stringify(r.state.ledger) !== JSON.stringify(cur.ledger)) return out('refused', 'OUT_OF_SCOPE_CHANGE');   // the rule may not touch the ledger itself
       r.state.ledger = cur.ledger.concat([ledgerEntry(txn, type, day)]);
       let v; try { v = validate(r.state, { bounds: b }); } catch (x) { v = { ok: false }; }
-      if (!v.ok) return out('refused', 'INVALID_RESULT');
+      if (!v.ok) return out('refused', 'INVALID_RESULT', { errors: (v.errors || []).slice(0, 6) });
       const moved = r.state.shared.morale.value !== cur.shared.morale.value;
       io.set(clone(r.state));
-      return out('applied', null, { incident: r.incident ? clone(r.incident) : null, morale_changed: moved, restored: r.restored || 0, dispatch: r.dispatch ? clone(r.dispatch) : null });
+      return out('applied', null, { incident: r.incident ? clone(r.incident) : null, morale_changed: moved, restored: r.restored || 0, dispatch: r.dispatch ? clone(r.dispatch) : null, results: r.results ? clone(r.results) : null });
     }
     const C = {
       isActive: () => !!io.get(),
@@ -934,7 +1094,11 @@
         return commit({ type: 'INCIDENT_REGISTER', id, txn: str(id) ? 'incident:' + id : null, transition: (st, b) => registerIncident(st, isObj(occurrence) ? clone(occurrence) : occurrence, { bounds: b, definitions: io.definitions }) }); },
       // [4.2] The morning dispatch of the current day. The caller names the opportunity (content defines it) and the plan;
       // the controller knows which opportunities exist on which day, derives the id and revalidates the whole plan.
-      dispatch: (opportunity, plan) => commit(dispatchTransaction(io.get(), opportunity, plan))
+      dispatch: (opportunity, plan) => commit(dispatchTransaction(io.get(), opportunity, plan)),
+      // [4.2] The day's settlement (one per day) and the step into the next day. Neither takes anything from the caller
+      // but the name of the opportunity / nothing: results come from the state's own records and the approved rules.
+      settle: opportunity => commit(settleTransaction(io.get(), opportunity)),
+      advance: () => commit(advanceTransaction(io.get()))
     };
     if (io.recovery) C.applyRecovery = completion => { const id = isObj(completion) ? completion.incidentId : null;
       return commit({ type: 'INCIDENT_RECOVER', id, txn: str(id) ? 'recovery:' + id : null, transition: (st, b) => applyRecovery(st, isObj(completion) ? clone(completion) : completion, { bounds: b }) }); };
@@ -948,6 +1112,8 @@
     log: (t, d) => { if (window.Voyage && window.Voyage.log) window.Voyage.log.log(t, d); }, recovery: false });
   const commitIncident = occurrence => LIVE.registerIncident(occurrence);     // one argument: nothing else is read
   const commitDispatch = (opportunity, plan) => LIVE.dispatch(opportunity, plan);   // [4.2] two arguments; definitions are the production list
+  const commitSettlement = opportunity => LIVE.settle(opportunity);                 // [4.2] one argument: the name of the day's settlement
+  const commitAdvance = () => LIVE.advance();                                       // [4.2] no argument: the next day, once
   const morale = () => LIVE.morale();                                         // null before the handoff
   /* For tests: the same mechanism around a state of its own (a copy of what is passed in). It has no access to the stored
      state, the log or the HUD; its definitions and bounds are fixed when it is made. null if the state or bounds are invalid. */
@@ -961,7 +1127,7 @@
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, commitDispatch, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
     // read-only validation of a candidate record (see recordProblem above): never an installation
     recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };
