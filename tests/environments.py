@@ -88,7 +88,7 @@ with sync_playwright() as p:
         pg.click('#scene-motion .hs-btn, #scene-motion .hs-back', force=True); pg.wait_for_timeout(1200); s = idle(pg); ck(f'[{L}] foredeck Back returns to the wheelhouse', s['scene'] == 'd23_bridge', s)
         # ── Mess
         hs(pg, 'stairs_mess'); pg.wait_for_timeout(1200); s = idle(pg)
-        ck(f'[{L}] Mess opens; Marek, thermos, coffee corner, door', sorted(s['hs']) == ['marek_talk', 'mess_coffee_corner', 'mess_door_wheelhouse', 'mess_thermos'], s['hs'])
+        ck(f'[{L}] Mess opens; Marek, thermos, coffee corner, door; [photography 11-30] plus the photo wall', sorted(s['hs']) == ['d23_wall', 'marek_talk', 'mess_coffee_corner', 'mess_door_wheelhouse', 'mess_thermos'], s['hs'])
         acts = pg.evaluate("[...document.querySelectorAll('#actors .actor:not(.is-hidden) .actor-name')].map(a => a.textContent.toLowerCase())"); ck(f'[{L}] Marek present in the mess', any('marek' in a for a in acts), acts)
         ov = pg.evaluate("""() => { const r = id => document.querySelector('#scene-motion [data-id="' + id + '"]').getBoundingClientRect(); const a = r('marek_talk'), b = r('mess_coffee_corner'); return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom); }""")
         ck(f'[{L}] Marek does not overlap the coffee corner', not ov)

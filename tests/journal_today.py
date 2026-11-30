@@ -33,21 +33,28 @@ with sync_playwright() as p:
     pg = page(cx); prologue_to_day23(pg)
     ck('1 Day 23: there is no Campaign page before the handoff (the tab stays Day 23’s own, as before)', pg.evaluate("VoyageJournalExt.work()") is None)
     day23(pg, 'C', False, 'OUTER_PELAGIC'); saved_cp(pg, 'd24_outer_open'); at_rest(pg, 'outer_d24_walk_bridge'); led0 = pg.evaluate(LED)
-    a = work(pg); shot(pg, '01_d24_before_dispatch'); r0 = records(pg); jclose(pg)
+    snap0 = pg.evaluate(f"JSON.stringify({K}.active())"); a = work(pg); shot(pg, '01_d24_before_dispatch'); r0 = records(pg); jclose(pg); same0 = pg.evaluate(f"JSON.stringify({K}.active())") == snap0
     ck('2 Day 24, before the dispatch: the tab is "Today’s Work · Day 24", not Day 23’s page. It lists the work on offer today, nobody on it, and says the plan is made at the chart table',
        a['on'] == 'work' and a['title'] == 'Today’s Work · Day 24' and a['phase'] == 'pre' and a['day'] == '24' and not a['d23page'] and T(a) == ['HOLD2', 'SEA_CHEST', 'O24-ETA', 'D24-SWELL'] and all('not planned yet' in x[1] for x in a['tasks']) and 'chart table' in a['sub'] and 'Weather' not in a['text'], a)
-    ck('2 it is for reading only: no button, slot or crew card in the page; the board did not open; nothing was dispatched (ledger unchanged)', a['controls'] == 0 and pg.evaluate(DB) is None and pg.evaluate(LED) == led0 and pg.evaluate(SCENE) == 'outer_d24_walk_bridge', (a['controls'], pg.evaluate(DB)))
+    ck('2 it is for reading only: no button, slot or crew card in the page; the board did not open; nothing was dispatched (ledger unchanged)', a['controls'] == 0 and pg.evaluate(DB) is None and led0 == ['handoff:24'] and pg.evaluate(LED) == led0 and same0 and pg.evaluate(SCENE) == 'outer_d24_walk_bridge', (a['controls'], pg.evaluate(DB), led0, same0))
     ck('2 the Records tab is unchanged: Day 23’s records are all there, newest day first (Day 24 has filed nothing yet)', r0['groups'][0].startswith('Day 23') and len(r0['rows']) > 3, r0['groups'])
     pg.click('.hs[data-id="outer_board_d24"]'); board(pg); assign(pg, 'MAREK', 'HOLD2'); pg.click('#db [data-act="confirm"]'); pg.wait_for_function(f"{K}.active().ledger.some(e => e.id === 'd24:dispatch:morning')", timeout=20000)
-    pg.wait_for_function("document.getElementById('db').hidden", timeout=20000); pg.wait_for_timeout(600); led1 = pg.evaluate(LED)
-    b = work(pg); shot(pg, '02_d24_after_dispatch'); rb = records(pg); again = pg.evaluate(f"(() => {{ const r = {K}.commitDispatch('morning', {{ assignments: [{{ crew: 'SAM', task: 'HOLD2' }}] }}); return [r.status, r.reason]; }})()"); jclose(pg)
+    pg.wait_for_function("document.getElementById('db').hidden", timeout=20000)
+    # the day goes on by itself to the 10:30 scene and then waits for the player at a spoken line: from here nothing but the player (or the Journal, if it could) changes the state
+    go(pg, lambda: pg.evaluate(f"{K}.active().ledger.some(e => e.id === 'd24:watch:1030')")); go(pg, lambda: st(pg)['dlg']); pg.wait_for_timeout(700); at = pg.evaluate(SCENE)
+    led1 = pg.evaluate(LED); snap1 = pg.evaluate(f"JSON.stringify({K}.active())")
+    b = work(pg); shot(pg, '02_d24_after_dispatch'); rb = records(pg); led_open = pg.evaluate(LED); same_open = pg.evaluate(f"JSON.stringify({K}.active())") == snap1
+    again = pg.evaluate(f"(() => {{ const before = JSON.stringify({K}.active()), r = {K}.commitDispatch('morning', {{ assignments: [{{ crew: 'SAM', task: 'HOLD2' }}] }}); return [r.status, r.reason, JSON.stringify({K}.active()) === before]; }})()"); jclose(pg); led2 = pg.evaluate(LED)
     ck('3 Day 24, after the dispatch: the confirmed assignment is shown (Marek on Hold 2, in progress; the others in Reserve); the tasks nobody took say so',
        b['phase'] == 'sent' and b['day'] == '24' and 'Marek' in row(b, 'HOLD2') and 'in progress' in row(b, 'HOLD2') and 'not assigned today' in row(b, 'SEA_CHEST') and 'Hold 2' in who(b, 'MAREK') and 'Reserve' in who(b, 'SAM') and 'Dispatched at 09:00' in b['sub'], b)
     ck('3 after the dispatch the Journal does not reopen the board or offer a second dispatch: no control in the page, the board stays closed, the ledger is the same, and a second dispatch is ALREADY_APPLIED',
-       b['controls'] == 0 and pg.evaluate(DB) is None and pg.evaluate(LED) == led1 and again == ['no_change', 'ALREADY_APPLIED'] and led1[-1] == 'd24:dispatch:morning' or (b['controls'] == 0 and again == ['no_change', 'ALREADY_APPLIED'] and 'd24:dispatch:morning' in led1), (b['controls'], again, led1))
+       b['controls'] == 0 and pg.evaluate(DB) is None and again == ['no_change', 'ALREADY_APPLIED', True], (b['controls'], pg.evaluate(DB), again))
+    ck('3 the ledger is preserved, checked on its own: it is exactly [handoff:24, d24:dispatch:morning, d24:watch:1030] before the Journal is opened, while the page is open, and after it is closed (one dispatch entry, nothing added, nothing removed, same order); the whole Campaign State is byte-identical while the page is open',
+       led1 == ['handoff:24', 'd24:dispatch:morning', 'd24:watch:1030'] and led_open == led1 and led2 == led1 and led1.count('d24:dispatch:morning') == 1 and same_open, (led1, led_open, led2, same_open, at))
     ck('3 Records after the dispatch: Day 24 comes first with its confirmed dispatch, Day 23 follows', rb['groups'][0].startswith('Day 24') and rb['groups'][1].startswith('Day 23') and 'c24:dispatch' in rb['rows'], rb['groups'])
     scene(pg, 'outer_d24_results'); board(pg, 'report_end'); pg.click('#db [data-act="go"]'); at_rest(pg, 'outer_d24_dusk'); res = camp(pg)['daylog']['24']['results']
-    c = work(pg); shot(pg, '03_d24_after_settlement'); jclose(pg)
+    led3 = pg.evaluate(LED); snap3 = pg.evaluate(f"JSON.stringify({K}.active())"); c = work(pg); shot(pg, '03_d24_after_settlement'); jclose(pg)
+    ck('4 the ledger and the whole Campaign State are the same before and after reading the settled day in the Journal; the day has one dispatch and one settlement', pg.evaluate(LED) == led3 and pg.evaluate(f"JSON.stringify({K}.active())") == snap3 and led3.count('d24:dispatch:morning') == 1 and led3.count('d24:settle:afternoon') == 1, led3)
     ck('4 Day 24, after the settlement: the page shows the results actually filed for each task worked (outcome and time from the day log), nothing else',
        c['phase'] == 'done' and len(res) >= 1 and all((('completed' if r['outcome'] == 'RESOLVED' else 'still open' if r['outcome'] == 'OPEN' else 'done') in row(c, r['task'])) and r['time'] in row(c, r['task']) for r in res) and 'in progress' not in row(c, 'HOLD2') and c['controls'] == 0, (c, res))
     pg.click('.hs-back'); scene(pg, 'outer_d25_morning'); saved_cp(pg, 'outer_d25_open'); at_rest(pg, 'outer_d25_walk_bridge')

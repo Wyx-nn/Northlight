@@ -69,6 +69,9 @@ with sync_playwright() as p:
     ck('1 before Day 23 (the start card) the opportunity is not on offer and the command refuses it: NOT_TODAY', early == [['refused', 'NOT_TODAY'], [False, 'NOT_TODAY']], early)
     prologue_to_day23(pg); p0 = pg.evaluate(NOW); m0 = pg.evaluate("Voyage.persistent.crew_morale")
     ck('2 Day 23 opens with the one inventory: ten sheets, no photograph; nothing is stored until a photograph is taken', p0 == FRESH and 'photography' not in pg.evaluate(PERS) and 'sam_film_remaining' not in pg.evaluate(PERS) and pg.evaluate(f"{K}.active()") is None, (p0, pg.evaluate(PERS)))
+    pg.click('.hs[data-id="stairs_mess"]'); at_rest(pg, 'd23_mess'); pers0 = pg.evaluate(PERS); w0 = wall(pg, 'd23_wall'); shot(pg, '00_d23_wall_empty'); wall_close(pg); back(pg, 'd23_bridge')
+    ck('2w Day 23, the Mess: the photo wall is there before the handoff. Empty: no print, the board with its pushpins, "Film left: 10 of 10". Looking at it stores nothing and logs no capture',
+       w0['prints'] == [] and 'empty pushpins' in w0['text'] and 'Film left: 10 of 10' in w0['text'] and pg.evaluate(PERS) == pers0 and 'photography' not in pers0 and events(pg, 'photo_captured') == [] and [e['remaining'] for e in events(pg, 'photo_wall_open')] == [10], (w0, events(pg, 'photo_wall_open')))
     deck(pg); hs0 = spots(pg); t0 = talk_sam(pg); shot(pg, '01_sam_topics'); pick(pg, 'camera'); l1 = hear(pg, INTRO_EN); end_talk(pg)
     lines = pg.evaluate("Voyage.log.events.filter(e => e.type === 'dialogue_line' || e.type === 'line').map(e => e.text || e.line || '')")
     ck('2 the foredeck at 08:30: the photo spot is one more optional hotspot; asking Sam about the camera is one optional topic. He says the approved lines; it uses no film and logs no capture',
@@ -76,10 +79,14 @@ with sync_playwright() as p:
     pg.click('.hs[data-id="d23_spot_morning_watch"]'); t1 = choice_texts(pg); shot(pg, '02_morning_watch_choice'); pick(pg, 'skip'); pg.wait_for_timeout(400)
     ck('3 the photo spot asks first: "Take a Photo (Shared film left: 10)" with the live count, or skip. Declined: nothing is used, nothing stored, the spot stays',
        t1 == [['take', 'Take a Photo (Shared film left: 10)'], ['skip', 'Skip Photo, Return to Deck']] and pg.evaluate(NOW) == FRESH and 'photography' not in pg.evaluate(PERS) and 'd23_spot_morning_watch' in spots(pg) and events(pg, 'photo_captured') == [], (t1, pg.evaluate(NOW)))
-    pg.click('.hs[data-id="d23_spot_morning_watch"]'); choice_texts(pg); pick(pg, 'take'); pg.wait_for_timeout(600); p1 = pg.evaluate(NOW); ev = events(pg, 'photo_captured'); shot(pg, '03_morning_watch_taken')
+    BEFORE = "JSON.stringify({ assign: VoyageDays.S.d23.assign, status: VoyageDays.S.d23.status, committed: VoyageDays.S.d23.committed, persistent: Object.fromEntries(Object.entries(Voyage.persistent).filter(e => e[0] !== 'photography')), flags: Object.fromEntries(Object.entries(Voyage.state.flags).filter(e => !/morning_watch|d23_photo/.test(e[0]))) })"
+    pre = json.loads(pg.evaluate(BEFORE))                                                        # the actual state before the capture
+    pg.click('.hs[data-id="d23_spot_morning_watch"]'); choice_texts(pg); pick(pg, 'take'); pg.wait_for_timeout(600); p1 = pg.evaluate(NOW); ev = events(pg, 'photo_captured'); shot(pg, '03_morning_watch_taken'); post = json.loads(pg.evaluate(BEFORE))
     ck('3 taken on the player’s confirmation: sheet 1, nine left, Day 23, no route; one log entry; the spot is gone; morale, the day’s assignments and the reassignment are untouched',
        p1 == ONE and pg.evaluate(PERS)['photography'] == ONE and [(e['id'], e['day'], e['sheet'], e['remaining'], e['txn']) for e in ev] == [(M, 23, 1, 9, 'photo:' + M)] and 'd23_spot_morning_watch' not in spots(pg)
-       and pg.evaluate("Voyage.persistent.crew_morale") == m0 and pg.evaluate("JSON.stringify(VoyageDays.S.d23.assign)") in ('{}', pg.evaluate("JSON.stringify(VoyageDays.S.d23.assign)")) and not pg.evaluate("!!Voyage.persistent.reassignment_used"), (p1, ev))
+       and pg.evaluate("Voyage.persistent.crew_morale") == m0 and not pg.evaluate("!!Voyage.persistent.reassignment_used"), (p1, ev))
+    ck('3 compared with the snapshot taken immediately before the capture: Day 23’s assignments, task statuses, the committed flag, every persistent value other than the photography record (morale, morale events, reassignment, route) and every flag are identical; the only thing that changed is the photography record',
+       post == pre and isinstance(pre['assign'], dict) and len(pre['assign']) >= 4 and 'crew_morale' in pre['persistent'], ([k for k in pre if pre[k] != post[k]], list(pre['assign'])))
     rep = pg.evaluate(f"[{K}.commitPhoto('{M}'), {K}.commitPhoto('{M}'), {K}.commitPhoto('{F}'), {K}.commitPhoto('nothing_here'), {K}.commitPhoto()].map(r => [r.status, r.reason])")
     ck('3 a repeat is ALREADY_APPLIED and uses nothing; another day’s opportunity, an unknown one and no id are refused; still nine', rep == [['no_change', 'ALREADY_APPLIED']] * 2 + [['refused', 'NOT_TODAY'], ['refused', 'UNKNOWN_OPPORTUNITY'], ['refused', 'UNKNOWN_OPPORTUNITY']] and pg.evaluate(NOW) == ONE, rep)
     t2 = talk_sam(pg); pick(pg, 'camera_left'); pg.wait_for_function("document.getElementById('dialogue').innerText.includes('sheets left')", timeout=9000); l2 = said(pg); shot(pg, '04_sam_live_count'); end_talk(pg)
@@ -89,9 +96,15 @@ with sync_playwright() as p:
       Voyage.persistent.photography = keep; o.back = {K}.photography().remaining; o.gaps2 = {K}.snapshotNow().gaps; o.snap = {K}.snapshotNow().shared.photography; o.valid = {K}.validate({K}.snapshotNow()).ok; return o; }})()""")
     ck('4 a Day 23 record that contradicts itself (ten sheets and a photograph) is unreadable: no count is shown, no capture is accepted, the snapshot names the gap, and no new ten-sheet supply is put in its place. The sound record snapshots as it is (nine, the photograph) and validates',
        bad['now'] is None and bad['take'][0] == 'INVALID_STATE' and 'DAY23_PHOTOGRAPHY_UNREADABLE' in bad['gaps'] and bad['film'] is False and bad['back'] == 9 and 'DAY23_PHOTOGRAPHY_UNREADABLE' not in bad['gaps2'] and bad['snap'] == ONE and bad['valid'], bad)
+    back(pg, 'd23_bridge'); pg.click('.hs[data-id="stairs_mess"]'); at_rest(pg, 'd23_mess'); w1 = wall(pg, 'd23_wall'); shot(pg, '04b_d23_wall_one_print'); wall_close(pg); w1b = wall(pg, 'd23_wall'); wall_close(pg); w1_d23 = w1
+    ck('4w Day 23, the Mess wall after the capture: the photograph actually taken (caption, Day 23, Sheet 1) and "Film left: 9 of 10", from Day 23’s own record (no Campaign State exists yet); opened again it shows the same; opening it uses no film',
+       [x[0] for x in w1['prints']] == [M] and all(s in w1['prints'][0][1] for s in ('The Morning Watch', 'Day 23', 'Sheet 1')) and 'Film left: 9 of 10' in w1['text'] and w1b == w1 and pg.evaluate(NOW) == ONE and pg.evaluate(f"{K}.active()") is None, (w1, w1b == w1))
     g0 = status(pg)['generation']; back(pg, 'd23_bridge'); saved_here(pg, g0); k23 = prod(pg); e23 = env_of(k23); cx.close()
     ck('5 the Day 23 save holds the inventory once, with Day 23’s own state (no Campaign State yet): nine sheets, the photograph; SaveGame version 1', e23['persistent'].get('photography') == ONE and e23.get('campaign') in (None, {}) and e23['save_version'] == 1 and 'sam_film_remaining' not in e23['persistent'], (e23['persistent'], e23.get('save_version')))
     cx, pg, b, has = reopen(); at_rest(pg, pg.evaluate(SCENE)); p2 = pg.evaluate(NOW)
+    if pg.evaluate(SCENE) != 'd23_bridge': back(pg, 'd23_bridge')
+    pg.click('.hs[data-id="stairs_mess"]'); at_rest(pg, 'd23_mess'); w2 = wall(pg, 'd23_wall'); wall_close(pg); back(pg, 'd23_bridge')
+    ck('5w after that resume the Day 23 wall shows the same print and the same count', w2 == w1_d23, w2)
     ck('5 closed and continued on Day 23: nine sheets and the photograph are restored; it cannot be taken again', b['mode'] == 'resume' and has and p2 == ONE and pg.evaluate(f"{K}.commitPhoto('{M}').reason") == 'ALREADY_APPLIED' and pg.evaluate("VoyageDayFlow.select('photo." + M + "')") is True and not pg.errs, (b, p2, pg.errs))
     cx.close()
     # ── an old Day 23 save: the legacy field, no photography ──
@@ -117,6 +130,7 @@ with sync_playwright() as p:
        after['r'] == [['no_change', 'ALREADY_APPLIED']] * 2 and after['again'] == [False, 'ALREADY_ACTIVE'] and after['now'] == ONE and after['view'] == ONE, after)
     pg.evaluate(f"Voyage.persistent.photography = {json.dumps(ONE)}")
     at_rest(pg, 'outer_d24_walk_bridge'); hop(pg, 'outer_stairs_mess', 'outer_d24_walk_mess'); w1 = wall(pg, 'outer_wall_d24'); shot(pg, '05_wall_day24_morning_watch'); wall_close(pg); back(pg, 'outer_d24_walk_bridge')
+    ck('8 after the handoff the wall shows exactly what the Day 23 wall showed: the same print (id, caption, day, sheet) and the same count', w1['prints'] == w1_d23['prints'] and ('Film left: 9 of 10' in w1['text']) == ('Film left: 9 of 10' in w1_d23['text']), (w1['prints'], w1_d23['prints']))
     ck('8 Day 24, the Mess wall: the Day 23 photograph is there with its caption, day and sheet, and nine of ten sheets are left', [x[0] for x in w1['prints']] == [M] and all(s in w1['prints'][0][1] for s in ('The Morning Watch', 'Day 23', 'Sheet 1')) and 'Film left: 9 of 10' in w1['text'], w1)
     hop(pg, 'outer_door_deck', 'outer_d24_walk_deck'); pg.click('.hs[data-id="outer_spot_fulmars"]'); t3 = choice_texts(pg); pick(pg, 'take'); pg.wait_for_timeout(500); back(pg, 'outer_d24_walk_bridge'); TWO = photog(pg)
     ck('8 Day 24 capture: the button reads 9; the photograph is sheet 2 and eight are left', t3[0] == ['take', 'Take a Photo (Shared film left: 9)'] and TWO == {'initial': 10, 'remaining': 8, 'photos': ONE['photos'] + [{'id': F, 'day': 24, 'route': 'OUTER_PELAGIC', 'sheet': 2}]}, (t3, TWO))

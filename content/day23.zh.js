@@ -18,6 +18,7 @@ window.VOYAGE_I18N = window.VOYAGE_I18N || {};
 window.VOYAGE_I18N.zh = {
   prompts: {
     d23_photo_photo_d23_morning_watch: '清晨的甲板',
+    d23_wall_empty: '软木板上只留着几枚空图钉与一张旧航线备忘条。',
     d23_tour: '九点开工前，你可以在船上走动，和船员交谈。',
     'd23_tour:door_deck': '去前甲板和 2 号货舱',
     'd23_tour:stairs_mess': '下到餐厅',
@@ -47,7 +48,7 @@ window.VOYAGE_I18N.zh = {
     d23_mess: {
       day: '第 23 天', place: '餐厅', time: '船时 08:30',
       back: '回到驾驶台',
-      hotspots: { mess_door_wheelhouse: '舱门 · 返回驾驶台', mess_coffee_corner: '茶水角 · 倒一杯', marek_talk: 'Marek', mess_thermos: 'Marek 的保温壶' }
+      hotspots: { mess_door_wheelhouse: '舱门 · 返回驾驶台', mess_coffee_corner: '茶水角 · 倒一杯', marek_talk: 'Marek', mess_thermos: 'Marek 的保温壶', d23_wall: '照片墙' }
     },
     d23_deck: {
       day: '第 23 天', place: '前甲板', time: '船时 08:30',

@@ -53,6 +53,7 @@ window.VOYAGE_CONTENT = {
   prompts: {
     // [Schema 5] photo caption on the Mess wall (dayflow: the prompt ending in `_photo_<opportunity id>`)
     d23_photo_photo_d23_morning_watch: 'The Morning Watch',
+    d23_wall_empty: 'The board holds only a few empty pushpins and an old routing note.',
     d23_tour: 'Before work starts at nine, you can move around the ship and talk to the crew.',
     'd23_tour:door_deck': 'Out to the foredeck and Hold 2',
     'd23_tour:stairs_mess': 'Down to the mess',
@@ -174,7 +175,11 @@ window.VOYAGE_CONTENT = {
         { id: 'marek_talk', label: 'Marek', kind: 'optional', actor: 'marek', rect: [9, 6, 182, 394],
           onClick: [{ dialogue: 'ask_marek' }] },
         { id: 'mess_thermos', label: 'Marek’s thermos', kind: 'optional', rect: [1030, 528, 62, 150],
-          onClick: [{ dialogue: 'obs_thermos', mode: 'ambient' }] }
+          onClick: [{ dialogue: 'obs_thermos', mode: 'ambient' }] },
+        // [Schema 5, 11-30] The Mess photo wall, the shared component (dayflow.js dayWall). Before the handoff it shows
+        // Day 23's own inventory and photographs; the same ones are there after it. Reading it changes nothing.
+        { id: 'd23_wall', label: 'Photo wall', kind: 'optional', rect: [1100, 250, 220, 200],
+          onClick: [{ dayWall: { empty: 'd23_wall_empty' } }] }
       ]
     },
 
