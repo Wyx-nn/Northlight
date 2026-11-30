@@ -1826,7 +1826,15 @@
       return out.sort((a, b) => a.t - b.t);
     });
   }
-  const allRecords = () => [].concat(...jDays().map(recordsOf));
+  /* [4.2 Journal] Days after the handoff have no day content here: their records come from the Campaign State's
+     player view, built by dayflow.js (window.VoyageJournalExt: groups(), records(), opened(id, via, auto)). Such a
+     record carries `ext` (what to show) and a day key no content day has; it is drawn with the same parts as the
+     others. Nothing here reads the Campaign State, and the provider never sees the hidden world. */
+  const EXT = () => (window.VoyageJournalExt && S.d23 ? window.VoyageJournalExt : null);
+  const extGroups = () => { const x = EXT(); return x ? x.groups() : []; };          // newest day first, like jDays()
+  const extRecords = () => { const x = EXT(); return x ? x.records() : []; };
+  const jGroups = () => extGroups().map(g => ({ key: g.key, label: g.label })).concat(jDays().map(k => ({ key: k, label: UI['grp_' + k] && !(k === 'd23' && extGroups().length) ? t('grp_' + k) : dayLabel(k) })));
+  const allRecords = () => extRecords().concat(...jDays().map(recordsOf));
   const recMatch = r => J.filter === 'all' || r.cat === J.filter || (r.sec || []).includes(J.filter);
 
   /* Still Open: what is known to be unsettled, from reported results only. The knocking is never closed by a Hold 2 result. */
@@ -1889,6 +1897,15 @@
 
   function detailHtml(r) {
     if (!r) return `<p class="jr-empty">${esc(t('jr_pick'))}</p>`;
+    if (r.ext) {   // [4.2 Journal] a record of a later day: same head, stamp and bodies; its text is the provider's
+      const x = r.ext, tags = `<div class="jr-tags">${r.cat ? catTag(r.cat) : kindTag(r)}${(r.cat ? r.sec || [] : []).map(k => catTag(k, true)).join('')}</div>`;
+      const stamp = `<div class="jr-stamp">${esc(t('card_stamp'))}<br>${esc(x.day)}${r.ship ? ', ' + esc(r.ship) : ''}</div>`;
+      const head = `<div class="jr-dhead"><div><p class="jr-kind">${esc(t('rk_' + r.kind))}</p><h2 class="jb-h" id="cb-journal-title" tabindex="-1">${esc(r.title)}</h2>${x.src ? `<p class="jr-src">${esc(x.src)}</p>` : ''}${tags}</div>${stamp}</div>`;
+      const doc = x.doc ? `<h3 class="jr-bh">${esc(t('jr_says'))}</h3><div class="jr-doc note--${esc(x.doc.style || 'log')}"><div class="note-head">${esc(x.doc.heading || '')}</div><p class="note-text">${esc(x.doc.text || '')}</p></div>` : '';
+      const lines = (x.lines || []).length ? `<ul class="jr-plain">${x.lines.map(l => `<li>${l.b ? `<b>${esc(l.b)}</b>` + (l.t ? ' · ' : '') : ''}${esc(l.t || '')}</li>`).join('')}</ul>` : '';
+      const att = (x.attached || []).length ? `<h3 class="jr-bh">${esc(t('jr_attached'))}</h3><div class="jr-att">${x.attached.map(a => `<button type="button" class="cb-ev-chip" data-jrec="${esc(a.id)}">${esc(a.title)}</button>`).join('')}</div>` : '';
+      return head + doc + lines + att;
+    }
     return withDay(r.day, () => {
       const tags = `<div class="jr-tags">${r.cat ? catTag(r.cat) : kindTag(r)}${(r.cat ? r.sec || [] : []).map(k => catTag(k, true)).join('')}</div>`;
       const stamp = `<div class="jr-stamp">${esc(t('card_stamp'))}<br>${esc(dayLabel(r.day).split(' · ')[0])}${r.ship ? ', ' + esc(r.ship) : ''}</div>`;
@@ -1966,14 +1983,15 @@
     const s = el('cb-journal'); placeBook(s);
     const boardUnder = !board.hidden && B.mode && B.mode !== 'route';
     const recs = allRecords(), cardView = J.view === 'cards', shown = recs.filter(recMatch).filter(r => !cardView || r.kind === 'EVIDENCE');
-    if (!J.edit && (!J.sel || !shown.some(r => r.id === J.sel))) { const top = shown.filter(r => r.day === jDays().find(k => shown.some(x => x.day === k))); J.sel = top.length ? top[top.length - 1].id : null; J.selBy = 'auto'; }
+    if (!J.edit && (!J.sel || !shown.some(r => r.id === J.sel))) { const top = shown.filter(r => r.day === (jGroups().find(g => shown.some(x => x.day === g.key)) || {}).key); J.sel = top.length ? top[top.length - 1].id : null; J.selBy = 'auto'; }
     const sel = recs.find(r => r.id === J.sel) || null;
     // The record shown by default is logged once as exposure (auto). It stays "new" until the player opens it. [UX 11-23]
-    if (sel && sel.isNew && !J.edit && J.tab === 'records' && J.selBy !== 'user' && !(S[sel.day].opened[sel.id] || []).length) withDay(sel.day, () => markOpened(sel.id, 'journal', true));
+    if (sel && sel.ext) { if (sel.isNew && sel.kind === 'EVIDENCE' && !J.edit && J.tab === 'records' && J.selBy !== 'user') EXT().opened(sel.id, 'journal', true); }
+    else if (sel && sel.isNew && !J.edit && J.tab === 'records' && J.selBy !== 'user' && !(S[sel.day].opened[sel.id] || []).length) withDay(sel.day, () => markOpened(sel.id, 'journal', true));
     jView(J.tab === 'records' && !J.edit && sel ? sel : null);
     const filters = `<div class="jr-filters" role="group" aria-label="${esc(t('jr_filter'))}"><button type="button" class="jr-f is-all" data-jf="all" aria-pressed="${J.filter === 'all'}">${esc(t('cat_all'))}</button>${CATS.map(k => `<button type="button" class="jr-f k-${k}" style="--k:var(--cat-${k})" data-jf="${k}" aria-pressed="${J.filter === k}">${ICON[k]}${esc(t('cat_' + k))}</button>`).join('')}</div>`;
-    const list = jDays().map(k => { const rs = shown.filter(r => r.day === k); if (!rs.length) return '';
-      return `<li><div class="jr-day"><span>${esc(UI['grp_' + k] ? t('grp_' + k) : dayLabel(k))}</span></div><ul class="jr-list">${rs.map(r => `<li><button type="button" class="jr-row" data-jrec="${r.id}" aria-current="${r.id === J.sel && !J.edit}"><span class="jr-time">${esc(r.ship || '')}</span><span class="jr-title"><b>${esc(r.title)}</b>${r.isNew ? `<span class="jr-flag is-new">${esc(t('new'))}</span>` : r.updated ? `<span class="jr-flag">${esc(t('jr_updated', { time: r.updated }))}</span>` : ''}</span>${r.cat ? catTag(r.cat) : kindTag(r)}</button></li>`).join('')}</ul></li>`; }).join('');
+    const list = jGroups().map(g => { const k = g.key, rs = shown.filter(r => r.day === k); if (!rs.length) return '';
+      return `<li><div class="jr-day"><span>${esc(g.label)}</span></div><ul class="jr-list">${rs.map(r => `<li><button type="button" class="jr-row" data-jrec="${r.id}" aria-current="${r.id === J.sel && !J.edit}"><span class="jr-time">${esc(r.ship || '')}</span><span class="jr-title"><b>${esc(r.title)}</b>${r.isNew ? `<span class="jr-flag is-new">${esc(t('new'))}</span>` : r.updated ? `<span class="jr-flag">${esc(t('jr_updated', { time: r.updated }))}</span>` : ''}</span>${r.cat ? catTag(r.cat) : kindTag(r)}</button></li>`).join('')}</ul></li>`; }).join('');
     const nEv = recs.filter(r => r.kind === 'EVIDENCE').length;
     const viewSw = `<div class="jr-view" role="group" aria-label="${esc(t('jr_view'))}"><button type="button" class="jr-v" data-jview="list" aria-pressed="${!cardView}">${esc(t('jr_view_list'))}</button><button type="button" class="jr-v" data-jview="cards" aria-pressed="${cardView}">${esc(t('jr_view_cards'))}<span class="jr-vn">${nEv}</span></button></div>`;
     // Evidence cards as a collection: the card faces the team supplied; evidence without artwork is a plain paper card.
@@ -2019,7 +2037,8 @@
     J.selBy = 'user'; J.exit = 'another_record';
     if (JV.id === id) jViewEnd('reselected_by_user');   // the player picks the record already on the page: from here it is their view
     J.sel = id; J.edit = null;
-    if (r.kind === 'EVIDENCE' || r.kind === 'MEMORY') withDay(r.day, () => markOpened(id, 'journal')); else log('record_opened', { id, kind: r.kind });
+    if (r.ext) { if (r.kind === 'EVIDENCE') EXT().opened(id, 'journal', false); else log('record_opened', { id, kind: r.kind }); }
+    else if (r.kind === 'EVIDENCE' || r.kind === 'MEMORY') withDay(r.day, () => markOpened(id, 'journal')); else log('record_opened', { id, kind: r.kind });
     renderJournal('#cb-journal-title');
   }
   function saveRead() {
@@ -2051,7 +2070,7 @@
     if ((n = q('[data-jf]'))) { J.filter = n.dataset.jf; J.edit = null; J.exit = 'filter_change'; if (JS && !JS.filters.includes(J.filter)) JS.filters.push(J.filter); log('journal_filter', { category: J.filter }); return renderJournal(`[data-jf="${J.filter}"]`); }
     if ((n = q('[data-jview]'))) { J.view = n.dataset.jview === 'cards' ? 'cards' : 'list'; J.edit = null; J.exit = 'view_change'; log('journal_view', { view: J.view }); return renderJournal(`[data-jview="${J.view}"]`); }
     if ((n = q('[data-jcard]'))) { const id = n.dataset.jcard, rec = allRecords().find(x => x.id === id);
-      const src = rec ? withDay(rec.day, () => { const ev = D.evidence.find(x => x.id === id); return ev ? foundWhere(ev) : ''; }) : '';
+      const src = rec && !rec.ext ? withDay(rec.day, () => { const ev = D.evidence.find(x => x.id === id); return ev ? foundWhere(ev) : ''; }) : '';
       if (JS) JS.attachments++; return Cards.zoom(id, { title: rec ? rec.title : id, source: src, via: 'journal' }); }
     if ((n = q('[data-jh2]'))) { if (JS) JS.attachments++; return openH2(n.dataset.jh2, 'journal'); }
     if ((n = q('[data-jrec]'))) return selectRecord(n.dataset.jrec, e.detail === 0 ? 'keyboard' : (e.pointerType === 'touch' || e.pointerType === 'pen') ? e.pointerType : 'mouse');

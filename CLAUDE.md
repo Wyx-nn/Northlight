@@ -60,8 +60,9 @@ reconciliation records `window: null`, and nothing may show an arrival window or
 only (never to knowledge, the day log, a ledger id, a result or the log), and a report exists only as a filed record
 (`EV_D24_SAM_CARGO_NOTE`, `EV_D25_H2_DELAYED_OBSERVATION`) that never names the event. Both need Sam's Day 23 chalk
 reference (`knowledge.hold2.reference`, filed by `chart.js` `h2Reference` only after an inspection he carried out); a
-state without it gets none and no event. Sam's Reserve passage (`WATCH_CONTEXTS.reserve_passage`) is an open decision
-and off. Changes are announced by the window event `voyage:campaign`
+state without it gets none and no event. Reserve alone never puts anyone anywhere: Sam passes the Hold 2 companionway
+only if the Captain asked for it with the 09:00 plan (`ARRANGEMENTS.SAM_RESERVE_PASSAGE`, off by default, kept in the
+dispatch record; no assignment, no credit, no morale, no allowance). Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 `src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
 layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may
@@ -78,6 +79,9 @@ Today's Work board and result page (`#db`, the Day 23 board's classes), and the 
 `prompts`, `notes`); rules never live in a scene, and no selector can see the hidden world (a scene can ask whether
 Sam's report is filed, never whether the crate moved). A dialogue option may carry `do` (its own actions, run when it
 is picked): that is how a choice commits its answer, so a list run again after a reload asks nothing twice.
+It also gives the Journal its records for the days after the handoff (`window.VoyageJournalExt`, drawn by `chart.js`
+with the Journal's own parts): built from the player's view only, texts from the route's prompts ending in
+`_jr_<key>` and its notes that name an `evidence` id; whether a filed record was opened is the flag `opened_<id>`.
 Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
 (C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
 and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.

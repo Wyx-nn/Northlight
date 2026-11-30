@@ -65,6 +65,10 @@ A = S('sc=RESOLVED', 'sent.MAREK=HOLD2'); B = S('h2=TOOL_SECURED_RESOLVED', 'sen
 D1 = S('!h2=TOOL_SECURED_RESOLVED', 'sent.MAREK=SEA_CHEST', '!noon=1B'); D2 = S('sent.MAREK=RESERVE')
 X1 = S('res.HOLD2=RESOLVED', 'h2sam', '!noondec=REASSIGN'); X2 = S('res.HOLD2=RESOLVED', '!h2sam', '!noondec=REASSIGN'); I1 = S('res.HOLD2=OPEN', 'did.HOLD2.INSPECT_SUPPORTS'); O1 = S('res.HOLD2=OPEN', '!did.HOLD2.INSPECT_SUPPORTS')
 SB = S('res.SEA_CHEST=RESOLVED', 'h2e=TOOL_SECURED_RESOLVED')
+# Wording approved by Xi Hu on 2026-11-30 for the state the catalogue lacks: the passage was reviewed, no reliable arrival window exists.
+ETA_CONSULT = ('We checked our progress yesterday, but we still don’t have a reliable arrival window to give Northlight.', '昨天我们已经核对过航程了，但目前还是没有一个足够可靠的到港时间窗可以报给 Northlight。')
+ETA_REQUEST = ('Northlight, we’ve checked our progress, but we still can’t give you a reliable arrival window. We’d like to request a provisional arrangement for now. Over.', 'Northlight，我们已经核对过航程进度，但目前还无法提供可靠的到港时间窗。我们希望先做一个暂定安排。完毕。')
+ETA_STATUS = ('Passage reviewed · Arrival window unavailable', '航程已核对 · 到港时间窗尚未确定')
 # a line: catalogue string id (or None with text=(en, zh): PLACEHOLDER wording, listed in the README), conditions, extra js, substitution, speaker override
 L = lambda sid, cond=None, extra=None, sub=None, who=None, text=None: ('L', sid, cond or [], extra, sub, who, text)
 # a choice: id, options. An option: id, string id of its text, `when` conditions, js of its own actions, the lines that follow
@@ -135,6 +139,7 @@ DLG = [
    L('NL_D25_04_002'), *LR('NL_D25_04_003'), L('NL_D25_04_004'),
    L('NL_D25_04_006', S('recv=CLAIRE', 'etacall=STARTED_0900')), L('NL_D25_04_007', S('recv=CLAIRE', 'etacall=NOT_STARTED')),
    L('NL_D25_04_009', S('recv=CAPTAIN', 'etacall=STARTED_0900')), L('NL_D25_04_010', S('recv=CAPTAIN', 'etacall=NOT_STARTED')),
+   L(None, S('recv=CLAIRE', 'etacall=DONE_BEFORE_TODAY'), who='claire', text=(ETA_CONSULT[0], ETA_CONSULT[1], 'XH_1130_ETA_CONSULT')),
    CH('outer_d25_04_round1', [
      OPT('receiving_now', 'NL_D25_04_059', then=[
        L('NL_D25_04_025', S('recv=CLAIRE')), L('NL_D25_04_026', S('recv=CAPTAIN')),
@@ -146,8 +151,8 @@ DLG = [
      OPT('tentative', 'NL_D25_04_012', then=[
        L('NL_D25_04_040', S('recv=CLAIRE', 'etacall=STARTED_0900')), L('NL_D25_04_041', S('recv=CAPTAIN', 'etacall=STARTED_0900')),
        L('NL_D25_04_042', S('recv=CLAIRE', 'etacall=NOT_STARTED')), L('NL_D25_04_043', S('recv=CAPTAIN', 'etacall=NOT_STARTED')),
-       *[L(None, S('recv=' + r, 'etacall=DONE_BEFORE_TODAY'), who=w, text=('Northlight, our run is reconciled in the log, but we have no arrival window to give you yet, so our timing’s still uncertain. We’d like to ask for a provisional arrangement for now. Over.',
-                                                                              'Northlight 研究站，我们的航程已经对进日志，但现在还给不出预计抵达时间窗，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。')) for r, w in (('CLAIRE', 'claire'), ('CAPTAIN', 'captain'))],
+       # approved by Xi Hu 2026-11-30 (not in the V3.3 catalogue): the truthful state "passage reviewed, no reliable window", said by whoever holds the radio
+       *[L(None, S('recv=' + r, 'etacall=DONE_BEFORE_TODAY'), who=w, text=(ETA_REQUEST[0], ETA_REQUEST[1], 'XH_1130_ETA_REQUEST')) for r, w in (('CLAIRE', 'claire'), ('CAPTAIN', 'captain'))],
        L('NL_D25_04_044'),
        CH('outer_d25_04_round2_c', [
          OPT('c1', 'NL_D25_04_045', do="[{ dayRadio: { first: 'TENTATIVE', second: '1' } }]", then=[*LR('NL_D25_04_046'), L('NL_D25_04_047')]),
@@ -185,10 +190,13 @@ PROMPTS = [
  ('outer_d24_results_when', ('Day 24 · 15:30–16:15 ST', '第 24 天 · 船时 15:30–16:15')),
  ('outer_d24_res_h2_done', 'NL_D24_UI_CORE_001'), ('outer_d24_res_h2_open', 'NL_D24_UI_CORE_002'), ('outer_d24_res_sc_done', 'NL_D24_UI_CORE_003'),
  # PLACEHOLDER WORDING (not in the catalogue): NL_D24_08_035 says "Reconciled — ready for tomorrow's radio window" and needs an approved arrival window (DEC-02).
- ('outer_d24_res_eta_logged', ('Run and remaining track are reconciled in the log. No arrival window is entered: none has been approved yet.', '已把航程和剩余航线对进日志。没有填预计到达时间窗：还没有获批的数值。')),
+ ('outer_d24_res_eta_logged', ETA_STATUS),   # Passage Log status, approved 2026-11-30
  ('outer_d24_res_swell_done', ('Own-ship roll and swell observations are filed with their time and place.', '本船的横摇和涌浪观察已连同时间、地点归档。')),
  # the red-ink line Marek writes at the handover: the text inside NL_D24_07_001
  ('outer_d24_res_sc_stage1', ('Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.', '滤网已清并复装（一阶段完成）；冷却水流待查。')),
+ # the Reserve arrangement (approved 11-30 as a design addition; its wording is PROVISIONAL)
+ ('outer_d24_arr_sam_passage', ('Ask Sam to pass the Hold 2 companionway this morning', '请 Sam 上午经过一趟 2 号货舱通道')),
+ ('outer_d24_arr_sam_passage_note', ('Only while Sam stays in Reserve. Not an assignment: no task is done by it.', '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。')),
  ('outer_d24_rec_sam_note', ('Sam’s cargo note · 10:30', 'Sam 的货物记录 · 10:30')),
  ('outer_d24_results_go', ('Continue', '继续')),
  ('outer_d25_results_when', ('Day 25 · 15:45–17:30 ST', '第 25 天 · 船时 15:45–17:30')),
@@ -218,7 +226,7 @@ def en_item(l, ind):
             opts.append(pad + '    { ' + body + ' }')
         return pad + "{ id: '" + l[1] + "', kind: 'required', choice: [\n" + ',\n'.join(opts) + '\n' + pad + '  ] }'
     _, sid, cond, extra, sub, who, text = l
-    parts = [f"src: '{sid}'"] if sid else ["placeholder: true"]
+    parts = [f"src: '{sid}'"] if sid else [f"src: '{text[2]}'"] if len(text) > 2 else ["placeholder: true"]
     if cond: parts.append('if: [' + ', '.join(q(c) for c in cond) + ']')
     if whoof(l): parts.append(f"who: '{whoof(l)}'")
     parts.append('text: ' + q(txt(l, 0)))
@@ -238,24 +246,38 @@ def zh_item(l, ind):
 def count(ls): return sum(1 if l[0] == 'L' else sum(1 + count(o[4]) for o in l[2]) for l in ls)
 dlg_en = ',\n'.join(f"    /* {c} */\n    {i}: [\n" + ',\n'.join(en_item(l, 6) for l in ls) + '\n    ]' for c, i, ls in DLG)
 dlg_zh = ',\n'.join(f"    {i}: [\n" + ',\n'.join(zh_item(l, 6) for l in ls) + '\n    ]' for c, i, ls in DLG)
+# ── the Journal's texts for Days 24–25 (dayflow.js finds them by the suffix after `_jr_`): the same sources as the board and result cards ──
+_P = dict(PROMPTS)
+# (ids are lower case with underscores, like every id of a route file: dayflow.js lowers the key it looks for)
+PROMPTS += [(i.lower().replace('-', '_'), v) for i, v in [
+ ('outer_jr_task_HOLD2', _P['outer_d24_card_h2_secure_t']), ('outer_jr_task_SEA_CHEST', _P['outer_d24_card_sc_t']), ('outer_jr_task_O24-ETA', _P['outer_d24_card_eta_t']), ('outer_jr_task_D24-SWELL', _P['outer_d24_card_swell_t']),
+ ('outer_jr_task_O25-RECV', _P['outer_d25_card_recv_t']),
+ ('outer_jr_res_HOLD2_RESOLVED_d24', _P['outer_d24_res_h2_done']), ('outer_jr_res_HOLD2_RESOLVED', _P['outer_d25_res_h2_done']), ('outer_jr_res_HOLD2_OPEN', _P['outer_d24_res_h2_open']),
+ ('outer_jr_res_SEA_CHEST_RESOLVED', _P['outer_d24_res_sc_done']), ('outer_jr_res_SEA_CHEST_OPEN', _P['outer_d24_res_sc_stage1']),
+ ('outer_jr_res_O24-ETA_DONE', ETA_STATUS), ('outer_jr_res_D24-SWELL_DONE', _P['outer_d24_res_swell_done']),
+ # the Captain's own log lines for the 11:30 call and what it promised (NL_D25_08_003–009)
+ ('outer_jr_radio_COORDINATION_ACCEPTED', 'NL_D25_08_003'), ('outer_jr_radio_PROVISIONAL_HOLD', 'NL_D25_08_004'), ('outer_jr_radio_NONE', 'NL_D25_08_005'), ('outer_jr_radio_NOT_CONTACTED', 'NL_D25_08_006'),
+ ('outer_jr_commit_DAY26_ETA_REVIEW_CALL', 'NL_D25_08_007'), ('outer_jr_commit_DAY26_ROSTER_CALLBACK', 'NL_D25_08_008'), ('outer_jr_commit_PROMPT_NOTICE_ON_MATERIAL_SHIFT', 'NL_D25_08_009'),
+]]
 def part(v, k):
     _, sid, a, b = v
     save = dict(CUT); CUT[sid] = (a, b)
     try: return en(sid) if k == 0 else zh(sid)
     finally: CUT.clear(); CUT.update(save)
 pr = lambda v, k: (part(v, k) if isinstance(v, tuple) and v[0] == 'PART' else v[k] if isinstance(v, tuple) else (en(v) if k == 0 else zh(v)))
-pr_en = ',\n'.join(f"    {i}: {q(pr(v, 0))}" for i, v in PROMPTS)
-pr_zh = ',\n'.join(f"    {i}: {q(pr(v, 1))}" for i, v in PROMPTS)
+key = lambda i: i if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', i) else q(i)
+pr_en = ',\n'.join(f"    {key(i)}: {q(pr(v, 0))}" for i, v in PROMPTS)
+pr_zh = ',\n'.join(f"    {key(i)}: {q(pr(v, 1))}" for i, v in PROMPTS)
 # ── notes: the text of the records this route's days file (id -> heading (en, zh), [(label (en, zh), string id)]) ──
 NOTES = [
- ('outer_d24_sam_cargo_note', ('Hold 2 · Day 24 · 10:30 · Sam', '2 号货舱 · 第 24 天 · 10:30 · Sam'),
+ ('outer_d24_sam_cargo_note', 'EV_D24_SAM_CARGO_NOTE', ('Sam’s cargo note', 'Sam 的货物记录'), ('Hold 2 · Day 24 · 10:30 · Sam', '2 号货舱 · 第 24 天 · 10:30 · Sam'),
   [(('OBSERVED', '观察到'), 'NL_D24_05_006'), (('POSSIBLE CONCERN', '可能的问题'), 'NL_D24_05_007'), (('UNKNOWN', '不知道'), 'NL_D24_05_008')]),
- ('outer_d25_h2_delayed_note', ('Hold 2 · Day 25 · Marek', '2 号货舱 · 第 25 天 · Marek'), [(('OBSERVED', '观察到'), 'NL_D25_06_011')]),
+ ('outer_d25_h2_delayed_note', 'EV_D25_H2_DELAYED_OBSERVATION', ('Hold 2 · Marek’s observation', '2 号货舱 · Marek 的观察记录'), ('Hold 2 · Day 25 · Marek', '2 号货舱 · 第 25 天 · Marek'), [(('OBSERVED', '观察到'), 'NL_D25_06_011')]),
 ]
 note_text = lambda secs, k: '\n\n'.join(lab[k] + '\n' + (en(sid) if k == 0 else zh(sid)) for lab, sid in secs)
 qn = lambda t: q(t).replace('\n', '\\n')
-nt_en = ',\n'.join(f"    {i}: {{ style: 'log', heading: {q(h[0])}, text: {qn(note_text(secs, 0))} }}" for i, h, secs in NOTES)
-nt_zh = ',\n'.join(f"    {i}: {{ heading: {q(h[1])}, text: {qn(note_text(secs, 1))} }}" for i, h, secs in NOTES)
+nt_en = ',\n'.join(f"    {i}: {{ style: 'log', evidence: '{ev}', title: {q(tt[0])}, heading: {q(h[0])}, text: {qn(note_text(secs, 0))} }}" for i, ev, tt, h, secs in NOTES)
+nt_zh = ',\n'.join(f"    {i}: {{ title: {q(tt[1])}, heading: {q(h[1])}, text: {qn(note_text(secs, 1))} }}" for i, ev, tt, h, secs in NOTES)
 for name, body in (('route-outer.js', open(sys.argv[3], encoding='utf-8').read().replace('/*DIALOGUES*/', dlg_en).replace('/*PROMPTS*/', pr_en).replace('/*NOTES*/', nt_en)),
                    ('route-outer.zh.js', open(sys.argv[4], encoding='utf-8').read().replace('/*DIALOGUES*/', dlg_zh).replace('/*PROMPTS*/', pr_zh).replace('/*NOTES*/', nt_zh))):
     open(f'{REPO}/content/{name}', 'w', encoding='utf-8').write(body)

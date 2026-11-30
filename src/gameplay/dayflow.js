@@ -122,11 +122,21 @@
     en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'asleep after the night watch', take_off: 'Take {name} off this task',
       at_task: '→ {task}', no_one: 'No one on this yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
       sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.', records_h: 'Records',
+      jr_day: 'Day {n}', jr_dispatch: 'Today’s work confirmed', jr_reserve: 'Reserve', jr_nobody: 'Nobody', jr_arr_SAM_RESERVE_PASSAGE: 'Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)',
+      jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2',
+      jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest. The reassignment is not used.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}). This uses the one reassignment.', jr_noon_basis: 'Decided on',
+      jr_out_RESOLVED: 'completed', jr_out_OPEN: 'still open', jr_out_DONE: 'done', jr_by: 'Done by', jr_radio: 'Northlight Station · 11:30 radio window', jr_operator: 'On the radio', jr_eta_at: 'Arrival estimate at the call',
+      jr_eta_STARTED_0900: 'Review started at 09:00, not finished at the call', jr_eta_NOT_STARTED: 'Passage not reviewed', jr_made_by: 'Promised by', jr_pending: 'Open', jr_lock: 'Mandatory assignment',
       NOT_QUALIFIED: '{name} is not qualified for this work.', CAPACITY_EXCEEDED: 'This task has no place left.', NEEDS_ONE_OF_UNMET: 'This team cannot start the work: it needs {who}.', SPECIALIST_REQUIRED: 'The work that is left here needs {who}.',
       PRIMARY_ASSIGNMENT_USED: '{name} already has today’s primary task.', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek’s place on this task is fixed today.', MANDATORY_CHOICE_REQUIRED: 'Choose which task Marek takes first.', REFUSED: 'That assignment is not possible.' },
     zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '值完夜班在睡觉', take_off: '把 {name} 从这项任务撤下',
       at_task: '→ {task}', no_one: '还没有人去。', room: '还可以再去一个人。', locked: '今天必须安排', choose: '请选一项',
       sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。', records_h: '记录',
+      jr_day: '第 {n} 天', jr_dispatch: '当天工作已确认', jr_reserve: '预备', jr_nobody: '无人', jr_arr_SAM_RESERVE_PASSAGE: '留作预备时受托：上午经过一趟 2 号货舱通道（不是派工）',
+      jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到',
+      jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。没有使用改派。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。用掉了唯一一次改派。', jr_noon_basis: '依据',
+      jr_out_RESOLVED: '已完成', jr_out_OPEN: '仍未完成', jr_out_DONE: '已做', jr_by: '执行', jr_radio: 'Northlight 研究站 · 11:30 通联窗口', jr_operator: '通话人', jr_eta_at: '通话时的到港估算',
+      jr_eta_STARTED_0900: '09:00 开始核对，通话时还没做完', jr_eta_NOT_STARTED: '航程尚未核对', jr_made_by: '承诺人', jr_pending: '未了', jr_lock: '强制派工',
       NOT_QUALIFIED: '{name} 做不了这项工作。', CAPACITY_EXCEEDED: '这项任务没有空位了。', NEEDS_ONE_OF_UNMET: '这几个人开不了工：需要 {who}。', SPECIALIST_REQUIRED: '剩下的工作需要 {who}。',
       PRIMARY_ASSIGNMENT_USED: '{name} 今天已经有主要任务了。', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek 今天必须留在这项任务上。', MANDATORY_CHOICE_REQUIRED: '请先选 Marek 今天做哪一项。', REFUSED: '不能这样安排。' }
   };
@@ -157,11 +167,15 @@
 
   function openBoard(cfg) {
     return new Promise(resolve => {
-      const el = mount(), B = { plan: {}, sel: null, msg: null, busy: false, opened: performance.now() };
+      const el = mount(), B = { plan: {}, arr: {}, sel: null, msg: null, busy: false, opened: performance.now() };
       const state = () => K.active(), pv = () => T.planningView(state());
       const lock = pv().lock;
       if (lock.state === 'LOCKED_SINGLE') B.plan[lock.crew] = lock.due[0];                 // the assignment is made for the Captain; confirming dispatches it
       const assignments = () => Object.keys(B.plan).map(c => ({ crew: c, task: B.plan[c] }));
+      // Reserve arrangements the module offers today AND this scene has texts for. Off until asked; one that needs a
+      // person in Reserve is dropped the moment that person is given a task.
+      const offered = () => K.arrangementsOn(state().voyage.day).filter(a => (cfg.arrangements || {})[a.id]);
+      const arranged = () => offered().filter(a => B.arr[a.id] && !B.plan[a.crew]).map(a => a.id);
       const check = () => T.validatePlan(state(), { day: state().voyage.day, assignments: assignments() });
       const lockedCrew = c => lock.state !== 'FREE' && c === lock.crew;
       const refusal = e => tx(own(TXT.en, e.code) ? e.code : 'REFUSED', { name: e.crew ? crewName(e.crew) : '', who: String(e.detail || '').split(',').map(crewName).join(' / ') });
@@ -207,7 +221,8 @@
               <h2 class="jb-h">${esc(tx('crew_h'))}</h2>
               <section class="cb-crewbar" aria-label="${esc(tx('crew_h'))}">${crew}</section>
               ${off}
-              <div class="jb-box"><h3>${esc(tx('reserve'))}</h3><p>${esc(view.crew.filter(c => c.assignable && !B.plan[c.id]).map(c => crewName(c.id)).join(' · ') || '—')}</p></div>
+              <div class="jb-box"><h3>${esc(tx('reserve'))}</h3><p>${esc(view.crew.filter(c => c.assignable && !B.plan[c.id]).map(c => crewName(c.id)).join(' · ') || '—')}</p>
+                ${offered().filter(a => !B.plan[a.crew]).map(a => { const on = arranged().includes(a.id), t = cfg.arrangements[a.id]; return `<div class="db-arr"><button type="button" class="cb-btn ${on ? 'primary' : 'ghost'}" data-arr="${esc(a.id)}" aria-pressed="${on}">${esc(P(t.label))}</button><p class="cb-meta">${esc(P(t.note))}</p></div>`; }).join('')}</div>
             </section>
           </div></div></div>`;
       }
@@ -216,15 +231,16 @@
         if (performance.now() - B.opened < 350 || B.busy) return;
         let n;
         if ((n = q('[data-remove]'))) { const c = n.dataset.remove; if (!lockedCrew(c) || lock.state !== 'LOCKED_SINGLE') { V.log.log('day_unassign', { crew: c, task: B.plan[c] }); delete B.plan[c]; B.msg = null; } return render(); }
+        if ((n = q('[data-arr]'))) { const a = n.dataset.arr; B.arr[a] = !B.arr[a]; V.log.log('day_arrangement', { id: a, on: !!B.arr[a] }); return render(); }
         if ((n = q('[data-choose]'))) { tryAssign(lock.crew, n.dataset.choose); B.sel = null; return render(); }
         if ((n = q('[data-crew]'))) { const c = n.dataset.crew; if (lockedCrew(c)) return; B.sel = B.sel === c ? null : c; B.msg = null; return render(); }
         if ((n = q('button.cb-slot[data-task]'))) { if (!B.sel) return; if (tryAssign(B.sel, n.dataset.task)) B.sel = null; return render(); }
         if ((n = q('[data-act="confirm"]'))) {
           const v = check(); if (!v.ok) return render();
           B.busy = true;
-          const r = K.commitDispatch(cfg.opportunity || 'morning', { assignments: assignments() });
+          const r = K.commitDispatch(cfg.opportunity || 'morning', { assignments: assignments(), arrangements: arranged() });
           if (!r.ok || (r.status !== 'applied' && r.reason !== 'ALREADY_APPLIED')) { B.busy = false; B.msg = null; V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); return render(); }
-          V.log.log('day_dispatch', { day: state().voyage.day, opportunity: cfg.opportunity || 'morning', txn: r.txn, assignments: assignments(), reserve: (r.dispatch && r.dispatch.free) || [], lock: lock.state, board_ms: Math.round(performance.now() - B.opened) });
+          V.log.log('day_dispatch', { day: state().voyage.day, opportunity: cfg.opportunity || 'morning', txn: r.txn, assignments: assignments(), reserve: (r.dispatch && r.dispatch.free) || [], arrangements: arranged(), lock: lock.state, board_ms: Math.round(performance.now() - B.opened) });
           el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; unplace(); resolve(r);
         }
       }
@@ -272,6 +288,47 @@
     try { await V.run([{ note: o.note }]); } finally { if (board) host.style.visibility = ''; }
     return true;
   }
+
+  /* ── the Journal's records for the days after the handoff (chart.js draws them: window.VoyageJournalExt) ──────────
+     Built from the PLAYER'S VIEW only, so an event nobody reported cannot appear: there is nothing here to read it
+     from. One record per thing on record: the confirmed dispatch, each filed evidence record (with who saw it, when
+     and how), the noon decision, each settled result (with who did the work), the 11:30 call, each commitment.
+     Nothing is stored here: after a restore the same state gives the same records, each once.
+     Texts: the route's prompts ending in `_jr_<key>` and its notes that name an `evidence` id. */
+  const PJ = key => { const want = '_jr_' + String(key).toLowerCase().replace(/-/g, '_'), k = Object.keys(V.content.prompts || {}).find(x => x.endsWith(want)); return k ? P(k) : ''; };
+  const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; return Object.assign({ id }, N[id], z); };
+  const JCAT = { HOLD2: 'cargo', SEA_CHEST: 'eng', 'O24-ETA': 'route', 'D24-SWELL': 'weather', 'O25-RECV': 'route' };
+  const names = list => (list || []).map(crewName).join(zh() ? '、' : ', ');
+  function journalGroups() { const v = K.playerView(); return !v ? [] : Object.keys(v.daylog || {}).map(Number).sort((a, b) => b - a).map(n => ({ key: 'c' + n, label: tx('jr_day', { n }) })); }
+  function journalRecords() {
+    const v = K.playerView(); if (!v) return [];
+    const out = [], evTitle = id => (noteOf(id) || {}).title || id;
+    Object.keys(v.daylog || {}).map(Number).sort((a, b) => b - a).forEach(n => {
+      const L = v.daylog[n], key = 'c' + n, rs = [], dl = tx('jr_day', { n });
+      const push = o => rs.push(Object.assign({ day: key, sec: [], isNew: false }, o, { ext: Object.assign({ day: dl }, o.ext) }));
+      const d = L.dispatch;
+      if (d) push({ id: key + ':dispatch', kind: 'DECISION', cat: 'crew', ship: d.time, title: tx('jr_dispatch'), ext: { lines: d.assignments.map(a => ({ b: PJ('task_' + a.task) || a.task, t: crewName(a.crew) }))
+        .concat([{ b: tx('jr_reserve'), t: names(d.reserve) || '—' }], (d.arrangements || []).map(a => ({ b: crewName(a.crew), t: tx('jr_arr_' + a.id) })), d.lock && d.lock.state !== 'FREE' ? [{ b: tx('jr_lock'), t: 'Marek · ' + (PJ('task_' + d.lock.chosen) || d.lock.chosen) }] : []) } });
+      (v.knowledge.evidence || []).filter(e => e.day === n && noteOf(e.id)).forEach(e => { const nt = noteOf(e.id);
+        push({ id: e.id, kind: 'EVIDENCE', cat: 'cargo', ship: e.time, title: nt.title || e.id, isNew: !V.state.flags['opened_' + e.id],
+          ext: { src: tx('jr_filed', { time: e.time, name: crewName(e.actor) }) + (TXT.en['jr_passage_' + e.source] ? (zh() ? '，' : ', ') + tx('jr_passage_' + e.source) : ''), doc: { style: nt.style, heading: nt.heading, text: nt.text } } }); });
+      if (L.noon) push({ id: key + ':noon', kind: 'DECISION', cat: 'crew', sec: ['cargo', 'eng'], ship: L.noon.time, title: tx('jr_noon_' + L.noon.choice),
+        ext: { lines: [{ t: L.noon.choice === 'REASSIGN' ? tx('jr_noon_re_l', { a: L.noon.handover.stage_signed_at, b: L.noon.handover.transfer_at }) : tx('jr_noon_keep_l') }],
+          attached: L.watch && L.watch.report ? [{ id: L.watch.report.evidence, title: evTitle(L.watch.report.evidence) }] : [] } });
+      if (L.radio) { const R = L.radio, at = R.eta_at_call || {};
+        push({ id: key + ':radio', kind: 'REPORT', cat: 'route', ship: R.time, title: tx('jr_radio'), ext: { lines: [{ b: tx('jr_operator'), t: R.actor ? crewName(R.actor) : tx('jr_nobody') }, { t: PJ('radio_' + (R.actor ? R.arrangement : 'NOT_CONTACTED')) },
+          { b: tx('jr_eta_at'), t: at.eta_work === 'DONE_BEFORE_TODAY' ? PJ('res_O24-ETA_DONE') : tx('jr_eta_' + at.eta_work) }] } });
+        (v.commitments || []).filter(c => c.source && c.source.day === n && PJ('commit_' + c.id)).forEach(c => push({ id: key + ':com:' + c.id, kind: 'COMMIT', cat: 'route', ship: R.time, title: PJ('commit_' + c.id), ext: { lines: [{ b: tx('jr_made_by'), t: crewName(c.source.by) }, { t: tx('jr_pending') }] } })); }
+      (L.results || []).forEach(r => push({ id: key + ':res:' + r.task + ':' + r.time, kind: 'REPORT', cat: JCAT[r.task] || null, ship: r.time, title: (PJ('task_' + r.task) || r.task) + ' · ' + tx('jr_out_' + r.outcome),
+        ext: { lines: [{ b: tx('jr_by'), t: names(r.performers) || '—' }, { t: PJ('res_' + r.task + '_' + r.outcome + '_d' + n) || PJ('res_' + r.task + '_' + r.outcome) }].filter(l => l.t),
+          attached: (r.observed || []).map(id => ({ id, title: evTitle(id) })) } }));
+      rs.map((r, i) => [r, i]).sort((a, b) => (a[0].ship < b[0].ship ? -1 : a[0].ship > b[0].ship ? 1 : a[1] - b[1])).forEach(x => out.push(x[0]));
+    });
+    return out;
+  }
+  window.VoyageJournalExt = { groups: journalGroups, records: journalRecords,
+    // opening a filed record in the Journal is the player's act (flag + log); being shown by default is not
+    opened(id, via, auto) { const v = K.playerView(); if (!v || auto || !(v.knowledge.evidence || []).some(e => e.id === id)) return; const key = 'opened_' + id, first = !V.state.flags[key]; V.state.flags[key] = true; V.log.log('day_evidence_opened', { id, where: via || 'journal', first, day: v.day }); } };
 
   /* ── 3 · actions ───────────────────────────────────────────────────────────────────────────────── */
   const done = id => { const a = K.active(); return !!a && a.ledger.some(e => e.id === id); };

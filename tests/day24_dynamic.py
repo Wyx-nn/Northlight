@@ -34,11 +34,19 @@ def shown(pg, dlg):
         return ln || null; };
       return Voyage.log.events.filter(e => e.type === 'line_shown' && e.dialogue === d).map(e => { const ln = find(Voyage.content.dialogues[d], e.line); return ln ? [ln.src || 'PLACEHOLDER', ln.who || 'narration'] : ['?' + e.line, e.who]; }); }""", dlg)
 ids = lambda rows: [r[0] for r in rows]
+# The Journal: open it, read the day groups and rows (record id, ship time, title, "new" flag); pick a record and read its page.
+JR_OPEN = """(() => { VoyageDays.openJournal('hud'); const s = document.getElementById('cb-journal'); return { groups: [...s.querySelectorAll('.jr-day')].map(n => n.innerText.trim()),
+  rows: [...s.querySelectorAll('.jr-row')].map(b => [b.dataset.jrec, b.querySelector('.jr-time').innerText.trim(), b.querySelector('.jr-title b').innerText.trim(), !!b.querySelector('.is-new')]) }; })()"""
+def jr_again(pg): o = pg.evaluate(JR_OPEN.replace("VoyageDays.openJournal('hud'); ", '')); o['ext'] = [r for r in o['rows'] if r[0].startswith('c2') or r[0].startswith('EV_D24') or r[0].startswith('EV_D25')]; return o   # the open Journal, read again
+def jr_open(pg): o = pg.evaluate(JR_OPEN); pg.wait_for_timeout(500); o['ext'] = [r for r in o['rows'] if r[0].startswith('c2') or r[0].startswith('EV_D24') or r[0].startswith('EV_D25')]; return o
+def jr_pick(pg, rid): pg.click(f'#cb-journal [data-jrec="{rid}"]'); pg.wait_for_timeout(400); return pg.evaluate("document.querySelector('#cb-journal .jr-detail').innerText.replace(/\\s+/g, ' ').trim()")
+def jr_close(pg): pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('cb-journal').hidden", timeout=8000); pg.wait_for_timeout(300)
+JR_DATA = "JSON.stringify(VoyageJournalExt.records())"
 
 RULES = r"""(() => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringify, C = o => JSON.parse(J(o)), o = {};
   const S = K.active(), m = Voyage.content.meta.morale, bounds = { min: m.min, max: m.max };
-  const P = (...pairs) => ({ assignments: pairs.map(([crew, task]) => ({ crew, task })) });
-  const mk = (base, log) => K.isolatedController(base || S, { bounds, watch_contexts: { TEST_ONLY_RESERVE_PASSAGE: { reserve_passage: true } }, log: log ? (t, d) => log.push([t, d]) : null });
+  const P = (...pairs) => ({ assignments: pairs.map(([crew, task]) => ({ crew, task })) }), PA = (...pairs) => Object.assign(P(...pairs), { arrangements: ['SAM_RESERVE_PASSAGE'] });
+  const mk = (base, log) => K.isolatedController(base || S, { bounds, log: log ? (t, d) => log.push([t, d]) : null });
   const b = r => [r.ok, r.status, r.reason, r.txn];
   const ev = (st, id) => st.knowledge.evidence.filter(e => e.id === id).length;
   const led = st => st.ledger.map(e => e.id);
@@ -53,7 +61,7 @@ RULES = r"""(() => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringi
     const before = c.read(), w = c.watch('OFFSHORE_ROLL_D24'), a = c.read();
     o.s1.watch = b(w); o.s1.keys = Object.keys(w).sort(); o.s1.events = a.world.events; o.s1.report = a.daylog['24'].watch; o.s1.note = [ev(a, 'EV_D24_SAM_CARGO_NOTE'), a.knowledge.evidence.find(e => e.id === 'EV_D24_SAM_CARGO_NOTE')];
     o.s1.seen = seen(a); o.s1.swell = a.ops['D24-SWELL'].status; o.s1.crewSame = J(a.crew) === J(before.crew); o.s1.coresSame = J(a.cores) === J(before.cores) && J(a.shared) === J(before.shared);
-    o.s1.again = [b(c.watch('OFFSHORE_ROLL_D24')), b(c.watch('TEST_ONLY_RESERVE_PASSAGE')), (c.read().world.events || []).length, ev(c.read(), 'EV_D24_SAM_CARGO_NOTE')];
+    o.s1.again = [b(c.watch('OFFSHORE_ROLL_D24')), b(c.watch('OFFSHORE_ROLL_D24')), (c.read().world.events || []).length, ev(c.read(), 'EV_D24_SAM_CARGO_NOTE')];
     o.s1.unknown = [b(c.watch('ANYTHING')), b(c.watch()), b(c.watch({ event: true }))];
     o.s1.noon = K.noonOptions(c.read());
     o.s1.badChoice = [b(c.noon('MAYBE')), b(c.noon()), b(c.noon({ choice: 'REASSIGN' }))];
@@ -96,9 +104,22 @@ RULES = r"""(() => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringi
       seen: seen(e), d24Same: J(e.daylog['24']) === J(Object.assign(C(s.daylog['24']), { closed: true })), events: e.world.events.length, h2: e.cores.HOLD2.resolved, allowance: e.shared.reassignment.used, morale: e.shared.morale.value === S.shared.morale.value, incidents: e.shared.incidents.length,
       measure: /\d\s*mm|damage|"offset"|"displacement"/i.test(J(e.knowledge.evidence.filter(x => /D24_SAM|D25_H2/.test(x.id))) + J(e.world.events)), valid: K.validate(e).ok, again: b(c.settle('afternoon')) }; }
 
-  // ── 3 · the Reserve passage, were it approved (TEST_ONLY context): Sam's report with its own provenance ───────
-  { const c = mk(S); c.dispatch('morning', P(['MAREK', 'SEA_CHEST'])); c.watch('TEST_ONLY_RESERVE_PASSAGE'); const a = c.read();
-    o.s3 = { rec: a.daylog['24'].watch, note: ev(a, 'EV_D24_SAM_CARGO_NOTE'), noon: K.noonOptions(a), sam: a.crew.SAM.days['24'], live: b(K.commitWatch('TEST_ONLY_RESERVE_PASSAGE')), contexts: K.WATCH_CONTEXTS }; }
+  // ── 3 · the Reserve arrangement (approved 11-30): asked with the plan, only while Sam stays in Reserve ──────────
+  { const c = mk(S), before = c.read(); o.s3 = {};
+    o.s3.refused = [c.dispatch('morning', PA(['SAM', 'D24-SWELL'], ['MAREK', 'SEA_CHEST'])), c.dispatch('morning', Object.assign(P(['MAREK', 'SEA_CHEST']), { arrangements: ['SAM_ANYWHERE'] })), c.dispatch('morning', Object.assign(P(['MAREK', 'SEA_CHEST']), { arrangements: 'SAM_RESERVE_PASSAGE' })),
+      c.dispatch('morning', Object.assign(P(['MAREK', 'SEA_CHEST']), { arrangements: ['SAM_RESERVE_PASSAGE', 'SAM_RESERVE_PASSAGE'] }))].map(r => [r.status, r.reason]);
+    o.s3.untouched = J(c.read()) === J(before);
+    const d = c.dispatch('morning', PA(['MAREK', 'SEA_CHEST'])), a0 = c.read(); o.s3.dispatch = [b(d), a0.daylog['24'].dispatch.arrangements, a0.daylog['24'].dispatch.reserve.includes('SAM'), a0.crew.SAM.days['24']];
+    c.watch('OFFSHORE_ROLL_D24'); const a = c.read();
+    o.s3.rec = a.daylog['24'].watch; o.s3.note = [ev(a, 'EV_D24_SAM_CARGO_NOTE'), (a.knowledge.evidence.find(e => e.id === 'EV_D24_SAM_CARGO_NOTE') || {}).source]; o.s3.noon = K.noonOptions(a); o.s3.sam = a.crew.SAM.days['24'];
+    o.s3.nothingElse = [a.shared.reassignment.used, a.shared.morale.value === S.shared.morale.value, J(a.cores) === J(before.cores), J(a.ops) === J(a0.ops), a.shared.incidents.length];
+    o.s3.offered = [K.arrangementsOn(24).map(x => x.id), K.arrangementsOn(25).map(x => x.id)];
+    c.settle('afternoon'); o.s3.settled = [c.read().daylog['24'].results.map(x => [x.task, x.performers]), c.read().ops['D24-SWELL'].status];
+    c.advance(); o.s3.d25 = b(c.dispatch('morning', PA(['MAREK', 'HOLD2'])));
+    // arranged, but Marek was sent to Hold 2: no event. The passage is on record all the same; there is nothing to report
+    const q = mk(S); q.dispatch('morning', PA(['MAREK', 'HOLD2'])); q.watch('OFFSHORE_ROLL_D24'); o.s3.noEvent = [q.read().world.events || null, q.read().daylog['24'].watch, ev(q.read(), 'EV_D24_SAM_CARGO_NOTE')];
+    // not arranged (the default): Reserve alone puts Sam nowhere (scenario 2). And a passage nobody arranged is refused by validate
+    const f = C(a); delete f.daylog['24'].dispatch.arrangements; o.s3.forged = K.validate(f).ok; }
 
   // ── 4 · Marek sent to Hold 2 at 09:00 (his tool work has begun): no event, whoever is near ─────────────────────
   { const c = mk(S); c.dispatch('morning', P(['MAREK', 'HOLD2'], ['SAM', 'D24-SWELL'])); const w = c.watch('OFFSHORE_ROLL_D24'), a = c.read();
@@ -187,7 +208,7 @@ with sync_playwright() as p:
     ck('I·1 Day 25 after the reassignment: the allowance is gone, Marek is LOCKED_SINGLE to the sea-chest with the filter already done; the event is still one event', s1['re25']['lock']['due'] == ['SEA_CHEST'] and s1['re25']['entry']['sc_stage1'] is True and s1['re25']['entry']['reassignment_available'] is False and s1['re25']['events'] == 1, s1['re25'])
     ck('I·1 the transaction log says which transactions ran and nothing about the event or the report', not s1['logLeak'] and ['campaign_transaction', 'day,id,reason,status,transaction,txn', 'WATCH', 'd24:watch:1030', 'applied'] in s1['log'], s1['log'][:4])
 
-    ck('I·2 Sam left in Reserve (the Reserve passage is off in production: an open decision): the SAME answer and ledger id as any other watch; the event happened; no passage, no report, no note',
+    ck('I·2 Sam left in Reserve and NOT asked to pass (the default): Reserve alone puts him nowhere. The SAME answer and ledger id as any other watch; the event happened; no passage, no report, no note',
        s2['watch'] == s1['watch'] and s2['keys'] == s1['keys'] and s2['events'] == SHIFT and s2['rec'] == {'time': '10:30', 'passage': None, 'report': None} and s2['note'] == 0, (s2['watch'], s2['rec']))
     ck('I·2 NO PLAYER KNOWLEDGE: the player’s view has no event, no note; noon has no branch 1B and no decision can be committed (no free reassignment, the allowance untouched); the Day 24 results and log say nothing',
        s2['seen'] == {'event': False, 'note': False, 'delayed': False, 'world': False} and s2['noon'] == {'branch': None, 'choice': False, 'decided': None} and all(x[1] == 'refused' and x[2] == 'NO_DECISION_OPEN' for x in s2['noNoon']) and s2['marek'] == 'SEA_CHEST' and s2['allowance'] is False
@@ -199,10 +220,16 @@ with sync_playwright() as p:
     ck('I·2 it rewrites nothing: Day 24’s log is as it was (no report, no noon decision), no Sam note appears, the allowance is untouched, still one world event, no morale change, no Incident, no measurement or damage anywhere; the player’s view has the observation and still not the event; settling again does nothing',
        s2['d25']['d24Same'] and s2['d25']['samNote'] == 0 and s2['d25']['allowance'] is False and s2['d25']['events'] == 1 and s2['d25']['morale'] and s2['d25']['incidents'] == 0 and s2['d25']['measure'] is False and s2['d25']['seen'] == {'event': False, 'note': False, 'delayed': True, 'world': False} and s2['d25']['valid'] and s2['d25']['again'][2] == 'ALREADY_APPLIED', s2['d25'])
 
-    s3 = o['s3']
-    ck('I·3 the Reserve passage rule, were it approved (a TEST_ONLY context, which the live command refuses): Sam in Reserve is on record at the companionway and his report carries RESERVE_PASSAGE; his primary assignment is still unused; noon is branch 1B',
-       s3['rec']['passage'] == {'crew': 'SAM', 'place': 'HOLD2_COMPANIONWAY', 'basis': 'RESERVE_PASSAGE'} and s3['rec']['report']['source'] == 'RESERVE_PASSAGE' and s3['note'] == 1 and s3['sam']['primary_used'] is False and s3['sam']['current_task'] is None and s3['noon']['branch'] == '1B'
-       and s3['live'][1] == 'refused' and s3['live'][2] == 'UNKNOWN_OPPORTUNITY' and s3['contexts'] == ['OFFSHORE_ROLL_D24'], s3)
+    s3 = o['s3']; ARR = [{'id': 'SAM_RESERVE_PASSAGE', 'crew': 'SAM', 'place': 'HOLD2_COMPANIONWAY', 'window': 'MORNING'}]
+    ck('I·3 the Reserve arrangement cannot be asked of a Sam the plan sends to a task (ARRANGEMENT_NEEDS_RESERVE), nor an unknown one, nor in another shape or twice (UNKNOWN_ARRANGEMENT); a refused plan changes nothing; it is offered on Day 24 only',
+       s3['refused'] == [['refused', 'ARRANGEMENT_NEEDS_RESERVE'], ['refused', 'UNKNOWN_ARRANGEMENT'], ['refused', 'UNKNOWN_ARRANGEMENT'], ['refused', 'UNKNOWN_ARRANGEMENT']] and s3['untouched'] and s3['offered'] == [['SAM_RESERVE_PASSAGE'], []] and s3['d25'][1] == 'refused' and s3['d25'][2] == 'UNKNOWN_ARRANGEMENT', (s3['refused'], s3['offered'], s3['d25']))
+    ck('I·3 asked with the plan while Sam stays in Reserve: it is kept in the dispatch record; it is NO assignment (primary unused, no task, no confirmed task)', s3['dispatch'][0] == APPLIED('d24:dispatch:morning') and s3['dispatch'][1] == ARR and s3['dispatch'][2] is True and s3['dispatch'][3]['primary_used'] is False and s3['dispatch'][3]['current_task'] is None and s3['dispatch'][3]['confirmed_task'] is None, s3['dispatch'])
+    ck('I·3 10:30 with the arrangement: his actual passage is on record, the event happened, and his report is filed with RESERVE_PASSAGE as its provenance; noon is branch 1B',
+       s3['rec']['passage'] == {'crew': 'SAM', 'place': 'HOLD2_COMPANIONWAY', 'basis': 'RESERVE_PASSAGE'} and s3['rec']['report']['source'] == 'RESERVE_PASSAGE' and s3['note'] == [1, 'RESERVE_PASSAGE'] and s3['noon'] == {'branch': '1B', 'choice': True, 'decided': None}, (s3['rec'], s3['noon']))
+    ck('I·3 it gives nothing else: Sam’s primary assignment still unused, the allowance unused, morale unchanged, no stage done, no operational task touched, no Incident; at settlement Sam did no work and the swell task (nobody sent) is not done',
+       s3['sam']['primary_used'] is False and s3['sam']['current_task'] is None and s3['nothingElse'] == [False, True, True, True, 0] and s3['settled'][0] == [['SEA_CHEST', ['MAREK']]] and s3['settled'][1] != 'DONE', (s3['sam'], s3['nothingElse'], s3['settled']))
+    ck('I·3 arranged but nothing happened (Marek was sent to Hold 2): the passage is on record, no event, no report. A report by Reserve passage with no arrangement on record is refused by validate',
+       s3['noEvent'] == [None, {'time': '10:30', 'passage': {'crew': 'SAM', 'place': 'HOLD2_COMPANIONWAY', 'basis': 'RESERVE_PASSAGE'}, 'report': None}, 0] and s3['forged'] is False, (s3['noEvent'], s3['forged']))
     s4 = o['s4']
     ck('I·4 Marek sent to Hold 2 at 09:00: NO event (his tool work had begun), although Sam was near; the same transaction, answer and ledger id; no report, no branch 1B', s4['watch'] == s1['watch'] and s4['keys'] == s1['keys'] and s4['events'] is None and s4['rec']['report'] is None and s4['rec']['passage']['basis'] == 'SWELL_NEAR_H2' and s4['note'] == 0 and s4['noon']['branch'] is None and s4['ledger'][-1] == 'd24:watch:1030', s4)
     s5 = o['s5']
@@ -277,14 +304,14 @@ with sync_playwright() as p:
     ck('II Day 24 ends with Claire’s line for "backlog remains" and Day 25 opens with Marek locked to the sea-chest (the one Core left open), the filter already done',
        ids(shown(pg, 'outer_d24_09_summary')) == ['NL_D24_09_004'] and pg.evaluate("document.querySelector('#db [data-lock]').dataset.lock") == 'single' and pg.evaluate("document.querySelector('#db [data-task-card=SEA_CHEST] .cb-chip').innerText.trim()") == 'Marek' and c5['daylog']['25']['entry']['sc_stage1'] is True and c5['daylog']['25']['entry']['h2'] == 'TOOL_SECURED_RESOLVED', c5['daylog']['25']['entry'])
     assign(pg, 'CLAIRE', 'O25-RECV'); pg.click('#db [data-act="confirm"]'); scene(pg, 'outer_d25_radio'); saved_cp(pg, 'outer_d25_dispatched'); r1 = options(pg); shot(pg, 'II07_d25_radio_round1'); open_lines = shown(pg, 'outer_d25_04_call')
-    ck('II 11:30, Claire holds the radio: the narration, Claire’s call, Northlight Ops; the estimate was reconciled yesterday and has no approved window, so no status line is said (none of the approved ones is true) and the first answers are "no specific window yet" and "tentative"',
-       open_lines == [['NL_D25_04_002', 'narration'], ['NL_D25_04_003', 'claire'], ['NL_D25_04_004', 'northlight_ops']] and r1 == ['receiving_now', 'tentative'] and 'radio' not in camp(pg)['daylog']['25'], (open_lines, r1))
-    pick(pg, 'receiving_now'); r2 = options(pg); shot(pg, 'II08_d25_radio_round2'); mid_lines = shown(pg, 'outer_d25_04_call')[3:]
+    ck('II 11:30, Claire holds the radio: the narration, Claire’s call, Northlight Ops; the passage was reviewed yesterday and has no reliable window, so Claire says the line approved for exactly that state; the first answers are "no specific window yet" and "tentative"',
+       open_lines == [['NL_D25_04_002', 'narration'], ['NL_D25_04_003', 'claire'], ['NL_D25_04_004', 'northlight_ops'], ['XH_1130_ETA_CONSULT', 'claire']] and pg.evaluate("Voyage.content.dialogues.outer_d25_04_call.find(l => l.src === 'XH_1130_ETA_CONSULT').text") == 'We checked our progress yesterday, but we still don’t have a reliable arrival window to give Northlight.' and r1 == ['receiving_now', 'tentative'] and 'radio' not in camp(pg)['daylog']['25'], (open_lines, r1))
+    pick(pg, 'receiving_now'); r2 = options(pg); shot(pg, 'II08_d25_radio_round2'); mid_lines = shown(pg, 'outer_d25_04_call')[4:]
     ck('II route B without a window: Claire states the Day 28 target only (a deadline, not an estimate); Ops cannot confirm a crew without a time; the lines about an unchecked run are not said (the run IS checked); then B1 / B2. Nothing is committed after one answer',
        mid_lines == [['NL_D25_04_025', 'claire'], ['NL_D25_04_060', 'northlight_ops']] and r2 == ['b1', 'b2'] and 'radio' not in camp(pg)['daylog']['25'], (mid_lines, r2))
     pick(pg, 'b1'); scene(pg, 'outer_d25_results'); saved_cp(pg, 'outer_d25_settled'); c6 = camp(pg)
     ck('II B1: Claire asks for a provisional slot, Ops holds it until tomorrow evening; after the call the narration and Claire’s line for a provisional hold. The call is one transaction with its operator, route, outcome and the estimate as it stood; ONE commitment is recorded',
-       shown(pg, 'outer_d25_04_call')[5:] == [['NL_D25_04_033', 'claire'], ['NL_D25_04_034', 'northlight_ops']] and shown(pg, 'outer_d25_04_close') == [['NL_D25_04_051', 'narration'], ['NL_D25_04_054', 'claire']]
+       shown(pg, 'outer_d25_04_call')[6:] == [['NL_D25_04_033', 'claire'], ['NL_D25_04_034', 'northlight_ops']] and shown(pg, 'outer_d25_04_close') == [['NL_D25_04_051', 'narration'], ['NL_D25_04_054', 'claire']]
        and c6['daylog']['25']['radio'] == {'time': '11:30', 'actor': 'CLAIRE', 'first': 'RECEIVING_NOW', 'route': 'B', 'outcome': 'B1', 'arrangement': 'PROVISIONAL_HOLD', 'commitments': ['DAY26_ROSTER_CALLBACK'], 'eta_at_call': {'eta_work': 'DONE_BEFORE_TODAY', 'verified': False, 'window': None, 'rough': False}}
        and [c['id'] for c in c6['commitments'] if c['id'].startswith('DAY26')] == ['DAY26_ROSTER_CALLBACK'] and [e['outcome'] for e in events(pg, 'day_radio')] == ['B1'], (shown(pg, 'outer_d25_04_close'), c6['daylog']['25'].get('radio')))
     cx.close()                                                                                       # ── closed after the call and the settlement ──
@@ -300,6 +327,20 @@ with sync_playwright() as p:
     g6 = status(pg)['generation']; pg.click('#db [data-act="go"]'); scene(pg, 'outer_d25_evening_bridge', rest=True)
     pg.wait_for_function("g => VoyageSave.status().state === 'SAVED' && VoyageSave.status().generation > g && [null, 'outer_d25_evening'].includes(VoyageSave.status().saved.checkpoint)", arg=g6, timeout=40000); shot(pg, 'II10_d25_evening')
     hs = pg.evaluate("[...document.querySelectorAll('#scene-motion [data-id]')].map(h => h.dataset.id).filter(x => /^outer_/.test(x))")
+    # ── the Journal, after three restores ──
+    j = jr_open(pg); shot(pg, 'II10b_journal_after_restore')
+    ck('II JOURNAL after three restores: Day 25 and Day 24 above Day 23, each record once, in ship-time order with its time: Day 25 dispatch 09:00, the 11:30 call, its one commitment, the sea-chest result; Day 24 dispatch, Sam’s note 10:30 (already opened: not "new"), the noon reassignment 12:00, then the results at 14:00, 15:30, 16:15, 17:30',
+       j['groups'][:3] == ['Day 25', 'Day 24', 'Day 23'] and [r[:2] for r in j['ext']] == [['c25:dispatch', '09:00'], ['c25:radio', '11:30'], ['c25:com:DAY26_ROSTER_CALLBACK', '11:30'], ['c25:res:SEA_CHEST:15:45', '15:45'],
+         ['c24:dispatch', '09:00'], ['EV_D24_SAM_CARGO_NOTE', '10:30'], ['c24:noon', '12:00'], ['c24:res:SEA_CHEST:14:00', '14:00'], ['c24:res:D24-SWELL:15:30', '15:30'], ['c24:res:O24-ETA:16:15', '16:15'], ['c24:res:HOLD2:17:30', '17:30']]
+       and len(set(r[0] for r in j['rows'])) == len(j['rows']) and not any(r[3] for r in j['ext']) and sum(1 for r in j['rows'] if r[0] == 'EV_D23_H2_CRATE_REFERENCE') == 1, (j['groups'], j['ext']))
+    d_note = jr_pick(pg, 'EV_D24_SAM_CARGO_NOTE'); d_noon = jr_pick(pg, 'c24:noon'); d_sc = jr_pick(pg, 'c24:res:SEA_CHEST:14:00'); d_h2 = jr_pick(pg, 'c24:res:HOLD2:17:30'); d_eta = jr_pick(pg, 'c24:res:O24-ETA:16:15'); d_radio = jr_pick(pg, 'c25:radio'); d_com = jr_pick(pg, 'c25:com:DAY26_ROSTER_CALLBACK'); d_dis = jr_pick(pg, 'c25:dispatch'); shot(pg, 'II10c_journal_record')
+    ck('II JOURNAL provenance and attribution: Sam’s note says who filed it, when and how he came to see it, with the approved text; the noon decision names the reassignment and points to the note it was decided on; results name who did the work (Marek for the filter stage and for Hold 2)',
+       'Filed 10:30 · Sam, seen during the swell watch near Hold 2' in d_note and 'Crate H2-01 remains upright' in d_note and 'Marek leaves the sea-chest after the filter stage (signed 14:00) and goes to Hold 2 (14:10). This uses the one reassignment.' in d_noon and 'Sam’s cargo note' in d_noon
+       and 'Done by · Marek' in d_sc and 'cooling flow pending' in d_sc and 'Done by · Marek' in d_h2, (d_note[:160], d_noon, d_sc, d_h2))
+    ck('II JOURNAL: finished work is not a verified estimate (the approved status, no figure); the call names its operator, what was arranged and the estimate as it stood at the call; the commitment names who promised it; the Day 25 dispatch shows the mandatory assignment',
+       'Done by · Claire' in d_eta and 'Passage reviewed · Arrival window unavailable' in d_eta and 'On the radio · Claire' in d_radio and 'Provisional hold only; receiving crew not yet confirmed.' in d_radio and 'Arrival estimate at the call · Passage reviewed · Arrival window unavailable' in d_radio
+       and 'Promised by · Claire' in d_com and 'Mandatory assignment · Marek' in d_dis and not any(x in (d_eta + d_radio + d_com + d_dis) for x in ('undefined', 'null', '{{', 'NaN')), (d_eta, d_radio, d_com, d_dis))
+    jr_close(pg); ck('II JOURNAL reading changed nothing in the Campaign State and closing returns to the scene at rest', camp(pg) == c6 and st(pg)['hs'] and not pg.errs, pg.errs)
     pg.click('#scene-motion [data-id="outer_jonas_talk"]'); go(pg, lambda: len(shown(pg, 'outer_d25_07_jonas')) == 3 and not st(pg)['dlg'])
     ck('II D25-07: the evening Wheelhouse at rest with Jonas and the night log; Jonas’s two lines and the one for a day Marek spent under a lock', sorted(hs) == ['outer_jonas_talk', 'outer_night_log'] and ids(shown(pg, 'outer_d25_07_jonas')) == ['NL_D25_07_010', 'NL_D25_07_011', 'NL_D25_07_012'], (hs, shown(pg, 'outer_d25_07_jonas')))
     pg.click('#scene-motion [data-id="outer_night_log"]'); scene(pg, 'outer_d25_log'); saved_cp(pg, 'outer_d25_log'); go(pg, lambda: len(shown(pg, 'outer_d25_08_log')) == 4 and not st(pg)['dlg']); pg.wait_for_timeout(1200); shot(pg, 'II11_d25_log_end'); end = pg.evaluate("document.getElementById('title').innerText.replace(/\\s+/g, ' ').trim()")
@@ -319,6 +360,9 @@ with sync_playwright() as p:
        hidden == [['H2_CRATE_SHIFT_D24_1030'], False] and 'outer_d24_1030' not in enters(pg) and 'outer_d24_1400' not in enters(pg) and 'outer_d24_05_report' not in said24 and 'outer_d24_06_1b' not in said24 and ids(shown(pg, 'outer_d24_06_noon')) == ['NL_D24_06_035', 'NL_D24_06_036', 'NL_D24_06_038']
        and ids(shown(pg, 'outer_d24_08_results')) == ['NL_D24_08_025'] and pg.evaluate("document.querySelectorAll('#db [data-rec]').length") == 0 and h1['daylog']['24']['watch'] == {'time': '10:30', 'passage': None, 'report': None} and 'noon' not in h1['daylog']['24'] and h1['shared']['reassignment']['used'] is False
        and not any(x in t7 for x in ('H2-01', '粉笔', 'undefined', 'null', '{{')), (hidden, shown(pg, 'outer_d24_06_noon'), shown(pg, 'outer_d24_08_results')))
+    jd = pg.evaluate(JR_DATA); jz = json.loads(jd)
+    ck('III JOURNAL on Day 24, the event unseen: the records are the dispatch and the sea-chest result only; no note, no noon decision, nothing about the crate, the chalk line or the hold in any of them',
+       [r['id'] for r in jz] == ['c24:dispatch', 'c24:res:SEA_CHEST:15:45'] and not any(x in jd for x in ('H2-01', '粉笔', 'CRATE', 'SHIFT', 'EV_D24', '货箱', 'undefined')), jd[:400])
     pg.click('#db [data-act="go"]'); scene(pg, 'outer_d25_morning'); board(pg); assign(pg, 'CAPTAIN', 'O25-RECV'); pg.click('#db [data-act="confirm"]'); scene(pg, 'outer_d25_radio'); r1 = options(pg); shot(pg, 'III02_d25_radio_captain_zh')
     said = "Voyage.log.events.filter(e => e.type === 'line_shown' && /^outer_d2[45]/.test(e.dialogue)).length"
     ck('III Day 24’s evening and Day 25’s morning say nothing of it either; Marek is locked to Hold 2. At 11:30 the Captain holds the radio alone: the narration, the Captain’s own call, Ops, and the narration for an estimate never started; Claire does not speak',
@@ -334,10 +378,43 @@ with sync_playwright() as p:
        and h2['daylog']['24'] == dict(h1['daylog']['24'], closed=True, settled=True) and h2['cores']['HOLD2']['resolved'] is True, (shown(pg, 'outer_d25_06_results'), h2['daylog']['24'].keys()))
     pg.click('#db [data-rec="EV_D25_H2_DELAYED_OBSERVATION"]'); pg.wait_for_function(NOTE_OPEN, timeout=8000); pg.wait_for_timeout(400); nz = pg.evaluate(NOTE_TEXT); shot(pg, 'III04_d25_delayed_note_zh'); close_note(pg)
     ck('III the record in Chinese says what was seen and no more: not aligned with the Day 23 mark, time of movement unknown, no conclusion about the instruments; no measurement', '实际移动时间未知' in nz and '第 23 天' in nz and '毫米' not in nz and 'mm' not in nz, nz)
-    pg.click('#db [data-act="go"]'); scene(pg, 'outer_d25_evening_bridge', rest=True); pg.click('#scene-motion [data-id="outer_night_log"]'); scene(pg, 'outer_d25_log'); go(pg, lambda: len(shown(pg, 'outer_d25_08_log')) == 4 and not st(pg)['dlg'])
+    pg.click('#db [data-act="go"]'); scene(pg, 'outer_d25_evening_bridge', rest=True)
+    j = jr_open(pg); new0 = [r[0] for r in j['ext'] if r[3]]; dd = jr_pick(pg, 'EV_D25_H2_DELAYED_OBSERVATION'); j2 = jr_again(pg); dh = jr_pick(pg, 'c25:res:HOLD2:15:45'); dr = jr_pick(pg, 'c25:radio'); shot(pg, 'III05_journal_delayed_zh'); jr_close(pg)
+    ck('III JOURNAL on Day 25 in Chinese: Marek’s observation is filed under Day 25 at the time of his work (it was opened on the result page, so it is not marked new); Day 24 still has no note and no noon decision',
+       j['groups'][:3] == ['第 25 天', '第 24 天', '第 23 天'] and [r[:2] for r in j['ext']] == [['c25:dispatch', '09:00'], ['c25:radio', '11:30'], ['EV_D25_H2_DELAYED_OBSERVATION', '15:45'], ['c25:res:HOLD2:15:45', '15:45'], ['c24:dispatch', '09:00'], ['c24:res:SEA_CHEST:15:45', '15:45']] and new0 == [], (j['groups'], j['ext'], new0))
+    ck('III JOURNAL: the observation names Marek, Day 25 and tool work as its provenance and says the time of movement is unknown; the Hold 2 result names Marek and links the observation; the call was the Captain’s, promised nothing, with the passage never reviewed; no commitment record exists',
+       '15:45 归档 · Marek，在 2 号货舱做工具加固时看到' in dd and '实际移动时间未知' in dd and '执行 · Marek' in dh and 'Marek 的观察记录' in dh and '通话人 · Captain' in dr and '航程尚未核对' in dr and not any(r[0].startswith('c25:com:') for r in j['ext']) and j2['ext'] == j['ext'], (dd[:120], dh, dr))
+    pg.click('#scene-motion [data-id="outer_night_log"]'); scene(pg, 'outer_d25_log'); go(pg, lambda: len(shown(pg, 'outer_d25_08_log')) == 4 and not st(pg)['dlg'])
     ck('III the log after a call that promised nothing: "contact made, no arrangement" and the note that no callback was promised; no page errors', ids(shown(pg, 'outer_d25_08_log')) == ['NL_D25_08_001', 'NL_D25_08_005', 'NL_D25_08_010', 'NL_D25_08_011'] and not pg.errs, (shown(pg, 'outer_d25_08_log'), pg.errs))
-    ph = pg.evaluate("""(() => { const flat = ls => ls.flatMap(l => l.choice ? l.choice.flatMap(o => flat(o.then || [])) : [l]); const en = flat(Voyage.content.dialogues.outer_d25_04_call).filter(l => l.placeholder);
-      return en.map(l => [l.who, (l.if || []).join(' '), /window/.test(l.text) && !/[0-9]/.test(l.text)]); })()""")
-    ck('III the one line the catalogue lacks (a tentative request when the run was reconciled before today) is marked as placeholder wording, said only in that state, by whoever holds the radio, and names no figure', ph == [['claire', 'state:recv=CLAIRE state:etacall=DONE_BEFORE_TODAY', True], ['captain', 'state:recv=CAPTAIN state:etacall=DONE_BEFORE_TODAY', True]], ph)
+    ap = pg.evaluate("""(() => { const flat = ls => ls.flatMap(l => l.choice ? l.choice.flatMap(o => flat(o.then || [])) : [l]), en = flat(Voyage.content.dialogues.outer_d25_04_call), zh = Voyage.i18n.zh;
+      const zflat = ls => ls.flatMap(l => l.choice ? Object.values(l.choice).flatMap(o => zflat(o.then || [])) : [l]), z = zflat(zh.dialogues.outer_d25_04_call);
+      return { req: en.filter(l => l.src === 'XH_1130_ETA_REQUEST').map(l => [l.who, (l.if || []).join(' '), l.text]), zreq: en.map((l, i) => l.src === 'XH_1130_ETA_REQUEST' ? z[i].text : null).filter(Boolean), zcon: en.map((l, i) => l.src === 'XH_1130_ETA_CONSULT' ? z[i].text : null).filter(Boolean),
+        placeholders: en.filter(l => l.placeholder).length, status: [Voyage.content.prompts.outer_d24_res_eta_logged, zh.prompts.outer_d24_res_eta_logged], digits: /[0-9]/.test(en.filter(l => /^XH_/.test(l.src || '')).map(l => l.text).join('')) }; })()""")
+    REQ = 'Northlight, we’ve checked our progress, but we still can’t give you a reliable arrival window. We’d like to request a provisional arrangement for now. Over.'
+    ck('III the approved wording for "passage reviewed, no reliable window" (11-30): the provisional request is said by whoever holds the radio, only in that state, in both languages; the Passage Log status reads as approved; no placeholder line is left in the call and none of these lines names a figure',
+       ap['req'] == [['claire', 'state:recv=CLAIRE state:etacall=DONE_BEFORE_TODAY', REQ], ['captain', 'state:recv=CAPTAIN state:etacall=DONE_BEFORE_TODAY', REQ]] and ap['zreq'] == ['Northlight，我们已经核对过航程进度，但目前还无法提供可靠的到港时间窗。我们希望先做一个暂定安排。完毕。'] * 2
+       and ap['zcon'] == ['昨天我们已经核对过航程了，但目前还是没有一个足够可靠的到港时间窗可以报给 Northlight。'] and ap['placeholders'] == 0 and ap['status'] == ['Passage reviewed · Arrival window unavailable', '航程已核对 · 到港时间窗尚未确定'] and not ap['digits'], ap)
+    cx.close()
+
+    # ══ PART IV · the Reserve arrangement through the real board (no saving) ═════════════════════════
+    cx = context(br); pg = start(cx); to_bridge(pg); day23(pg, 'C', False, 'OUTER_PELAGIC')
+    scene(pg, 'outer_d24_walk_bridge', rest=True); pg.click('.hs[data-id="outer_board_d24"]'); board(pg); assign(pg, 'MAREK', 'SEA_CHEST')
+    ARRB = "(() => { const b = document.querySelector('#db [data-arr=\"SAM_RESERVE_PASSAGE\"]'); return b ? [b.getAttribute('aria-pressed'), b.innerText.trim()] : null; })()"
+    a0 = pg.evaluate(ARRB); assign(pg, 'SAM', 'D24-SWELL'); a1 = pg.evaluate(ARRB); pg.click('#db [data-remove="SAM"]'); pg.wait_for_timeout(200); a2 = pg.evaluate(ARRB)
+    pg.click('#db [data-arr="SAM_RESERVE_PASSAGE"]'); pg.wait_for_timeout(200); a3 = pg.evaluate(ARRB); shot(pg, 'IV01_board_reserve_arrangement')
+    ck('IV on the Day 24 board the arrangement is offered under Reserve while Sam is unassigned, NOT selected by default; it disappears when Sam is given a task and comes back unselected; pressing it selects it',
+       a0 == ['false', 'Ask Sam to pass the Hold 2 companionway this morning'] and a1 is None and a2 == a0 and a3[0] == 'true', (a0, a1, a2, a3))
+    pg.click('#db [data-act="confirm"]'); scene(pg, 'outer_d24_1030'); o1 = options(pg); c = camp(pg)
+    ck('IV confirmed with it: Sam stays in Reserve with his primary assignment unused; at 10:30 his passage is on record and he reports with the approved Reserve-passage line (not the swell-watch one)',
+       ids(shown(pg, 'outer_d24_05_report')) == ['NL_D24_05_001', 'NL_D24_05_009', 'NL_D24_05_003'] and c['crew']['SAM']['days']['24']['primary_used'] is False and c['daylog']['24']['dispatch']['arrangements'] == ARR and c['daylog']['24']['watch']['passage']['basis'] == 'RESERVE_PASSAGE'
+       and c['daylog']['24']['watch']['report']['source'] == 'RESERVE_PASSAGE' and [e['arrangements'] for e in events(pg, 'day_dispatch')] == [['SAM_RESERVE_PASSAGE']], (shown(pg, 'outer_d24_05_report'), c['daylog']['24']['watch']))
+    pick(pg, 'dismiss'); scene(pg, 'outer_d24_noon'); o2 = options(pg); pick(pg, 'keep'); scene(pg, 'outer_d24_results'); board(pg, 'report_end'); c2 = camp(pg)
+    ck('IV the card was dismissed: it is filed all the same and noon is branch 1B; KEEP: Marek finishes the sea-chest (16:15), the allowance is not used; Sam did no work and the swell task was not done by the passage',
+       o2 == ['keep', 'reassign'] and ids(shown(pg, 'outer_d24_06_1b'))[-3:] == ['NL_D24_06_023', 'NL_D24_06_024', 'NL_D24_06_025'] and ids(shown(pg, 'outer_d24_08_results')) == ['NL_D24_08_026', 'NL_D24_08_027', 'NL_D24_08_028']
+       and [[r['time'], r['task']] for r in c2['daylog']['24']['results']] == [['16:15', 'SEA_CHEST']] and c2['shared']['reassignment']['used'] is False and c2['ops']['D24-SWELL']['status'] != 'DONE' and c2['shared']['morale'] == c['shared']['morale'], (o2, shown(pg, 'outer_d24_08_results'), c2['daylog']['24']['results']))
+    j = jr_open(pg); isnew = [r[3] for r in j['ext'] if r[0] == 'EV_D24_SAM_CARGO_NOTE']; dd = jr_pick(pg, 'c24:dispatch'); dn = jr_pick(pg, 'EV_D24_SAM_CARGO_NOTE'); j2 = jr_again(pg); isnew2 = [r[3] for r in j2['ext'] if r[0] == 'EV_D24_SAM_CARGO_NOTE']; shot(pg, 'IV02_journal_reserve_passage'); jr_close(pg)
+    ck('IV JOURNAL: the dismissed note is archived and marked new (archived is not opened); the dispatch record shows the arrangement as "not an assignment"; the note’s provenance is the arranged passage; opening it in the Journal is what marks it opened',
+       isnew == [True] and 'Sam · Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)' in dd and 'Filed 10:30 · Sam, seen while passing the Hold 2 companionway, as asked' in dn and isnew2 == [False]
+       and [(e['id'], e['where'], e['first']) for e in events(pg, 'day_evidence_opened')] == [('EV_D24_SAM_CARGO_NOTE', 'journal', True)] and camp(pg) == c2 and not pg.errs, (isnew, dd, dn[:120], isnew2, pg.errs))
     cx.close(); br.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

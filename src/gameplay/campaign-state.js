@@ -897,6 +897,11 @@
       if (p.day != null && p.day !== day) return { ok: false, reason: 'WRONG_DAY' };
       const r = T.validatePlan(st, { day, assignments: p.assignments });                          // production definitions only
       if (!r.ok) return { ok: false, reason: 'ILLEGAL_PLAN', errors: (r.errors || []).map(x => [x.code, x.crew, x.task].join(':')) };
+      // [approved 11-30] Reserve arrangements named with the plan: ids from the fixed table, each only for its day and
+      // only while its person really stays in Reserve under THIS plan. Never an assignment.
+      const asked = p.arrangements == null ? [] : p.arrangements;
+      if (!Array.isArray(asked) || asked.some(a => typeof a !== 'string' || !hasOwn(ARRANGEMENTS, a) || ARRANGEMENTS[a].day !== day) || new Set(asked).size !== asked.length) return { ok: false, reason: 'UNKNOWN_ARRANGEMENT' };
+      if (asked.some(a => !(r.free || []).includes(ARRANGEMENTS[a].crew))) return { ok: false, reason: 'ARRANGEMENT_NEEDS_RESERVE' };
       const has = id => Object.prototype.hasOwnProperty.call(st.cores, id) || Object.prototype.hasOwnProperty.call(st.daily, id) || Object.prototype.hasOwnProperty.call(st.ops, id);
       if (!isObj(st.daylog[String(day)])) return { ok: false, reason: 'NO_DAY_RECORD' };
       if (r.assignments.some(a => !has(a.task))) return { ok: false, reason: 'DAY_TASK_RECORD_MISSING' };   // an approved day task the state has no record of
@@ -906,6 +911,7 @@
       const lock = typeof T.lockState === 'function' ? T.lockState(st) : null, mk = r.assignments.find(a => a.crew === TOOL_SPECIALIST);
       st.daylog[d].dispatch = { opportunity, time: '09:00', assignments: r.assignments.map(a => ({ crew: a.crew, task: a.task })), reserve: (r.free || []).slice(),
         lock: lock ? { state: lock.state, due: lock.due.slice(), chosen: lock.state === 'FREE' ? null : (mk ? mk.task : null) } : null };
+      if (asked.length) st.daylog[d].dispatch.arrangements = asked.map(a => ({ id: a, crew: ARRANGEMENTS[a].crew, place: ARRANGEMENTS[a].place, window: ARRANGEMENTS[a].window }));
       return { ok: true, changed: true, always: true, reason: null, state: st, dispatch: { day, opportunity, assignments: r.assignments.map(a => ({ crew: a.crew, task: a.task })), free: (r.free || []).slice() } };
     };
     return t;
@@ -953,12 +959,16 @@
   const H2_SHIFT = { id: 'H2_CRATE_SHIFT_D24_1030', day: 24, time: '10:30' };
   const SAM_NOTE = 'EV_D24_SAM_CARGO_NOTE', DELAYED_NOTE = 'EV_D25_H2_DELAYED_OBSERVATION';
   // The contexts a route's scene may name for the 10:30 watch. The scene gives the name; what it means is fixed here.
-  /* reserve_passage: whether Sam, left in Reserve, is on record as passing the Hold 2 companionway at 10:30.
-     OPEN DECISION (Step 3 gate F-06 / DEC-07; contract §2): nothing in the game establishes that passage yet, and the
-     contract forbids deriving it from "no task". So the production context says false: a Reserve Sam files no report,
-     the event (if it happens) stays in the hidden world, and line NL_D24_05_009 is not reachable. The rule for the
-     passage is built and tested (a TEST_ONLY context in the tests sets it); turning it on is one approved word here. */
-  const WATCH_CONTEXTS = { OFFSHORE_ROLL_D24: { day: 24, txn: 'd24:watch:1030', event: H2_SHIFT, reserve_passage: false } };
+  const WATCH_CONTEXTS = { OFFSHORE_ROLL_D24: { day: 24, txn: 'd24:watch:1030', event: H2_SHIFT } };
+  /* [approved 2026-11-30] Reserve arrangements: something the Captain may ask of a person who stays in Reserve, named
+     with the 09:00 plan. Default: not asked. Reserve alone never puts anyone anywhere.
+       SAM_RESERVE_PASSAGE  Sam passes the Hold 2 companionway during the morning. It is kept in the day's dispatch
+         record, and at 10:30 his passage is written to the watch record (whether or not anything happened there).
+         It is no assignment: his primary assignment stays unused, no task or stage is done, nothing is repaired, and
+         morale and the reassignment allowance are untouched. If the plan sends him to a task, it cannot be asked. */
+  const ARRANGEMENTS = { SAM_RESERVE_PASSAGE: { day: 24, crew: 'SAM', place: 'HOLD2_COMPANIONWAY', window: 'MORNING' } };
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const arrangementsOn = day => Object.keys(ARRANGEMENTS).filter(a => ARRANGEMENTS[a].day === day).map(a => Object.assign({ id: a }, ARRANGEMENTS[a]));
   const NOON_CHOICES = ['KEEP', 'REASSIGN'];
   const RADIO_FIRST = ['RECEIVING_NOW', 'TENTATIVE'], RADIO_SECOND = ['1', '2'];
   // What each outcome of the 11:30 call commits the ship to (contract §4). B2 / C2: contact made, nothing promised.
@@ -999,12 +1009,14 @@
       if (L.closed !== has('advance:' + (n + 1))) e.push('daylog ' + d + ': closed exactly when the next day was entered');
       if (L.settled && !L.dispatch) e.push('daylog ' + d + ': settled without a dispatch');
       if (!L.settled && L.results.length) e.push('daylog ' + d + ': results before the settlement');
+      if (isObj(L.dispatch) && 'arrangements' in L.dispatch && (!Array.isArray(L.dispatch.arrangements) || L.dispatch.arrangements.some(a => !isObj(a) || !hasOwn(ARRANGEMENTS, a.id) || ARRANGEMENTS[a.id].day !== n || a.crew !== ARRANGEMENTS[a.id].crew || !(L.dispatch.reserve || []).includes(a.crew)))) e.push('daylog ' + d + ': an arrangement for someone who was not in Reserve');
       // [4.2 dynamic loop] the day's fixed moments: each record exists exactly when its transaction is in the ledger
       [['watch', 'd' + d + ':watch:1030'], ['noon', 'd' + d + ':noon:decision'], ['radio', 'd' + d + ':radio:1130']].forEach(([k, id]) => { if ((L[k] != null) !== has(id)) e.push('daylog ' + d + ': ' + k + ' record and ledger disagree'); });
       const kev = id => ((st.knowledge && st.knowledge.evidence) || []).filter(x => x.id === id).length;
       if (isObj(L.watch)) { const r = L.watch.report;
         if (r != null && (!isObj(r) || r.evidence !== SAM_NOTE || r.actor !== 'SAM' || !['SWELL_NEAR_H2', 'RESERVE_PASSAGE'].includes(r.source) || !isObj(L.watch.passage) || L.watch.passage.basis !== r.source
           || !isObj(st.knowledge.hold2.reference) || r.reference !== st.knowledge.hold2.reference.evidence || !(st.world.events || []).length)) e.push('daylog ' + d + ': Sam’s 10:30 report without a real observation');
+        if (isObj(r) && r.source === 'RESERVE_PASSAGE' && !((L.dispatch || {}).arrangements || []).some(a => a.id === 'SAM_RESERVE_PASSAGE')) e.push('daylog ' + d + ': a Reserve passage nobody arranged');
         if ((r != null) !== (kev(SAM_NOTE) === 1)) e.push('daylog ' + d + ': Sam’s cargo note is filed exactly once, and only with his report'); }
       if (isObj(L.noon)) { const rr = st.shared.reassignment;
         if (L.noon.branch !== '1B' || !NOON_CHOICES.includes(L.noon.choice) || !isObj(L.watch) || !L.watch.report) e.push('daylog ' + d + ': a noon decision without Sam’s report');
@@ -1082,8 +1094,8 @@
                    INSPECTED_UNRESOLVED when the day began and still is; the named context (the route's offshore roll);
                    Marek was NOT dispatched to Hold 2 at 09:00 (his tool work had begun). It goes to world.events.
        THE REPORT  exists only if Sam was there: sent to the swell watch (kept near Hold 2), or left in Reserve at 09:00
-                   AND on record as passing the Hold 2 companionway at 10:30 (the context's reserve_passage: see
-                   WATCH_CONTEXTS; the passage is written to the day log whether or not anything happened).
+                   AND asked at 09:00 to pass the Hold 2 companionway (the SAM_RESERVE_PASSAGE arrangement in the
+                   dispatch record; his passage is written to the day log whether or not anything happened).
                    Otherwise: no report. The event then stays in the hidden world and nothing shows it.
      Nothing here settles work, uses an assignment, moves morale or measures the crate. */
   function watchTransaction(cur, context, contexts) {
@@ -1099,7 +1111,7 @@
       if (L.settled) return { ok: false, reason: 'DAY_ALREADY_SETTLED' };
       const sentTo = c => (L.dispatch.assignments.find(a => a.crew === c) || { task: null }).task, ref = isObj(st.knowledge.hold2.reference) ? st.knowledge.hold2.reference : null;
       const occurs = !!ref && L.entry.h2 === 'INSPECTED_UNRESOLVED' && h2State(st) === 'INSPECTED_UNRESOLVED' && sentTo(TOOL_SPECIALIST) !== 'HOLD2';
-      const source = sentTo('SAM') === 'D24-SWELL' ? 'SWELL_NEAR_H2' : X.reserve_passage === true && (L.dispatch.reserve || []).includes('SAM') ? 'RESERVE_PASSAGE' : null;
+      const source = sentTo('SAM') === 'D24-SWELL' ? 'SWELL_NEAR_H2' : (L.dispatch.arrangements || []).some(a => a.id === 'SAM_RESERVE_PASSAGE') && (L.dispatch.reserve || []).includes('SAM') ? 'RESERVE_PASSAGE' : null;
       L.watch = { time: X.event.time, passage: source ? { crew: 'SAM', place: 'HOLD2_COMPANIONWAY', basis: source } : null, report: null };
       if (occurs) st.world.events = (Array.isArray(st.world.events) ? st.world.events : []).concat([clone(X.event)]);
       if (occurs && source) {
@@ -1325,13 +1337,11 @@
     let v; try { v = validate(state, { bounds: o.bounds }); } catch (x) { return null; }
     if (!v.ok) return null;
     let own = clone(state); const b = { min: o.bounds.min, max: o.bounds.max }, defs = isObj(o.definitions) ? clone(o.definitions) : {};
-    // test seam: extra 10:30 contexts (ids must start with TEST_ONLY_; they reuse the approved event and transaction id)
-    const ctx = Object.assign({}, WATCH_CONTEXTS); Object.keys(isObj(o.watch_contexts) ? o.watch_contexts : {}).forEach(k => { if (/^TEST_ONLY_/.test(k)) ctx[k] = { day: 24, txn: 'd24:watch:1030', event: H2_SHIFT, reserve_passage: o.watch_contexts[k].reserve_passage === true }; });
-    return makeController({ get: () => own, set: s => { own = s; }, bounds: () => ({ min: b.min, max: b.max }), definitions: defs, watchContexts: ctx,
+    return makeController({ get: () => own, set: s => { own = s; }, bounds: () => ({ min: b.min, max: b.max }), definitions: defs, watchContexts: WATCH_CONTEXTS,
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, noonOptions, radioFacts, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
     // read-only validation of a candidate record (see recordProblem above): never an installation
     recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };

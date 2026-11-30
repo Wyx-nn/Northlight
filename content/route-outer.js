@@ -41,11 +41,11 @@
  *     NL_D25_08_002 (the log's work line) needs two generated summaries the catalogue does not define.
  *     Photographs and film (D24-03 A, D24-10, D25-02, D25-07 A / B): shared photography is its own workstream.
  *     Marek's cassette: no engine room.
- *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_eta_logged,
- *     outer_d24_res_swell_done, the Day 25 end card, the tentative request said when the run was reconciled before
- *     today (`placeholder: true` in outer_d25_04_call), the record headings and labels in `notes` / outer_*_rec_*.
+ *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_swell_done,
+ *     the Day 25 end card, the Reserve arrangement's label and note, the record headings and labels in `notes` /
+ *     outer_*_rec_*. Lines with `src: 'XH_1130_…'` were approved by Xi Hu on 2026-11-30 (reviewed passage, no window).
  *   STAND-INS TO REVIEW (provisional pictures, existing components only). D24-05: the Wheelhouse, no intercom call bar
- *     and no position sketch (the record is a log card). D24-07: the Wheelhouse, no engine-room or hatch scenery.
+ *     and no position sketch (the record is a log card). The Reserve passage has no scene of its own. D24-07: the Wheelhouse, no engine-room or hatch scenery.
  *     D24-10: the existing Foredeck picture (no dusk light). D24-11, D25-07, D25-08: the evening Wheelhouse, labelled
  *     "Evening" (a night look does not exist). D25-04: the Wheelhouse, no radio close-up.
  */
@@ -148,7 +148,9 @@ window.VOYAGE_CONTENT = {
           HOLD2: [{ if: 'state:h2=NOT_INSPECTED', title: 'outer_d24_card_h2_inspect_t', body: 'outer_d24_card_h2_inspect_b' }, { title: 'outer_d24_card_h2_secure_t', body: 'outer_d24_card_h2_secure_b' }],
           SEA_CHEST: [{ if: 'state:sc1', title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_half_b' }, { title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_full_b' }],
           'O24-ETA': [{ title: 'outer_d24_card_eta_t', body: 'outer_d24_card_eta_b' }],
-          'D24-SWELL': [{ title: 'outer_d24_card_swell_t', body: 'outer_d24_card_swell_b' }] } } },
+          'D24-SWELL': [{ title: 'outer_d24_card_swell_t', body: 'outer_d24_card_swell_b' }] },
+          // [approved 11-30] offered while Sam is in Reserve on the board, off until asked; no assignment (shared rule: ARRANGEMENTS)
+          arrangements: { SAM_RESERVE_PASSAGE: { label: 'outer_d24_arr_sam_passage', note: 'outer_d24_arr_sam_passage_note' } } } },
         // 10:30, decided by the shared rules from the records (dayWatch names this route's offshore roll and learns
         // nothing back). The 10:30 scene is entered only with Sam's filed report; otherwise the day goes on to noon
         // and nothing on screen differs, whether or not anything happened below.
@@ -371,8 +373,8 @@ window.VOYAGE_CONTENT = {
 
   /* ── Records this route's days file. The text is the catalogue's; filing is the Campaign State's. ── */
   notes: {
-    outer_d24_sam_cargo_note: { style: 'log', heading: 'Hold 2 · Day 24 · 10:30 · Sam', text: 'OBSERVED\nCrate H2-01 remains upright, shifted slightly past the earlier deck chalk line; no visible exterior damage.\n\nPOSSIBLE CONCERN\nThe 6 mm lateral looseness logged in the support frame on Day 23 remains unsecured; heavier rolling may permit further movement.\n\nUNKNOWN\nInternal condition of the scientific instruments is unknown; this record does not identify the source of the Day 23 night-watch noise.' },
-    outer_d25_h2_delayed_note: { style: 'log', heading: 'Hold 2 · Day 25 · Marek', text: 'OBSERVED\nObserved Day 25: H2-01 no longer aligned with the Day 23 reference mark. Time of movement unknown. No conclusion about instrument interiors.' }
+    outer_d24_sam_cargo_note: { style: 'log', evidence: 'EV_D24_SAM_CARGO_NOTE', title: 'Sam’s cargo note', heading: 'Hold 2 · Day 24 · 10:30 · Sam', text: 'OBSERVED\nCrate H2-01 remains upright, shifted slightly past the earlier deck chalk line; no visible exterior damage.\n\nPOSSIBLE CONCERN\nThe 6 mm lateral looseness logged in the support frame on Day 23 remains unsecured; heavier rolling may permit further movement.\n\nUNKNOWN\nInternal condition of the scientific instruments is unknown; this record does not identify the source of the Day 23 night-watch noise.' },
+    outer_d25_h2_delayed_note: { style: 'log', evidence: 'EV_D25_H2_DELAYED_OBSERVATION', title: 'Hold 2 · Marek’s observation', heading: 'Hold 2 · Day 25 · Marek', text: 'OBSERVED\nObserved Day 25: H2-01 no longer aligned with the Day 23 reference mark. Time of movement unknown. No conclusion about instrument interiors.' }
   },
 
   /* ── Dialogues. `src` = string id in the V3.3 catalogue; the Chinese file holds the same lines in the same order. ── */
@@ -574,6 +576,7 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_D25_04_007', if: ['state:recv=CLAIRE', 'state:etacall=NOT_STARTED'], who: 'claire', text: 'We’re still using the rough estimate made before we passed Point Meridian.' },
       { src: 'NL_D25_04_009', if: ['state:recv=CAPTAIN', 'state:etacall=STARTED_0900'], text: 'You glance down at the unfinished morning run math started at nine on the chart table. The handset waits in your hand.' },
       { src: 'NL_D25_04_010', if: ['state:recv=CAPTAIN', 'state:etacall=NOT_STARTED'], text: 'You glance at the rough estimate drawn up before the ship passed Point Meridian. The handset is in your hand.' },
+      { src: 'XH_1130_ETA_CONSULT', if: ['state:recv=CLAIRE', 'state:etacall=DONE_BEFORE_TODAY'], who: 'claire', text: 'We checked our progress yesterday, but we still don’t have a reliable arrival window to give Northlight.' },
       { id: 'outer_d25_04_round1', kind: 'required', choice: [
           { id: 'receiving_now', src: 'NL_D25_04_059', text: 'Ask the station to arrange a receiving crew, even though we have no specific arrival window yet.',
             then: [
@@ -607,8 +610,8 @@ window.VOYAGE_CONTENT = {
               { src: 'NL_D25_04_041', if: ['state:recv=CAPTAIN', 'state:etacall=STARTED_0900'], who: 'captain', text: 'Northlight, we started reconciling our run this morning and don’t have final figures yet, so our timing’s still uncertain. Requesting a provisional arrangement for now. Over.' },
               { src: 'NL_D25_04_042', if: ['state:recv=CLAIRE', 'state:etacall=NOT_STARTED'], who: 'claire', text: 'Northlight, we haven’t reconciled our run since Point Meridian, so our arrival timing isn’t firm enough yet. We’d like to ask for a provisional arrangement for now. Over.' },
               { src: 'NL_D25_04_043', if: ['state:recv=CAPTAIN', 'state:etacall=NOT_STARTED'], who: 'captain', text: 'Northlight, we haven’t reconciled our run since Point Meridian, so our arrival timing isn’t firm enough yet. Requesting a provisional arrangement for now. Over.' },
-              { placeholder: true, if: ['state:recv=CLAIRE', 'state:etacall=DONE_BEFORE_TODAY'], who: 'claire', text: 'Northlight, our run is reconciled in the log, but we have no arrival window to give you yet, so our timing’s still uncertain. We’d like to ask for a provisional arrangement for now. Over.' },
-              { placeholder: true, if: ['state:recv=CAPTAIN', 'state:etacall=DONE_BEFORE_TODAY'], who: 'captain', text: 'Northlight, our run is reconciled in the log, but we have no arrival window to give you yet, so our timing’s still uncertain. We’d like to ask for a provisional arrangement for now. Over.' },
+              { src: 'XH_1130_ETA_REQUEST', if: ['state:recv=CLAIRE', 'state:etacall=DONE_BEFORE_TODAY'], who: 'claire', text: 'Northlight, we’ve checked our progress, but we still can’t give you a reliable arrival window. We’d like to request a provisional arrangement for now. Over.' },
+              { src: 'XH_1130_ETA_REQUEST', if: ['state:recv=CAPTAIN', 'state:etacall=DONE_BEFORE_TODAY'], who: 'captain', text: 'Northlight, we’ve checked our progress, but we still can’t give you a reliable arrival window. We’d like to request a provisional arrangement for now. Over.' },
               { src: 'NL_D25_04_044', who: 'northlight_ops', text: 'All right, I’ll hold a provisional receiving slot for now. We have to lock our roster tomorrow evening—can you call back before then with an updated arrival estimate?' },
               { id: 'outer_d25_04_round2_c', kind: 'required', choice: [
                   { id: 'c1', src: 'NL_D25_04_045', text: 'Yes. We’ll review the run and contact you before tomorrow’s roster closes.', do: [{ dayRadio: { first: 'TENTATIVE', second: '1' } }],
@@ -694,9 +697,11 @@ window.VOYAGE_CONTENT = {
     outer_d24_res_h2_done: 'Completed — Hold 2 has been tool-secured; this Core will not lock Marek on Day 25.',
     outer_d24_res_h2_open: 'Inspection complete — Marek’s tool securing is still pending; if unresolved at day end, Day 25 mandatory assignment applies.',
     outer_d24_res_sc_done: 'Completed — Sea-chest filter and cooling-flow stages are signed off.',
-    outer_d24_res_eta_logged: 'Run and remaining track are reconciled in the log. No arrival window is entered: none has been approved yet.',
+    outer_d24_res_eta_logged: 'Passage reviewed · Arrival window unavailable',
     outer_d24_res_swell_done: 'Own-ship roll and swell observations are filed with their time and place.',
     outer_d24_res_sc_stage1: 'Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.',
+    outer_d24_arr_sam_passage: 'Ask Sam to pass the Hold 2 companionway this morning',
+    outer_d24_arr_sam_passage_note: 'Only while Sam stays in Reserve. Not an assignment: no task is done by it.',
     outer_d24_rec_sam_note: 'Sam’s cargo note · 10:30',
     outer_d24_results_go: 'Continue',
     outer_d25_results_when: 'Day 25 · 15:45–17:30 ST',
@@ -711,6 +716,25 @@ window.VOYAGE_CONTENT = {
     outer_d25_card_recv_t: 'Northlight Station Receiving Coordination (11:30 Radio Window)',
     outer_d25_card_recv_b: 'Northlight Station has limited shore personnel. Channel opens at 11:30—assign Claire or the Captain to contact the station, share our arrival estimate, and coordinate a receiving crew. Eligible: Claire / Captain.',
     outer_d25_card_eta_t: 'Reconcile Passage & Arrival Estimate (Day 2 Carry-Forward)',
-    outer_d25_card_eta_b: 'Run has not been reconciled since Point Meridian. A check started at 09:00 today will sign off this afternoon; only preliminary figures are available at the 11:30 radio window. Eligible: Claire / Captain.'
+    outer_d25_card_eta_b: 'Run has not been reconciled since Point Meridian. A check started at 09:00 today will sign off this afternoon; only preliminary figures are available at the 11:30 radio window. Eligible: Claire / Captain.',
+    outer_jr_task_hold2: 'Hold 2: Tool-Secure Support Frame',
+    outer_jr_task_sea_chest: 'Sea-Chest Maintenance',
+    outer_jr_task_o24_eta: 'Reconcile Passage & Arrival Estimate',
+    outer_jr_task_d24_swell: 'Compare Offshore Swell Observations (Today Only)',
+    outer_jr_task_o25_recv: 'Northlight Station Receiving Coordination (11:30 Radio Window)',
+    outer_jr_res_hold2_resolved_d24: 'Completed — Hold 2 has been tool-secured; this Core will not lock Marek on Day 25.',
+    outer_jr_res_hold2_resolved: 'Completed — Hold 2 has been tool-secured',
+    outer_jr_res_hold2_open: 'Inspection complete — Marek’s tool securing is still pending; if unresolved at day end, Day 25 mandatory assignment applies.',
+    outer_jr_res_sea_chest_resolved: 'Completed — Sea-chest filter and cooling-flow stages are signed off.',
+    outer_jr_res_sea_chest_open: 'Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.',
+    outer_jr_res_o24_eta_done: 'Passage reviewed · Arrival window unavailable',
+    outer_jr_res_d24_swell_done: 'Own-ship roll and swell observations are filed with their time and place.',
+    outer_jr_radio_coordination_accepted: 'Reached a receiving coordination agreement with Northlight Station; staff scheduling is underway against the current window, with exact pier call-out time to be narrowed after Day 26 review.',
+    outer_jr_radio_provisional_hold: 'Provisional hold only; receiving crew not yet confirmed.',
+    outer_jr_radio_none: 'Contact made, but no receiving arrangement reached.',
+    outer_jr_radio_not_contacted: 'No contact made with Northlight Station today; receiving arrangements remain open (no callback promised).',
+    outer_jr_commit_day26_eta_review_call: 'Review the arrival estimate tomorrow as agreed and follow up with Northlight to narrow exact receiving and call-out details.',
+    outer_jr_commit_day26_roster_callback: 'Contact Northlight before their roster locks tomorrow evening with an updated arrival estimate.',
+    outer_jr_commit_prompt_notice_on_material_shift: 'Whether tomorrow or Day 27, notify Northlight promptly if any material shift in arrival timing appears.'
   }
 };

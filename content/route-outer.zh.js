@@ -35,8 +35,8 @@ window.VOYAGE_I18N = { zh: {
       end: { kicker: '这个版本到此为止', text: '第 25 天', sub: '第 26 天还不在这个版本里。航程继续向北。' } }
   },
   notes: {
-    outer_d24_sam_cargo_note: { heading: '2 号货舱 · 第 24 天 · 10:30 · Sam', text: '观察到\nH2-01 保持直立，相对早前地面粉笔线有轻微移位；外部未见明显碰伤。\n\n可能的问题\n第 23 天记录的支架 6 毫米横向松动尚未加固，横摇加深可能带来继续移位风险。\n\n不知道\n科研仪器内部状态未知；本记录不认定第 23 天夜班异响来源。' },
-    outer_d25_h2_delayed_note: { heading: '2 号货舱 · 第 25 天 · Marek', text: '观察到\n第 25 天发现货箱位置与第 23 天标线不符；实际移动时间未知；未据此认定箱内仪器损坏。' }
+    outer_d24_sam_cargo_note: { title: 'Sam 的货物记录', heading: '2 号货舱 · 第 24 天 · 10:30 · Sam', text: '观察到\nH2-01 保持直立，相对早前地面粉笔线有轻微移位；外部未见明显碰伤。\n\n可能的问题\n第 23 天记录的支架 6 毫米横向松动尚未加固，横摇加深可能带来继续移位风险。\n\n不知道\n科研仪器内部状态未知；本记录不认定第 23 天夜班异响来源。' },
+    outer_d25_h2_delayed_note: { title: '2 号货舱 · Marek 的观察记录', heading: '2 号货舱 · 第 25 天 · Marek', text: '观察到\n第 25 天发现货箱位置与第 23 天标线不符；实际移动时间未知；未据此认定箱内仪器损坏。' }
   },
   dialogues: {
     outer_d24_00_open: [
@@ -216,6 +216,7 @@ window.VOYAGE_I18N = { zh: {
       { text: '我们现在用的还是驶过 Meridian 岬之前的粗略估算。' },
       { text: '你低头看了一眼海图桌上九点刚开工、还没算完的早间草算。听筒正握在你手里。' },
       { text: '你低头看了一眼海图桌上驶过 Meridian 岬之前的粗略估算。听筒正握在你手里。' },
+      { text: '昨天我们已经核对过航程了，但目前还是没有一个足够可靠的到港时间窗可以报给 Northlight。' },
       { choice: {
           receiving_now: { text: '在尚无具体抵达时间窗的情况下，请求站方安排接船人手。', then: [
             { text: 'Northlight 研究站，我们目前没有具体的预计抵达时间窗，交付目标仍是第 28 天零七点三十。能否先以这个目标为参考考虑接船安排？完毕。' },
@@ -245,8 +246,8 @@ window.VOYAGE_I18N = { zh: {
             { as: '船长', text: 'Northlight 研究站，我们今早刚开始重新核对航程，目前还没算出定稿，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。' },
             { text: 'Northlight 研究站，驶过 Meridian 岬之后我们还没重新核对航程，抵达时间现在还不够确定。先请站方为我们留一个暂定安排。完毕。' },
             { as: '船长', text: 'Northlight 研究站，驶过 Meridian 岬之后我们还没重新核对航程，抵达时间现在还不够确定。先请站方为我们留一个暂定安排。完毕。' },
-            { text: 'Northlight 研究站，我们的航程已经对进日志，但现在还给不出预计抵达时间窗，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。' },
-            { as: '船长', text: 'Northlight 研究站，我们的航程已经对进日志，但现在还给不出预计抵达时间窗，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。' },
+            { text: 'Northlight，我们已经核对过航程进度，但目前还无法提供可靠的到港时间窗。我们希望先做一个暂定安排。完毕。' },
+            { as: '船长', text: 'Northlight，我们已经核对过航程进度，但目前还无法提供可靠的到港时间窗。我们希望先做一个暂定安排。完毕。' },
             { as: 'Northlight 研究站', text: '行，那我先给你们留个暂定的接船时段。明晚我们就得定下排班了，你们能在那之前再联系一次，更新一下预计到达时间吗？' },
             { choice: {
                 c1: { text: '可以。我们会复核航程，在明天排班截止前联系你们。', then: [
@@ -323,9 +324,11 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_res_h2_done: '已完成 — 2 号货舱已正式加固，第 25 天不再因本项强制占用 Marek。',
     outer_d24_res_h2_open: '已完成检查 — 工具加固仍待 Marek；若第 24 天末仍未解决，第 25 天将强制派工。',
     outer_d24_res_sc_done: '已完成 — 海底门滤网与冷却水流核查均已签结。',
-    outer_d24_res_eta_logged: '已把航程和剩余航线对进日志。没有填预计到达时间窗：还没有获批的数值。',
+    outer_d24_res_eta_logged: '航程已核对 · 到港时间窗尚未确定',
     outer_d24_res_swell_done: '本船的横摇和涌浪观察已连同时间、地点归档。',
     outer_d24_res_sc_stage1: '滤网已清并复装（一阶段完成）；冷却水流待查。',
+    outer_d24_arr_sam_passage: '请 Sam 上午经过一趟 2 号货舱通道',
+    outer_d24_arr_sam_passage_note: '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。',
     outer_d24_rec_sam_note: 'Sam 的货物记录 · 10:30',
     outer_d24_results_go: '继续',
     outer_d25_results_when: '第 25 天 · 船时 15:45–17:30',
@@ -340,6 +343,25 @@ window.VOYAGE_I18N = { zh: {
     outer_d25_card_recv_t: 'Northlight 研究站接收协调（11:30 电台窗口）',
     outer_d25_card_recv_b: 'Northlight 研究站驻站人手有限。11:30 频段开启，需安排 Claire 或船长本人联络站方，说明抵达估计并协调接船安排。可执行：Claire / 船长。',
     outer_d25_card_eta_t: '核对航程进度与预计到达时间（第 2 天继承）',
-    outer_d25_card_eta_b: '驶过 Meridian 岬后尚未重新核对航程。今日 09:00 开工的核对将在下午签结，11:30 通联时仅能提供初算。可执行：Claire / 船长。'
+    outer_d25_card_eta_b: '驶过 Meridian 岬后尚未重新核对航程。今日 09:00 开工的核对将在下午签结，11:30 通联时仅能提供初算。可执行：Claire / 船长。',
+    outer_jr_task_hold2: '2 号货舱：支架工具加固',
+    outer_jr_task_sea_chest: '海底门维护',
+    outer_jr_task_o24_eta: '核对航程进度与预计到达时间',
+    outer_jr_task_d24_swell: '比对外海涌浪观测（仅今日）',
+    outer_jr_task_o25_recv: 'Northlight 研究站接收协调（11:30 电台窗口）',
+    outer_jr_res_hold2_resolved_d24: '已完成 — 2 号货舱已正式加固，第 25 天不再因本项强制占用 Marek。',
+    outer_jr_res_hold2_resolved: '已完成 — 2 号货舱已正式加固',
+    outer_jr_res_hold2_open: '已完成检查 — 工具加固仍待 Marek；若第 24 天末仍未解决，第 25 天将强制派工。',
+    outer_jr_res_sea_chest_resolved: '已完成 — 海底门滤网与冷却水流核查均已签结。',
+    outer_jr_res_sea_chest_open: '滤网已清并复装（一阶段完成）；冷却水流待查。',
+    outer_jr_res_o24_eta_done: '航程已核对 · 到港时间窗尚未确定',
+    outer_jr_res_d24_swell_done: '本船的横摇和涌浪观察已连同时间、地点归档。',
+    outer_jr_radio_coordination_accepted: '已与 Northlight 研究站达成接船协调协议，对方按当前窗口着手安排人手，具体到岗时间待第 26 天复核后进一步定细。',
+    outer_jr_radio_provisional_hold: '仅达成暂定预留，接船人手尚未确认。',
+    outer_jr_radio_none: '已通话，但未达成任何接船安排。',
+    outer_jr_radio_not_contacted: '今日尚未联络 Northlight 研究站，接船安排仍悬空（未约定任何回电）。',
+    outer_jr_commit_day26_eta_review_call: '明天须按承诺复核预计到达时间，并与站方跟进以定细具体接船/到岗细节。',
+    outer_jr_commit_day26_roster_callback: '明天须在站方明晚排班定稿前再次联络，报出更新后的预计到达时间。',
+    outer_jr_commit_prompt_notice_on_material_shift: '无论明天还是第 27 天，一旦航期出现实质变动，须立即通知 Northlight 研究站。'
   }
 } };

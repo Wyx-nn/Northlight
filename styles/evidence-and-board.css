@@ -165,3 +165,6 @@ svg.jr-preview { display: block; }
 .db .db-lock { font-weight: 700; }
 .db .cb-tasks.db-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .db .cb-tasks.db-results .cb-desc { margin-top: 6px; }
+.db .db-arr { margin-top: 10px; }
+.db .db-arr .cb-btn { width: 100%; white-space: normal; text-align: left; }
+.db .db-arr .cb-meta { margin: 6px 0 0; }

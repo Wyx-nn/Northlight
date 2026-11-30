@@ -41,11 +41,11 @@
  *     NL_D25_08_002 (the log's work line) needs two generated summaries the catalogue does not define.
  *     Photographs and film (D24-03 A, D24-10, D25-02, D25-07 A / B): shared photography is its own workstream.
  *     Marek's cassette: no engine room.
- *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_eta_logged,
- *     outer_d24_res_swell_done, the Day 25 end card, the tentative request said when the run was reconciled before
- *     today (`placeholder: true` in outer_d25_04_call), the record headings and labels in `notes` / outer_*_rec_*.
+ *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_swell_done,
+ *     the Day 25 end card, the Reserve arrangement's label and note, the record headings and labels in `notes` /
+ *     outer_*_rec_*. Lines with `src: 'XH_1130_…'` were approved by Xi Hu on 2026-11-30 (reviewed passage, no window).
  *   STAND-INS TO REVIEW (provisional pictures, existing components only). D24-05: the Wheelhouse, no intercom call bar
- *     and no position sketch (the record is a log card). D24-07: the Wheelhouse, no engine-room or hatch scenery.
+ *     and no position sketch (the record is a log card). The Reserve passage has no scene of its own. D24-07: the Wheelhouse, no engine-room or hatch scenery.
  *     D24-10: the existing Foredeck picture (no dusk light). D24-11, D25-07, D25-08: the evening Wheelhouse, labelled
  *     "Evening" (a night look does not exist). D25-04: the Wheelhouse, no radio close-up.
  */
@@ -148,7 +148,9 @@ window.VOYAGE_CONTENT = {
           HOLD2: [{ if: 'state:h2=NOT_INSPECTED', title: 'outer_d24_card_h2_inspect_t', body: 'outer_d24_card_h2_inspect_b' }, { title: 'outer_d24_card_h2_secure_t', body: 'outer_d24_card_h2_secure_b' }],
           SEA_CHEST: [{ if: 'state:sc1', title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_half_b' }, { title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_full_b' }],
           'O24-ETA': [{ title: 'outer_d24_card_eta_t', body: 'outer_d24_card_eta_b' }],
-          'D24-SWELL': [{ title: 'outer_d24_card_swell_t', body: 'outer_d24_card_swell_b' }] } } },
+          'D24-SWELL': [{ title: 'outer_d24_card_swell_t', body: 'outer_d24_card_swell_b' }] },
+          // [approved 11-30] offered while Sam is in Reserve on the board, off until asked; no assignment (shared rule: ARRANGEMENTS)
+          arrangements: { SAM_RESERVE_PASSAGE: { label: 'outer_d24_arr_sam_passage', note: 'outer_d24_arr_sam_passage_note' } } } },
         // 10:30, decided by the shared rules from the records (dayWatch names this route's offshore roll and learns
         // nothing back). The 10:30 scene is entered only with Sam's filed report; otherwise the day goes on to noon
         // and nothing on screen differs, whether or not anything happened below.

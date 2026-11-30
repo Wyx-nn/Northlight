@@ -19,12 +19,20 @@ python tools/route-outer/gen_outer.py <catalogue.json> . tools/route-outer/route
 
 | id | where | why |
 | --- | --- | --- |
-| `outer_d24_res_eta_logged` | result card of a finished reconciliation (Days 24 and 25) | NL_D24_08_035 / NL_D25_06_008 need an approved arrival window (DEC-02) |
 | `outer_d24_res_swell_done` | result card of the swell watch | the catalogue has spoken lines only |
 | Day 25 end card (`outer_d25_log` in the templates) | end of this build | a build boundary, not story |
-| the `placeholder: true` line in `outer_d25_04_call` (two speakers, one text) | a TENTATIVE request when the run was reconciled before today | NL_D25_04_038–043 cover "with a window", "started this morning" and "not reconciled"; none is true for "reconciled, no approved window" |
+| `outer_d24_arr_sam_passage`, `outer_d24_arr_sam_passage_note` | the Reserve arrangement on the Day 24 board | the arrangement was approved 2026-11-30; its wording was not given |
 | headings of the two records in `NOTES`, their section labels in Chinese, `outer_d24_rec_sam_note`, `outer_d25_rec_delayed` | record cards and their links | the catalogue gives the card bodies (NL_D24_05_006–008, NL_D25_06_011) and English section names only |
 | `EV_D23_H2_CRATE_REFERENCE` card text and title (`content/day23.js`, `.zh.js`; not generated here) | Sam's Day 23 chalk reference | the catalogue has his spoken line only |
 
 Taken from inside a catalogue string rather than written: `outer_d24_res_sc_stage1` (the red-ink line in NL_D24_07_001),
 `outer_d25_res_h2_done` (NL_D24_UI_CORE_001 without its Day 25 clause).
+
+Approved outside the catalogue (Xi Hu, 2026-11-30), for "passage reviewed, no reliable arrival window": `src:
+'XH_1130_ETA_CONSULT'` (Claire, before the call), `src: 'XH_1130_ETA_REQUEST'` (the provisional request, by whoever
+holds the radio), and the Passage Log status `outer_d24_res_eta_logged`. Not provisional.
+
+The Journal's texts for Days 24–25 are the prompts `outer_jr_*` (same sources as the cards; the 11:30 call and the
+commitments use the Captain's log lines NL_D25_08_003–009) and the `evidence` / `title` of each note. The Journal's
+own labels ("Today's work confirmed", "Done by", the noon decision lines, provenance phrases) are shared UI text in
+`src/gameplay/dayflow.js` (`TXT`, both languages) and are provisional wording too.

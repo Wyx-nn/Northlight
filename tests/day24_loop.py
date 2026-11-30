@@ -112,10 +112,10 @@ with sync_playwright() as p:
        and c3['ops']['D24-SWELL']['performers'] == ['CAPTAIN'] and c3['ops']['O24-ETA']['status'] == 'DONE' and c3['ops']['O24-ETA']['result'] == {'window': None, 'window_status': 'NOT_APPROVED'}
        and c3['cores']['SEA_CHEST'] == c1['cores']['SEA_CHEST'] and c3['shared'] == c1['shared'] and c3['knowledge']['hold2']['tool_secured'] is True, res)
     board(pg, 'report_end'); shot(pg, 'A10_d24_work_results'); t1 = db_text(pg)
-    ck('A D24-08: the crew\'s own lines for what was really done (Hold 2 braced, Sam having inspected it: six lines; the Captain\'s swell log), then the result page in settlement order with the approved result card for Hold 2; the arrival estimate says plainly that no window is entered; nothing about the sea-chest; no placeholder or code on the page',
+    ck('A D24-08: the crew\'s own lines for what was really done (Hold 2 braced, Sam having inspected it: six lines; the Captain\'s swell log), then the result page in settlement order with the approved result card for Hold 2; the arrival estimate shows the approved status (reviewed, window unavailable); nothing about the sea-chest; no placeholder or code on the page',
        spoken(pg, 'outer_d24_08_results') == ['NL_D24_08_001', 'NL_D24_08_002', 'NL_D24_08_003', 'NL_D24_08_004', 'NL_D24_08_005', 'NL_D24_08_006', 'NL_D24_08_033']
        and pg.evaluate("[...document.querySelectorAll('#db [data-result]')].map(n => [n.dataset.result, n.dataset.outcome])") == [['D24-SWELL', 'DONE'], ['HOLD2', 'RESOLVED'], ['O24-ETA', 'DONE']]
-       and 'Completed — Hold 2 has been tool-secured' in t1 and 'No arrival window is entered' in t1 and 'Sea-Chest' not in t1 and not any(x in t1 for x in ('{{', 'C23-', 'undefined', 'null')), t1[:400])
+       and 'Completed — Hold 2 has been tool-secured' in t1 and 'Passage reviewed · Arrival window unavailable' in t1 and 'Sea-Chest' not in t1 and not any(x in t1 for x in ('{{', 'C23-', 'undefined', 'null')), t1[:400])
     pg.click('#db [data-act="go"]'); scene(pg, 'outer_d24_dusk'); shot(pg, 'A11_d24_dusk'); scene(pg, 'outer_d24_night'); shot(pg, 'A12_d24_evening_handover')
     scene(pg, 'outer_d25_morning'); saved_cp(pg, 'outer_d25_open'); shot(pg, 'A13_d25_morning'); c4 = camp(pg)
     ck('A D24-09 to D24-11: Claire\'s line for "backlog remains, estimate not reconciled"; the dusk opening on the Foredeck; Jonas with the line for work still open',
