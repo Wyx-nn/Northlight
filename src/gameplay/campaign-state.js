@@ -869,12 +869,14 @@
               25 (the architecture document's `d24:dispatch:morning` / `d25:dispatch:morning`).
               [Not here yet] approved Day 24–25 task definitions (DAY_TASK_DEFS is empty), their Daily Task records in
               the state, the Day 24 Reserve call-up, reassignment after Day 23, the Day 25 mandatory lock. */
-  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO'];
+  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO', 'BRIEFING', 'STAGE_HANDOVER'];
   const LEDGER_ID = { DAY_HANDOFF: /^handoff:(\d+)$/, INCIDENT_REGISTER: /^incident:.+$/, INCIDENT_RECOVER: /^recovery:.+$/, DISPATCH: /^d(\d+):dispatch:([a-z][a-z0-9_]*)$/,
     SETTLE: /^d(\d+):settle:(afternoon)$/, DAY_ADVANCE: /^advance:(\d+)$/,
     // [4.2 dynamic loop] fixed moments of a day: the 10:30 watch (Day 24), the noon decision (Day 24), the 11:30 radio window (Day 25)
     PHOTO: /^photo:([a-z][a-z0-9_]*)$/,
-    WATCH: /^d(24):watch:(1030)$/, NOON_DECISION: /^d(24):noon:(decision)$/, RADIO: /^d(25):radio:(1130)$/ };
+    WATCH: /^d(24):watch:(1030)$/, NOON_DECISION: /^d(24):noon:(decision)$/, RADIO: /^d(25):radio:(1130)$/,
+    // [final review R1/R3, R2] the 07:45 morning report (Day 24) and the 14:00 stage signing of a noon handover (Day 24)
+    BRIEFING: /^d(24):briefing:(0745)$/, STAGE_HANDOVER: /^d(24):handover:(1400)$/ };
   const DISPATCH_OPPORTUNITIES = { 24: ['morning'], 25: ['morning'] };
   function ledgerEntry(id, type, day) { return { id, type, day }; }
   function txnId(day, kind, opportunity) { return Number.isInteger(day) && typeof kind === 'string' && /^[a-z]+$/.test(kind) && typeof opportunity === 'string' && /^[a-z][a-z0-9_]*$/.test(opportunity) ? 'd' + day + ':' + kind + ':' + opportunity : null; }
@@ -889,14 +891,14 @@
       const m = typeof x.id === 'string' ? LEDGER_ID[x.type].exec(x.id) : null;
       if (!m) return e.push(at + ': id ' + String(x.id) + ' is not a ' + x.type + ' id');
       if (!Number.isInteger(x.day) || (today != null && x.day > today)) e.push(at + ': day');
-      if (['SETTLE', 'WATCH', 'NOON_DECISION', 'RADIO'].includes(x.type) && Number(m[1]) !== x.day) e.push(at + ': id and day differ');
+      if (['SETTLE', 'WATCH', 'NOON_DECISION', 'RADIO', 'BRIEFING', 'STAGE_HANDOVER'].includes(x.type) && Number(m[1]) !== x.day) e.push(at + ': id and day differ');
       if (x.type === 'DAY_ADVANCE' && Number(m[1]) !== x.day + 1) e.push(at + ': an advance is recorded on the day that is left');
       if (x.type === 'DAY_HANDOFF' && Number(m[1]) !== x.day) e.push(at + ': handoff id and day differ');
       if (x.type === 'DISPATCH' && (Number(m[1]) !== x.day || !(DISPATCH_OPPORTUNITIES[x.day] || []).includes(m[2]))) e.push(at + ': not a dispatch opportunity of day ' + x.day);
       if (seen.has(x.id)) e.push(at + ': id ' + x.id + ' recorded twice'); seen.add(x.id);
     });
     if (st.transition && !L.some(x => isObj(x) && x.type === 'DAY_HANDOFF')) e.push('ledger: a handed-off state records its handoff');
-    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
+    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO', 'BRIEFING', 'STAGE_HANDOVER'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
     return e;
   }
   function migrate(record) {
@@ -1063,6 +1065,10 @@
         if (L.noon.choice === 'REASSIGN' && (rr.used !== true || rr.used_on_day !== n || !isObj(L.noon.handover))) e.push('daylog ' + d + ': a reassignment that did not use the allowance'); }
       if (isObj(L.radio) && (L.radio.actor == null) !== (L.radio.outcome === 'NOT_CONTACTED')) e.push('daylog ' + d + ': radio outcome and operator disagree'); });
     if (((st.knowledge && st.knowledge.evidence) || []).filter(x => x.id === DELAYED_NOTE).length > 1) e.push('the delayed Hold 2 observation is filed at most once');
+    { const jn = (isObj(st.knowledge) && Array.isArray(st.knowledge.evidence) ? st.knowledge.evidence : []).filter(x => isObj(x) && x.id === JONAS_NOTE), led = (Array.isArray(st.ledger) ? st.ledger : []).some(x => isObj(x) && x.id === 'd24:briefing:0745');
+      if (jn.length > 1 || (jn.length === 1) !== led) e.push('Jonas’s watch report is filed exactly once, by the 07:45 report');
+      (Array.isArray(st.commitments) ? st.commitments : []).forEach(c => { if (isObj(c) && c.id === 'commit_radio' && c.status === 'MISSED' && (!led || !isObj(c.closed) || c.closed.day !== 24)) e.push('commit_radio: MISSED only as closed by the 07:45 report');
+        if (isObj(c) && c.id === 'commit_radio' && c.status === 'KEPT') e.push('commit_radio: KEPT needs an approved received report (DEC-05), which does not exist'); }); }
     if (((st.knowledge && st.knowledge.evidence) || []).some(x => x.id === DELAYED_NOTE) && (((st.knowledge.evidence) || []).some(x => x.id === SAM_NOTE) || !(st.world.events || []).length)) e.push('a delayed observation needs an event nobody had reported');
     if (!st.transition && (Object.keys(st.ops).length || Object.keys(st.daylog).length)) e.push('ops / daylog: nothing before the handoff');
     return e;
@@ -1112,10 +1118,14 @@
         did.forEach(sid => done(S, sid, [TOOL_SPECIALIST], sT, sTime)); close(S);
         Object.assign(S, { resolved: true, resolution_basis: 'BOTH_STAGES_DONE', lifecycle: 'RESOLVED' });
         if (did.length) res.push({ time: sTime, task: 'SEA_CHEST', stages: did, team: sT, performers: [TOOL_SPECIALIST], outcome: 'RESOLVED' });
-      } else if (S && S.lifecycle === 'OPEN' && handover && noon.handover.from === 'SEA_CHEST' && stageOf(S, 'CLEAN_FILTER').state === 'NOT_DONE') {
-        // the stage Marek closed before he left (14:00). The cooling-flow check was not started: the Core stays open.
-        done(S, 'CLEAN_FILTER', [TOOL_SPECIALIST], [TOOL_SPECIALIST], noon.handover.stage_signed_at); close(S); S.resolution_basis = 'COOLING_FLOW_NOT_CHECKED';
-        res.push({ time: noon.handover.stage_signed_at, task: 'SEA_CHEST', stages: ['CLEAN_FILTER'], team: [TOOL_SPECIALIST], performers: [TOOL_SPECIALIST], outcome: 'OPEN' });
+      } else if (S && S.lifecycle === 'OPEN' && handover && noon.handover.from === 'SEA_CHEST') {
+        // The stage Marek closed before he left (14:00). The cooling-flow check was not started: the Core stays open.
+        // [final review R2] It is SIGNED at the 14:00 handover (stageHandoverTransaction). Here it is only listed with the
+        // day's results. A state saved before that transaction existed, and already past 14:00, has the stage still open:
+        // it is signed here, once, with the same 14:00 record. Either way the stage is settled exactly once.
+        const f = stageOf(S, 'CLEAN_FILTER'), at = noon.handover.stage_signed_at;
+        if (f.state === 'NOT_DONE') { done(S, 'CLEAN_FILTER', [TOOL_SPECIALIST], [TOOL_SPECIALIST], at); close(S); S.resolution_basis = 'COOLING_FLOW_NOT_CHECKED'; }
+        if (f.state === 'DONE' && f.day === day && f.time === at) res.push({ time: at, task: 'SEA_CHEST', stages: ['CLEAN_FILTER'], team: [TOOL_SPECIALIST], performers: [TOOL_SPECIALIST], outcome: 'OPEN' });
       }
       // Operational tasks at their own times
       Object.values(st.ops).forEach(o => { const who = team(o.id), def = OPS_DEFS[o.id];
@@ -1158,6 +1168,54 @@
         L.watch.report = { evidence: SAM_NOTE, day, time: X.event.time, actor: 'SAM', source, reference: ref.evidence };
         st.knowledge.evidence.push({ id: SAM_NOTE, type: 'EVIDENCE', origin: 'HOLD2', phase: null, place: 'HOLD2_COMPANIONWAY', t: null, day, time: X.event.time, actor: 'SAM', source, reference: ref.evidence });
       }
+      return { ok: true, changed: true, always: true, reason: null, state: st };
+    };
+    return t;
+  }
+  /* [final review R1, R3] The 07:45 morning report of Day 24 (V3.3 script D24-02; V3.2 contract §6.3). A named moment, as
+     the 10:30 watch is: it takes a name, never a state or a result. Two things are true by then and are put on record:
+       JONAS'S WATCH REPORT   what he says at the briefing is filed once as EV_D24_JONAS_D24: a surface observation from
+                              the night watch (about 03:00), reported at 07:45. Nothing measured, nothing about the engine.
+       THE 06:30 CHECK-IN     the appointment Claire made on Day 23 (commit_radio), if this voyage HAS one and it is still
+                              PENDING, is closed as MISSED: its window has passed and no approved report was received.
+                              A voyage without the appointment gets none. KEPT needs an approved received report, which
+                              does not exist (DEC-05): no report, no reading and no weather is written anywhere.
+     Day 23's settlement is not touched: the commitment keeps its Day 23 source; only its status and its closing are new. */
+  const JONAS_NOTE = 'EV_D24_JONAS_D24';
+  const BRIEFINGS = { OUTER_D24_0745: { day: 24, time: '07:45', route: 'OUTER_PELAGIC',
+    report: { evidence: JONAS_NOTE, actor: 'JONAS', source: 'NIGHT_WATCH', place: 'WHEELHOUSE', observed_at: '03:00' },
+    checkin: { commitment: 'commit_radio', window: '06:30' } } };
+  function briefingTransaction(cur, name) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'BRIEFING', id: null, txn: null, scope: { day }, transition: null };
+    if (!isObj(cur)) return t;
+    const X = typeof name === 'string' && Object.prototype.hasOwnProperty.call(BRIEFINGS, name) ? BRIEFINGS[name] : null;
+    if (!X || X.day !== day) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = 'd' + X.day + ':briefing:' + X.time.replace(':', '');
+    t.transition = st => {
+      if (!isObj(st.voyage.route) || st.voyage.route.id !== X.route) return { ok: false, reason: 'OTHER_ROUTE' };
+      const ev = st.knowledge.evidence, R = X.report;
+      if (!ev.some(x => x.id === R.evidence)) ev.push({ id: R.evidence, type: 'EVIDENCE', origin: 'WATCH', phase: null, place: R.place, t: null, day: X.day, time: X.time, actor: R.actor, source: R.source, reference: null, observed_at: R.observed_at });
+      const c = (st.commitments || []).find(x => x.id === X.checkin.commitment && x.status === 'PENDING' && x.day === X.day && x.time === X.checkin.window);
+      if (c) Object.assign(c, { status: 'MISSED', closed: { day: X.day, time: X.time, window: X.checkin.window, basis: 'WINDOW_PASSED_NO_REPORT_RECEIVED' } });
+      return { ok: true, changed: true, always: true, reason: null, state: st };
+    };
+    return t;
+  }
+  /* [final review R2] 14:00 on Day 24 after a noon REASSIGN: Marek signs the sea-chest filter stage before he goes to
+     Hold 2 (the handover the noon decision recorded: stage_signed_at). Only that stage; the cooling-flow check stays
+     NOT_DONE and the Core stays open. It decides nothing: the noon decision and the one reassignment are as they were. */
+  function stageHandoverTransaction(cur) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'STAGE_HANDOVER', id: null, txn: null, scope: { day }, transition: null };
+    if (!isObj(cur)) return t;
+    if (day !== 24) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = 'd24:handover:1400';
+    t.transition = st => {
+      const L = st.daylog['24'], h = isObj(L) && isObj(L.noon) && L.noon.choice === 'REASSIGN' ? L.noon.handover : null, S = st.cores.SEA_CHEST;
+      if (!h || h.from !== 'SEA_CHEST' || L.settled) return { ok: false, reason: 'NO_HANDOVER_OPEN' };
+      const f = S && S.lifecycle === 'OPEN' ? stageOf(S, 'CLEAN_FILTER') : null;
+      if (!f || f.state !== 'NOT_DONE') return { ok: false, reason: 'NOTHING_TO_SIGN' };
+      Object.assign(f, { state: 'DONE', performers: [h.crew], participants: [h.crew], day: 24, time: h.stage_signed_at });
+      S.remaining = S.stages.filter(x => x.state === 'NOT_DONE').map(x => x.id); S.resolution_basis = 'COOLING_FLOW_NOT_CHECKED';
       return { ok: true, changed: true, always: true, reason: null, state: st };
     };
     return t;
@@ -1311,6 +1369,10 @@
     NOON_DECISION:     (s, x) => { s.shared.reassignment = null; if (s.crew[x.crew] && s.crew[x.crew].days) s.crew[x.crew].days[String(x.day)] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].noon = null; },
     // the 11:30 call: its record, the commitments it makes, and the radio task's own record
     RADIO:             (s, x) => { s.commitments = null; if (isObj(s.ops)) s.ops['O25-RECV'] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].radio = null; },
+    // [final review] the 07:45 report: the filed records and the commitments (the 06:30 appointment's closing). Nothing else.
+    BRIEFING:          (s, x) => { s.commitments = null; s.knowledge.evidence = null; },
+    // the 14:00 stage signing: the sea-chest Core and nothing else (no result, no allowance, nobody's assignment)
+    STAGE_HANDOVER:    (s, x) => { if (isObj(s.cores)) s.cores.SEA_CHEST = null; },
     // a photograph: the photography state and nothing else
     PHOTO:             (s) => { s.shared.photography = null; },
     DAY_ADVANCE:       (s, x) => { s.voyage.day = null; Object.values(s.crew).forEach(c => { delete c.days[String(x.to)]; }); s.ops = null; delete s.daylog[String(x.to)]; if (isObj(s.daylog[String(x.from)])) s.daylog[String(x.from)].closed = null; }
@@ -1378,6 +1440,8 @@
       // [4.2 dynamic loop] the day's fixed moments. Each takes a name or the player's answer, never a state or a result.
       watch: context => commit(watchTransaction(io.get(), context, io.watchContexts)),
       noon: choice => commit(noonTransaction(io.get(), choice)),
+      briefing: name => commit(briefingTransaction(io.get(), name)),          // [final review] the name of the morning report
+      stageHandover: () => commit(stageHandoverTransaction(io.get())),       // [final review] no argument: the handover is the noon decision's own record
       radio: answers => commit(radioTransaction(io.get(), answers)),
       photo: id => commit(photoTransaction(io.get(), id, io.photoDefs())),   // [Schema 5] the opportunity's id; its definition is the content's
       advance: () => commit(advanceTransaction(io.get()))
@@ -1399,6 +1463,8 @@
   const commitSettlement = opportunity => LIVE.settle(opportunity);                 // [4.2] one argument: the name of the day's settlement
   const commitWatch = context => LIVE.watch(context);                               // [4.2] one argument: the name of the 10:30 context
   const commitNoon = choice => LIVE.noon(choice);                                   // [4.2] one argument: KEEP | REASSIGN
+  const commitBriefing = name => LIVE.briefing(name);                               // [final review R1/R3] one argument: the name of the morning report
+  const commitStageHandover = () => LIVE.stageHandover();                           // [final review R2] no argument
   const commitRadio = answers => LIVE.radio(answers == null ? null : answers);      // [4.2] the two answers, or nothing for the silent window
   /* [Schema 5] Before the handoff the photograph is Day 23's: same rules, same answer shape, kept in
      persistent.photography. It needs a Day 23 scene, an opportunity the content declares for Day 23 with no route, and a
@@ -1451,7 +1517,7 @@
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), photoOfferNow, photography: photographyNow, FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitBriefing, commitStageHandover, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), photoOfferNow, photography: photographyNow, FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
     // read-only validation of a candidate record (see recordProblem above): never an installation
     recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };

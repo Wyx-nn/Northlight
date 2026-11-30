@@ -44,6 +44,8 @@ SUITES = {
                               ['src/gameplay/dayflow', 'src/gameplay/chart', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'content/route-outer'], False, True),
     'stage5_desktop':        ('Stage 5 · one fresh ordinary voyage at real speed (default address, random world) from the Prologue to the Day 25 evening: errors, default saving off, layout at three desktop sizes, media playback, load and frame pacing; two real tabs with saving on',
                               ['src/', 'content/', 'styles/', 'index.html'], False, True),
+    'final_review':          ('Final source review corrections: the Northern Star appointment closed as MISSED only where it exists (R1), the 14:00 filter-stage signing settled once (R2), Jonas’s watch record archived, in the Journal and through Save/Load (R3)',
+                              ['src/gameplay/campaign-state', 'src/gameplay/dayflow', 'content/route-outer', 'src/art/route-outer', 'src/gameplay/cards', 'src/gameplay/chart', 'src/core/engine'], False, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

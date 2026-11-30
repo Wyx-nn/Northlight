@@ -138,7 +138,7 @@
       jw_h: 'Today’s Work · Day {n}', jw_pre: 'Not dispatched yet. The day’s plan is made at the chart table.', jw_sent: 'Dispatched at {time}. The assignments are confirmed.', jw_done: 'Dispatched at {time}. The day’s results are filed.',
       jw_prog: 'in progress', jw_none: 'not assigned today', jw_open: 'not planned yet', jw_crew: 'Crew today', jw_ro: 'For reading only: the plan is not changed from the Journal.', jw_no_task: 'no primary task',
       jr_day: 'Day {n}', jr_dispatch: 'Today’s work confirmed', jr_reserve: 'Reserve', jr_nobody: 'Nobody', jr_arr_SAM_RESERVE_PASSAGE: 'Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)',
-      jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2',
+      jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2', jr_passage_NIGHT_WATCH: 'reported at the morning handover; seen from the wheelhouse on the night watch, about {at}',
       jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest. The reassignment is not used.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}). This uses the one reassignment.', jr_noon_basis: 'Decided on',
       jr_out_RESOLVED: 'completed', jr_out_OPEN: 'still open', jr_out_DONE: 'done', jr_by: 'Done by', jr_radio: 'Northlight Station · 11:30 radio window', jr_operator: 'On the radio', jr_eta_at: 'Arrival estimate at the call',
       jr_eta_STARTED_0900: 'Review started at 09:00, not finished at the call', jr_eta_NOT_STARTED: 'Passage not reviewed', jr_made_by: 'Promised by', jr_pending: 'Open', jr_lock: 'Mandatory assignment',
@@ -150,7 +150,7 @@
       jw_h: '今天的工作 · 第 {n} 天', jw_pre: '还没有派工。当天的安排在海图桌上做。', jw_sent: '{time} 已派工。安排已确认。', jw_done: '{time} 已派工。当天的结果已归档。',
       jw_prog: '进行中', jw_none: '今天没有安排人', jw_open: '尚未安排', jw_crew: '今天的船员', jw_ro: '仅供查看：在航海日志里不能改动安排。', jw_no_task: '没有主要任务',
       jr_day: '第 {n} 天', jr_dispatch: '当天工作已确认', jr_reserve: '预备', jr_nobody: '无人', jr_arr_SAM_RESERVE_PASSAGE: '留作预备时受托：上午经过一趟 2 号货舱通道（不是派工）',
-      jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到',
+      jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到', jr_passage_NIGHT_WATCH: '早晨交班时报告；夜间值班时在驾驶台看到，约 {at}',
       jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。没有使用改派。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。用掉了唯一一次改派。', jr_noon_basis: '依据',
       jr_out_RESOLVED: '已完成', jr_out_OPEN: '仍未完成', jr_out_DONE: '已做', jr_by: '执行', jr_radio: 'Northlight 研究站 · 11:30 通联窗口', jr_operator: '通话人', jr_eta_at: '通话时的到港估算',
       jr_eta_STARTED_0900: '09:00 开始核对，通话时还没做完', jr_eta_NOT_STARTED: '航程尚未核对', jr_made_by: '承诺人', jr_pending: '未了', jr_lock: '强制派工',
@@ -281,7 +281,7 @@
       el.dataset.mode = 'report_end';
       el.innerHTML = `<div class="jb"><nav class="jb-tabs"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('tab'))}</button></nav>
         <div class="jb-frame"><div class="jb-paper"><section class="jb-left">
-          <div class="jb-headrow"><div><p class="cb-when">${esc(P(cfg.when))}</p><h1 id="db-title" tabindex="-1">${esc(P(cfg.title) || tx('results_h'))}</h1></div></div>
+          <div class="jb-headrow"><div><p class="cb-when">${esc(fillLive(P(cfg.when)))}</p><h1 id="db-title" tabindex="-1">${esc(P(cfg.title) || tx('results_h'))}</h1></div></div>
           <section class="cb-tasks db-results">${rows || `<p class="cb-none"><b>${esc(P(cfg.none) || tx('nothing'))}</b></p>`}</section>
           <footer class="cb-foot is-left"><p class="cb-msg"></p><button type="button" class="cb-btn primary" data-act="go">${esc(P(cfg.go) || 'Continue')}</button></footer>
         </section><section class="jb-right"><h2 class="jb-h">${esc(tx('reserve'))}</h2><p class="jb-sub">${esc(((L.dispatch || {}).reserve || []).map(crewName).join(' · ') || '—')}</p>${recBox}</section></div></div></div>`;
@@ -361,8 +361,8 @@
       if (d) push({ id: key + ':dispatch', kind: 'DECISION', cat: 'crew', ship: d.time, title: tx('jr_dispatch'), ext: { lines: d.assignments.map(a => ({ b: PJ('task_' + a.task) || a.task, t: crewName(a.crew) }))
         .concat([{ b: tx('jr_reserve'), t: names(d.reserve) || '—' }], (d.arrangements || []).map(a => ({ b: crewName(a.crew), t: tx('jr_arr_' + a.id) })), d.lock && d.lock.state !== 'FREE' ? [{ b: tx('jr_lock'), t: 'Marek · ' + (PJ('task_' + d.lock.chosen) || d.lock.chosen) }] : []) } });
       (v.knowledge.evidence || []).filter(e => e.day === n && noteOf(e.id)).forEach(e => { const nt = noteOf(e.id);
-        push({ id: e.id, kind: 'EVIDENCE', cat: 'cargo', ship: e.time, title: nt.title || e.id, isNew: !V.state.flags['opened_' + e.id],
-          ext: { src: tx('jr_filed', { time: e.time, name: crewName(e.actor) }) + (TXT.en['jr_passage_' + e.source] ? (zh() ? '，' : ', ') + tx('jr_passage_' + e.source) : ''), doc: { style: nt.style, heading: nt.heading, text: nt.text } } }); });
+        push({ id: e.id, kind: 'EVIDENCE', cat: e.origin === 'WATCH' ? 'weather' : 'cargo', ship: e.time, title: nt.title || e.id, isNew: !V.state.flags['opened_' + e.id],
+          ext: { src: tx('jr_filed', { time: e.time, name: crewName(e.actor) }) + (TXT.en['jr_passage_' + e.source] ? (zh() ? '，' : ', ') + tx('jr_passage_' + e.source, { at: e.observed_at || '' }) : ''), doc: { style: nt.style, heading: nt.heading, text: nt.text } } }); });
       if (L.noon) push({ id: key + ':noon', kind: 'DECISION', cat: 'crew', sec: ['cargo', 'eng'], ship: L.noon.time, title: tx('jr_noon_' + L.noon.choice),
         ext: { lines: [{ t: L.noon.choice === 'REASSIGN' ? tx('jr_noon_re_l', { a: L.noon.handover.stage_signed_at, b: L.noon.handover.transfer_at }) : tx('jr_noon_keep_l') }],
           attached: L.watch && L.watch.report ? [{ id: L.watch.report.evidence, title: evTitle(L.watch.report.evidence) }] : [] } });
@@ -410,12 +410,20 @@
     if (done(K.txnId(a.voyage.day, 'dispatch', (cfg && cfg.opportunity) || 'morning'))) return;
     await openBoard(cfg || {});
   });
+  /* [final review R2] The results page gathers the afternoon's work. The ship time shown with it is never earlier than
+     the latest result on it: when a result was signed later than the scene's own time, the HUD clock is moved to that
+     result's time (the engine's `clock`, saved with the scene). `{{dayResultsFrom}}` / `{{dayResultsTo}}` are the first
+     and last result times of the current day, for the page's own heading and the passing title. */
+  const dayTimes = () => { const v = K.playerView(), L = v ? (v.daylog || {})[String(v.day)] : null; return L && Array.isArray(L.results) ? L.results.map(r => r.time).filter(Boolean).sort() : []; };
+  V.values.dayResultsFrom = () => dayTimes()[0] || ''; V.values.dayResultsTo = () => { const t = dayTimes(); return t[t.length - 1] || ''; };
+  const fillLive = s => String(s == null ? '' : s).replace(/\{\{(\w+)\}\}/g, (m, k) => (typeof V.values[k] === 'function' ? String(V.values[k]()) : m));
+  async function resultsClock() { const t = dayTimes(), last = t[t.length - 1], now = V.shipTime ? V.shipTime() : null; if (last && now && last > now) await V.run([{ clock: last }]); }
   V.registerAction('daySettle', async which => {
     if (!K.active()) return;
-    const r = K.commitSettlement(which);
+    const r = K.commitSettlement(which); await resultsClock();
     if (r.status === 'applied') V.log.log('day_settle', { day: K.active().voyage.day, txn: r.txn, results: (r.results || []).map(x => [x.time, x.task, x.outcome]) });
   });
-  V.registerAction('dayReport', async cfg => { if (K.active()) await openReport(cfg || {}); });
+  V.registerAction('dayReport', async cfg => { if (K.active()) { await resultsClock(); await openReport(cfg || {}); } });   // (the clock again: a save made before it existed)
   V.registerAction('dayAdvance', async () => {
     if (!K.active()) return;
     const r = K.commitAdvance();
@@ -424,6 +432,11 @@
 
   // [4.2 dynamic loop] the day's fixed moments. Each command is idempotent in the controller; the log says only that it ran.
   V.registerAction('dayWatch', async name => { if (!K.active()) return; const r = K.commitWatch(name); if (r.status === 'applied') V.log.log('day_watch', { day: K.active().voyage.day, txn: r.txn }); });
+  // [final review] the 07:45 morning report (Jonas's watch record; the 06:30 appointment, if this voyage has one) and the
+  // 14:00 stage signing of a noon handover. Idempotent in the controller; a scene list run again changes nothing.
+  V.registerAction('dayBriefing', async name => { if (!K.active()) return; const before = (K.playerView().commitments || []).filter(c => c.status === 'PENDING').map(c => c.id), r = K.commitBriefing(name);
+    if (r.status === 'applied') { const v = K.playerView(); V.log.log('day_briefing', { day: v.day, txn: r.txn, filed: (v.knowledge.evidence || []).filter(e => e.source === 'NIGHT_WATCH').map(e => e.id), appointments_missed: (v.commitments || []).filter(c => c.status === 'MISSED' && before.includes(c.id)).map(c => c.id) }); } });
+  V.registerAction('dayHandover', async () => { if (!K.active()) return; const r = K.commitStageHandover(); if (r.status === 'applied') V.log.log('day_stage_handover', { day: K.active().voyage.day, txn: r.txn, task: 'SEA_CHEST', stage: 'CLEAN_FILTER', time: '14:00' }); });
   V.registerAction('dayNoon', async choice => { if (!K.active()) return; const r = K.commitNoon(choice);
     if (r.status === 'applied') V.log.log('day_noon_decision', { day: K.active().voyage.day, txn: r.txn, choice, reassignment_used: choice === 'REASSIGN' });
     else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); });

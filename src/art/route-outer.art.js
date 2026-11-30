@@ -18,6 +18,8 @@
   const R = window.VOYAGE_ROUTE_CARD_ART = window.VOYAGE_ROUTE_CARD_ART || {};
   // Sam's 10:30 cargo note (artwork supplied by the product owner 11-30: crate H2-01 at the chalk line, his notebook)
   R.outer_sam_cargo_note = { src: 'assets/images/route-outer/sam_cargo_note.webp', w: 640, h: 826, previewBox: '53 24 545 761', evidence: ['EV_D24_SAM_CARGO_NOTE'] };
+  // Jonas's night watch report (EV_D24_JONAS_D24): an open watch log and a mug. The page is not readable: no time, no reading.
+  R.outer_jonas_night_watch = { src: 'assets/images/route-outer/jonas_night_watch.webp', w: 640, h: 826, previewBox: '53 24 545 761', evidence: ['EV_D24_JONAS_D24'] };
   // Work-report illustrations (not evidence cards): `report` says which result a picture belongs to; dayflow.js shows it on
   // a result that matches every term, in that record's page of the Journal only.
   // The passage review, finished: chart, dividers, a pencilled track. No figure, no window (DEC-02).

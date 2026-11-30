@@ -1367,7 +1367,7 @@
       const o = this.cur; if (!o) return;
       const z = Settings.lang !== 'en' && o.i18n ? at(o.i18n) : undefined;
       const zo = typeof z === 'string' ? { text: z } : z;
-      const kicker = pick(o, zo, 'kicker'), text = pick(o, zo, 'text'), sub = pick(o, zo, 'sub');
+      const kicker = pick(o, zo, 'kicker'), text = fillValues(pick(o, zo, 'text')), sub = pick(o, zo, 'sub');   // text: a live value may stand in it ({{name}}), e.g. the time of the day's last result
       const extra = typeof o.extra === 'function' ? o.extra() : '';   // e.g. the end card's recap button (chart.js), redrawn with the language
       dom.title.innerHTML = `<div class="title-card">${kicker ? `<div class="t-kicker">${esc(kicker)}</div>` : ''}<div class="t-main">${esc(text)}</div>${sub ? `<div class="t-sub">${esc(sub)}</div>` : ''}${extra ? `<div class="t-extra">${extra}</div>` : ''}</div>`;
       dom.dlgSr.textContent = [kicker, text, sub].filter(Boolean).join('. ');
@@ -1378,7 +1378,7 @@
       dom.title.className = 'layer title' + (o.size === 'small' ? ' is-small' : '') + (o.prompt ? ' is-prompt' : '') + (o.pass ? ' is-pass' : '') + (o.fade ? ' is-gentle' : '');
       this.draw();
       dom.title.hidden = false; void dom.title.offsetWidth; dom.title.classList.add('is-open');
-      Log.log('title_shown', Object.assign({ text: o.text }, o.pass ? { pass: true } : {}));
+      Log.log('title_shown', Object.assign({ text: fillValues(o.text) }, o.pass ? { pass: true } : {}));
       if (o.persist) return;
       if (o.pass) {
         // Goes by itself; a later title (or the end card) simply takes its place.
@@ -1390,7 +1390,7 @@
       const w = waitAdvance();
       const r = await Promise.race([sleep(o.ms || 2400).then(() => 'timer'), w]);
       w.cancel();
-      if (r !== 'timer') Log.log('title_skipped', { text: o.text });
+      if (r !== 'timer') Log.log('title_skipped', { text: fillValues(o.text) });
       if (this.gen !== gen) return;
       dom.title.classList.remove('is-open'); await sleep(D(350));
       if (this.gen !== gen) return;

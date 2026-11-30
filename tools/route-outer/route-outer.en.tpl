@@ -93,7 +93,9 @@ window.VOYAGE_CONTENT = {
         { id: 'marek', x: 81, bottom: 0, h: 64, prop: 'thermos' }
       ],
       hotspots: [],
-      onFirstEnter: [{ checkpoint: 'outer_d24_handover' }, { dialogue: 'outer_d24_02_jonas' }, { dialogue: 'outer_d24_02_crew' }, { goto: 'outer_d24_walk_bridge', transition: 'fade' }]
+      // [final review R1, R3] once Jonas has given his report it is on record (EV_D24_JONAS_D24), and the 06:30 check-in window,
+      // which has passed with nothing received, closes the Day 23 appointment if this voyage has one (dayBriefing; once).
+      onFirstEnter: [{ checkpoint: 'outer_d24_handover' }, { dialogue: 'outer_d24_02_jonas' }, { dayBriefing: 'OUTER_D24_0745' }, { dialogue: 'outer_d24_02_crew' }, { goto: 'outer_d24_walk_bridge', transition: 'fade' }]
     },
 
     /* ── D24-03 · 08:00 · Free look before work (optional; nothing here uses an assignment). The chart table opens the
@@ -210,6 +212,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { checkpoint: 'outer_d24_noon_decided' },
         { title: { text: '14:00 ST', sub: 'Handover', size: 'small', ms: 1200, pass: true } },
+        { dayHandover: true },   // [final review R2] the filter stage is signed now, at 14:00, before the lines that say so (once)
         { dialogue: 'outer_d24_07_handover' },
         { goto: 'outer_d24_results', transition: 'fade' }
       ]
@@ -226,7 +229,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { daySettle: 'afternoon' },
         { checkpoint: 'outer_d24_settled' },
-        { title: { text: '15:45 ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },
+        { title: { text: '{{dayResultsTo}} ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },   // the time of the latest result shown [R2]
         { dialogue: 'outer_d24_08_results' },
         { dayReport: { when: 'outer_d24_results_when', go: 'outer_d24_results_go',
           titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t', 'D24-SWELL': 'outer_d24_card_swell_t' },
@@ -387,7 +390,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { daySettle: 'afternoon' },
         { checkpoint: 'outer_d25_settled' },
-        { title: { text: '15:45 ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },
+        { title: { text: '{{dayResultsTo}} ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },   // the time of the latest result shown [R2]
         { dialogue: 'outer_d25_06_results' },
         { dayReport: { when: 'outer_d25_results_when', go: 'outer_d24_results_go',
           titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t' },

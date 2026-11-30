@@ -200,7 +200,7 @@ PROMPTS = [
  ('outer_d24_card_sc_t', 'NL_D24_04_005'), ('outer_d24_card_sc_half_b', 'NL_D24_04_006'), ('outer_d24_card_sc_full_b', 'NL_D24_04_007'),
  ('outer_d24_card_eta_t', 'NL_D24_04_008'), ('outer_d24_card_eta_b', 'NL_D24_04_009'),
  ('outer_d24_card_swell_t', 'NL_D24_04_010'), ('outer_d24_card_swell_b', 'NL_D24_04_011'),
- ('outer_d24_results_when', ('Day 24 · 15:30–16:15 ST', '第 24 天 · 船时 15:30–16:15')),
+ ('outer_d24_results_when', ('Day 24 · {{dayResultsFrom}}–{{dayResultsTo}} ST', '第 24 天 · 船时 {{dayResultsFrom}}–{{dayResultsTo}}')),   # live: the first and last result on the page [R2]
  ('outer_d24_res_h2_done', 'NL_D24_UI_CORE_001'), ('outer_d24_res_h2_open', 'NL_D24_UI_CORE_002'), ('outer_d24_res_sc_done', 'NL_D24_UI_CORE_003'),
  # PLACEHOLDER WORDING (not in the catalogue): NL_D24_08_035 says "Reconciled — ready for tomorrow's radio window" and needs an approved arrival window (DEC-02).
  ('outer_d24_res_eta_logged', ETA_STATUS),   # Passage Log status, approved 2026-11-30
@@ -215,7 +215,7 @@ PROMPTS = [
  ('outer_d24_arr_sam_passage_note', ('Only while Sam stays in Reserve. Not an assignment: no task is done by it.', '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。')),
  ('outer_d24_rec_sam_note', ('Sam’s cargo note · 10:30', 'Sam 的货物记录 · 10:30')),
  ('outer_d24_results_go', ('Continue', '继续')),
- ('outer_d25_results_when', ('Day 25 · 15:45–17:30 ST', '第 25 天 · 船时 15:45–17:30')),
+ ('outer_d25_results_when', ('Day 25 · {{dayResultsFrom}}–{{dayResultsTo}} ST', '第 25 天 · 船时 {{dayResultsFrom}}–{{dayResultsTo}}')),
  ('outer_d25_res_h2_done', PART('NL_D24_UI_CORE_001', '; this Core', '，Day 25')),
  ('outer_d25_rec_delayed', ('Hold 2 · Marek’s observation', '2 号货舱 · Marek 的观察记录')),
  ('outer_d25_board_when', ('Day 25 · 09:00 ST', '第 25 天 · 船时 09:00')),
@@ -288,9 +288,13 @@ pr_zh = ',\n'.join(f"    {key(i)}: {q(pr(v, 1))}" for i, v in PROMPTS)
 NOTES = [
  ('outer_d24_sam_cargo_note', 'EV_D24_SAM_CARGO_NOTE', ('Sam’s cargo note', 'Sam 的货物记录'), ('Hold 2 · Day 24 · 10:30 · Sam', '2 号货舱 · 第 24 天 · 10:30 · Sam'),
   [(('OBSERVED', '观察到'), 'NL_D24_05_006'), (('POSSIBLE CONCERN', '可能的问题'), 'NL_D24_05_007'), (('UNKNOWN', '不知道'), 'NL_D24_05_008')]),
+ # [final review R3] Jonas's watch report (script D24-02: "surface watch observation only"). The body is the observation in
+ # his approved line NL_D24_02_001, without the greeting and without his remark on the engine (literal text: not a catalogue id).
+ ('outer_d24_jonas_watch_note', 'EV_D24_JONAS_D24', ('Jonas’s night watch report', 'Jonas 的夜班报告'), ('Wheelhouse · night watch · Jonas · reported Day 24, 07:45', '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告'),
+  [(('OBSERVED', '观察到'), ('Quiet watch. Around 03:00 the short chop lengthened into a steady swell. Nothing sharp.', '值班安静。凌晨三点前后，短碎浪拉成了长涌浪，没有突兀的晃动。'))]),
  ('outer_d25_h2_delayed_note', 'EV_D25_H2_DELAYED_OBSERVATION', ('Hold 2 · Marek’s observation', '2 号货舱 · Marek 的观察记录'), ('Hold 2 · Day 25 · Marek', '2 号货舱 · 第 25 天 · Marek'), [(('OBSERVED', '观察到'), 'NL_D25_06_011')]),
 ]
-note_text = lambda secs, k: '\n\n'.join(lab[k] + '\n' + (en(sid) if k == 0 else zh(sid)) for lab, sid in secs)
+note_text = lambda secs, k: '\n\n'.join(lab[k] + '\n' + (sid[k] if isinstance(sid, tuple) else en(sid) if k == 0 else zh(sid)) for lab, sid in secs)
 qn = lambda t: q(t).replace('\n', '\\n')
 nt_en = ',\n'.join(f"    {i}: {{ style: 'log', evidence: '{ev}', title: {q(tt[0])}, heading: {q(h[0])}, text: {qn(note_text(secs, 0))} }}" for i, ev, tt, h, secs in NOTES)
 nt_zh = ',\n'.join(f"    {i}: {{ title: {q(tt[1])}, heading: {q(h[1])}, text: {qn(note_text(secs, 1))} }}" for i, ev, tt, h, secs in NOTES)

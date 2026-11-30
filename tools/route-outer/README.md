@@ -23,6 +23,8 @@ python tools/route-outer/gen_outer.py <catalogue.json> . tools/route-outer/route
 | Day 25 end card (`outer_d25_log` in the templates) | end of this build | a build boundary, not story |
 | `outer_d24_arr_sam_passage`, `outer_d24_arr_sam_passage_note` | the Reserve arrangement on the Day 24 board | the arrangement was approved 2026-11-30; its wording was not given |
 | headings of the two records in `NOTES`, their section labels in Chinese, `outer_d24_rec_sam_note`, `outer_d25_rec_delayed` | record cards and their links | the catalogue gives the card bodies (NL_D24_05_006–008, NL_D25_06_011) and English section names only |
+| `outer_d24_jonas_watch_note` (`EV_D24_JONAS_D24`): title, heading and body | Jonas's watch report (final review R3) | the script asks for the record ("surface watch observation only"); its body is the observation in NL_D24_02_001 without the greeting and the engine remark |
+| `outer_d24_results_when`, `outer_d25_results_when`, the results title | the results page | the times are live (`{{dayResultsFrom}}`, `{{dayResultsTo}}`): the first and last result actually shown |
 | `EV_D23_H2_CRATE_REFERENCE` card text and title (`content/day23.js`, `.zh.js`; not generated here) | Sam's Day 23 chalk reference | the catalogue has his spoken line only |
 
 Taken from inside a catalogue string rather than written: `outer_d24_res_sc_stage1` (the red-ink line in NL_D24_07_001),

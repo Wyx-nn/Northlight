@@ -21,7 +21,7 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_1030: { day: '第 24 天', place: '驾驶台', time: '船时 10:30', title: { text: '船时 10:30', sub: '内部通话' } },
     outer_d24_1400: { day: '第 24 天', place: '驾驶台', time: '船时 14:00', title: { text: '船时 14:00', sub: '交接' } },
     outer_d24_noon: { day: '第 24 天', place: '驾驶台', time: '船时 12:00', title: { text: '船时 12:00', sub: '风浪加大' } },
-    outer_d24_results: { day: '第 24 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 15:45', sub: '工作结果' } },
+    outer_d24_results: { day: '第 24 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 {{dayResultsTo}}', sub: '工作结果' } },
     outer_d24_summary: { day: '第 24 天', place: '驾驶台', time: '船时 17:45' },
     outer_d24_dusk: { day: '第 24 天', place: '前甲板', time: '黄昏', back: '结束今日，进入夜班交接',
       hotspots: { outer_spot_sunset: '拍下北方日落', outer_sam_camera: '和拿相机的 Sam 聊两句', outer_wall_dusk: '去餐厅看看照片墙' } },
@@ -34,7 +34,7 @@ window.VOYAGE_I18N = { zh: {
     outer_d25_morning: { day: '第 25 天', place: '驾驶台', time: '船时 07:30', title: { kicker: 'Outer Pelagic 外海航线', text: '第 25 天', sub: '船时 07:30' } },
     outer_d25_board: { day: '第 25 天', place: '驾驶台', time: '船时 09:00' },
     outer_d25_radio: { day: '第 25 天', place: '驾驶台', time: '船时 11:30', title: { text: '船时 11:30', sub: '通联窗口' } },
-    outer_d25_results: { day: '第 25 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 15:45', sub: '工作结果' } },
+    outer_d25_results: { day: '第 25 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 {{dayResultsTo}}', sub: '工作结果' } },
     outer_d25_evening_bridge: { day: '第 25 天', place: '驾驶台', time: '傍晚',
       hotspots: { outer_jonas_talk: 'Jonas', outer_night_log: '写夜班航行日志', outer_stairs_mess_eve: '楼梯 · 下到餐厅' } },
     outer_d25_log: { day: '第 25 天', place: '驾驶台', time: '傍晚',
@@ -42,6 +42,7 @@ window.VOYAGE_I18N = { zh: {
   },
   notes: {
     outer_d24_sam_cargo_note: { title: 'Sam 的货物记录', heading: '2 号货舱 · 第 24 天 · 10:30 · Sam', text: '观察到\nH2-01 保持直立，相对早前地面粉笔线有轻微移位；外部未见明显碰伤。\n\n可能的问题\n第 23 天记录的支架 6 毫米横向松动尚未加固，横摇加深可能带来继续移位风险。\n\n不知道\n科研仪器内部状态未知；本记录不认定第 23 天夜班异响来源。' },
+    outer_d24_jonas_watch_note: { title: 'Jonas 的夜班报告', heading: '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告', text: '观察到\n值班安静。凌晨三点前后，短碎浪拉成了长涌浪，没有突兀的晃动。' },
     outer_d25_h2_delayed_note: { title: '2 号货舱 · Marek 的观察记录', heading: '2 号货舱 · 第 25 天 · Marek', text: '观察到\n第 25 天发现货箱位置与第 23 天标线不符；实际移动时间未知；未据此认定箱内仪器损坏。' }
   },
   dialogues: {
@@ -370,7 +371,7 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_card_eta_b: '明天需要联系 Northlight 研究站协调接船人手。核对已走航程、余程与现有记录，更新预计到达时间窗。可执行：Claire / 船长。',
     outer_d24_card_swell_t: '比对外海涌浪观测（仅今日）',
     outer_d24_card_swell_b: '记录今日外海横摇与涌浪情况，对照此前带时间戳的记录，判断工作条件是否偏离原计划。可执行：Claire / 船长 / Sam（货舱附近摇晃观察）。',
-    outer_d24_results_when: '第 24 天 · 船时 15:30–16:15',
+    outer_d24_results_when: '第 24 天 · 船时 {{dayResultsFrom}}–{{dayResultsTo}}',
     outer_d24_res_h2_done: '已完成 — 2 号货舱已正式加固，第 25 天不再因本项强制占用 Marek。',
     outer_d24_res_h2_open: '已完成检查 — 工具加固仍待 Marek；若第 24 天末仍未解决，第 25 天将强制派工。',
     outer_d24_res_sc_done: '已完成 — 海底门滤网与冷却水流核查均已签结。',
@@ -385,7 +386,7 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_arr_sam_passage_note: '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。',
     outer_d24_rec_sam_note: 'Sam 的货物记录 · 10:30',
     outer_d24_results_go: '继续',
-    outer_d25_results_when: '第 25 天 · 船时 15:45–17:30',
+    outer_d25_results_when: '第 25 天 · 船时 {{dayResultsFrom}}–{{dayResultsTo}}',
     outer_d25_res_h2_done: '已完成 — 2 号货舱已正式加固',
     outer_d25_rec_delayed: '2 号货舱 · Marek 的观察记录',
     outer_d25_board_when: '第 25 天 · 船时 09:00',

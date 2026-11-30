@@ -52,7 +52,10 @@ plan)` (Phase 4.2: the opportunities per day are held by the module, the whole p
 the production definitions, and only today's entries of the people in the plan change), `commitSettlement('afternoon')`
 and `commitAdvance()` (one each per day; they take no state and no result), and the day's fixed moments
 `commitWatch(<context name>)` (Day 24, 10:30), `commitNoon('KEEP' | 'REASSIGN')` (Day 24, 12:00) and
-`commitRadio({ first, second } | null)` (Day 25, 11:30); there is no live Recovery command
+`commitRadio({ first, second } | null)` (Day 25, 11:30), `commitBriefing(<name>)` (Day 24, 07:45: files Jonas's watch
+record `EV_D24_JONAS_D24` and closes the Day 23 06:30 appointment `commit_radio` as MISSED if the voyage has one; KEPT
+would need an approved received report, DEC-05) and `commitStageHandover()` (Day 24, 14:00 after a noon REASSIGN: signs
+the sea-chest filter stage; the settlement then only lists it); there is no live Recovery command
 until a task system can confirm one. Days 24–25 (section 10): `ops` holds the approved operational tasks (O24-ETA,
 D24-SWELL, O25-RECV), `daylog[day]` the day's entry snapshot, confirmed dispatch and settled results. Day 25 is the last
 playable day. DEC-02 (arrival windows) and DEC-05 (Northern Star's Day 24 report) are NOT approved: a finished
@@ -88,9 +91,11 @@ assignment only, never a result.
 `src/gameplay/dayflow.js` (after `task-lifecycle.js`) connects scenes to all this and holds no state: the named
 selectors behind `if: 'state:<name>'` (a fixed table over the player's view; the list is in its header), the shared
 Today's Work board and result page (`#db`, the Day 23 board's classes), and the actions `dayBoard`, `daySettle`,
-`dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayCard`, `dayPhoto` (the player's confirmed capture) and
+`dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayBriefing`, `dayHandover`, `dayCard`, `dayPhoto` (the player's confirmed capture) and
 `dayWall` (the Mess photo wall: photographs actually taken). `{{sharedFilmRemaining}}` in a line or option text is the
-live film count (`Voyage.values`). A scene passes the ids of its own texts (content
+live film count (`Voyage.values`); `{{dayResultsFrom}}` / `{{dayResultsTo}}` are the first and last result times of the
+current day (a title's text is filled too), and the results page moves the HUD clock to the latest result when that is
+later than the scene's own time. A scene passes the ids of its own texts (content
 `prompts`, `notes`); rules never live in a scene, and no selector can see the hidden world (a scene can ask whether
 Sam's report is filed, never whether the crate moved). A dialogue option may carry `do` (its own actions, run when it
 is picked): that is how a choice commits its answer, so a list run again after a reload asks nothing twice.

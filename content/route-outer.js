@@ -93,7 +93,9 @@ window.VOYAGE_CONTENT = {
         { id: 'marek', x: 81, bottom: 0, h: 64, prop: 'thermos' }
       ],
       hotspots: [],
-      onFirstEnter: [{ checkpoint: 'outer_d24_handover' }, { dialogue: 'outer_d24_02_jonas' }, { dialogue: 'outer_d24_02_crew' }, { goto: 'outer_d24_walk_bridge', transition: 'fade' }]
+      // [final review R1, R3] once Jonas has given his report it is on record (EV_D24_JONAS_D24), and the 06:30 check-in window,
+      // which has passed with nothing received, closes the Day 23 appointment if this voyage has one (dayBriefing; once).
+      onFirstEnter: [{ checkpoint: 'outer_d24_handover' }, { dialogue: 'outer_d24_02_jonas' }, { dayBriefing: 'OUTER_D24_0745' }, { dialogue: 'outer_d24_02_crew' }, { goto: 'outer_d24_walk_bridge', transition: 'fade' }]
     },
 
     /* ── D24-03 · 08:00 · Free look before work (optional; nothing here uses an assignment). The chart table opens the
@@ -210,6 +212,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { checkpoint: 'outer_d24_noon_decided' },
         { title: { text: '14:00 ST', sub: 'Handover', size: 'small', ms: 1200, pass: true } },
+        { dayHandover: true },   // [final review R2] the filter stage is signed now, at 14:00, before the lines that say so (once)
         { dialogue: 'outer_d24_07_handover' },
         { goto: 'outer_d24_results', transition: 'fade' }
       ]
@@ -226,7 +229,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { daySettle: 'afternoon' },
         { checkpoint: 'outer_d24_settled' },
-        { title: { text: '15:45 ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },
+        { title: { text: '{{dayResultsTo}} ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },   // the time of the latest result shown [R2]
         { dialogue: 'outer_d24_08_results' },
         { dayReport: { when: 'outer_d24_results_when', go: 'outer_d24_results_go',
           titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t', 'D24-SWELL': 'outer_d24_card_swell_t' },
@@ -387,7 +390,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { daySettle: 'afternoon' },
         { checkpoint: 'outer_d25_settled' },
-        { title: { text: '15:45 ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },
+        { title: { text: '{{dayResultsTo}} ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },   // the time of the latest result shown [R2]
         { dialogue: 'outer_d25_06_results' },
         { dayReport: { when: 'outer_d25_results_when', go: 'outer_d24_results_go',
           titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t' },
@@ -455,6 +458,7 @@ window.VOYAGE_CONTENT = {
   /* ── Records this route's days file. The text is the catalogue's; filing is the Campaign State's. ── */
   notes: {
     outer_d24_sam_cargo_note: { style: 'log', evidence: 'EV_D24_SAM_CARGO_NOTE', title: 'Sam’s cargo note', heading: 'Hold 2 · Day 24 · 10:30 · Sam', text: 'OBSERVED\nCrate H2-01 remains upright, shifted slightly past the earlier deck chalk line; no visible exterior damage.\n\nPOSSIBLE CONCERN\nThe 6 mm lateral looseness logged in the support frame on Day 23 remains unsecured; heavier rolling may permit further movement.\n\nUNKNOWN\nInternal condition of the scientific instruments is unknown; this record does not identify the source of the Day 23 night-watch noise.' },
+    outer_d24_jonas_watch_note: { style: 'log', evidence: 'EV_D24_JONAS_D24', title: 'Jonas’s night watch report', heading: 'Wheelhouse · night watch · Jonas · reported Day 24, 07:45', text: 'OBSERVED\nQuiet watch. Around 03:00 the short chop lengthened into a steady swell. Nothing sharp.' },
     outer_d25_h2_delayed_note: { style: 'log', evidence: 'EV_D25_H2_DELAYED_OBSERVATION', title: 'Hold 2 · Marek’s observation', heading: 'Hold 2 · Day 25 · Marek', text: 'OBSERVED\nObserved Day 25: H2-01 no longer aligned with the Day 23 reference mark. Time of movement unknown. No conclusion about instrument interiors.' }
   },
 
@@ -824,7 +828,7 @@ window.VOYAGE_CONTENT = {
     outer_d24_card_eta_b: 'Northlight Station will ask for an arrival estimate tomorrow when coordinating a receiving crew. Reconcile distance run, remaining track, and logged records to update the arrival window. Eligible: Claire / Captain.',
     outer_d24_card_swell_t: 'Compare Offshore Swell Observations (Today Only)',
     outer_d24_card_swell_b: 'Record today’s offshore roll and swell against earlier timestamped logs to judge whether working conditions are departing from plan. Eligible: Claire / Captain / Sam (roll observation near the cargo hold).',
-    outer_d24_results_when: 'Day 24 · 15:30–16:15 ST',
+    outer_d24_results_when: 'Day 24 · {{dayResultsFrom}}–{{dayResultsTo}} ST',
     outer_d24_res_h2_done: 'Completed — Hold 2 has been tool-secured; this Core will not lock Marek on Day 25.',
     outer_d24_res_h2_open: 'Inspection complete — Marek’s tool securing is still pending; if unresolved at day end, Day 25 mandatory assignment applies.',
     outer_d24_res_sc_done: 'Completed — Sea-chest filter and cooling-flow stages are signed off.',
@@ -839,7 +843,7 @@ window.VOYAGE_CONTENT = {
     outer_d24_arr_sam_passage_note: 'Only while Sam stays in Reserve. Not an assignment: no task is done by it.',
     outer_d24_rec_sam_note: 'Sam’s cargo note · 10:30',
     outer_d24_results_go: 'Continue',
-    outer_d25_results_when: 'Day 25 · 15:45–17:30 ST',
+    outer_d25_results_when: 'Day 25 · {{dayResultsFrom}}–{{dayResultsTo}} ST',
     outer_d25_res_h2_done: 'Completed — Hold 2 has been tool-secured',
     outer_d25_rec_delayed: 'Hold 2 · Marek’s observation',
     outer_d25_board_when: 'Day 25 · 09:00 ST',
