@@ -330,6 +330,20 @@
     markOpened(id, 'discovery');
     await settle(fresh);
   });
+  /* [V3.3 bridge, contract §1] { h2Reference: { dialogue, evidence } }: Sam's chalk reference for crate H2-01.
+     Runs once, and only when the day's own records show a Hold 2 inspection Sam carried out: the 14:00 resolution has
+     run, Sam was on the Hold 2 team confirmed at 09:00, and one of HIS inspection records is filed. Being assigned is
+     not enough (before 14:00 nothing is filed), and an inspection by Marek alone files a different record. It adds one
+     line and one record; it reads the settlement and changes none of it. A second run finds the record and does nothing. */
+  const SAM_H2_RECORDS = ['EV_HOLD2_FOUND', 'EV_HOLD2_FOUND_CAPT', 'EV_HOLD2_TEAM', 'EV_HOLD2_OK', 'EV_HOLD2_OK_CAPT', 'EV_HOLD2_OK_TEAM'];
+  V.registerAction('h2Reference', async (o, a) => {
+    useDay(actionDay(a));
+    if (!o || !o.evidence || !X.evidence[o.evidence] || hasEv(o.evidence) || campaignActive()) return;
+    const team = (D.plan && D.plan.snapshot && D.plan.snapshot.assignments && D.plan.snapshot.assignments.HOLD2) || [];
+    if (!D.mid || !team.includes('SAM') || !SAM_H2_RECORDS.some(hasEv)) return;
+    if (o.dialogue) await V.run([{ dialogue: o.dialogue }]);
+    await settle(discover(o.evidence, 'task'));
+  });
   V.registerAction('memory', async (id, a) => { useDay(actionDay(a)); await settle(discover(id, (a && a.via) || 'exploration')); });
   // After the mandatory briefing: the Captain's notes go into the Journal for every player.
   V.registerAction('briefingNotes', async (id, a) => {

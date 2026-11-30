@@ -149,6 +149,9 @@ window.VOYAGE_I18N.zh = {
       { text: '船长，我在 2 号货舱发现一个货物支架有 6 毫米的间隙。船一摇晃，它就左右挪动。' },
       { text: '检查设备我在行，但重活得靠 Marek。没有他，我没法把那个支架完全固定好。' }
     ],
+    d23_h2_chalk: [
+      { text: '我也在甲板上标了 H2-01 现在的位置。之后要是动了，至少有个对照。' }
+    ],
     mid_hold2_slack_capt: [
       { text: '13:50，2 号货舱。Sam 用手电筒沿着 3 号货架照过去，停在其中一个支架上。' },
       { text: '就是这儿。6 毫米的间隙。船每摇一下，它就左右挪一下。' },
@@ -352,6 +355,8 @@ window.VOYAGE_I18N.zh = {
       text: '观察到\n3 号货架的一个支架，船摇晃时会左右挪动约 6 毫米。\n两个绑带紧固器松了；支架下面的甲板固定件在松动。\n紧固器已用手拧紧。甲板固定件需要工具。还没有完全固定。\n仪器箱干燥，未见损伤。\n\n可能的后果\n大幅摇晃时，科学设备可能移位。\n\n未知\n货物是否真的会受损。' },
     EV_HOLD2_FOUND_CAPT: { heading: '2 号货舱 · 13:50 · Sam 和船长',
       text: '观察到\n3 号货架的一个支架，船摇晃时会左右挪动约 6 毫米。\n两个绑带紧固器松了；支架下面的甲板固定件在松动。\n紧固器已用手拧紧，并在 3 号货架上横加一道绑扎。甲板固定件需要工具。还没有完全固定。\n仪器箱干燥，未见损伤。\n\n可能的后果\n大幅摇晃时，科学设备可能移位。\n\n未知\n货物是否真的会受损。' },
+    EV_D23_H2_CRATE_REFERENCE: { heading: '2 号货舱 · 第 23 天 · Sam',
+      text: '参照标记\n在甲板上沿 H2-01 号箱现在的位置画了一道粉笔线。\n检查支架时画的，留着以后对照。\n\n不是测量值\n这道线只表示箱子今天放在哪里。它和 3 号货架支架的晃动是两条记录。' },
     EV_HOLD2_MAREK: { heading: '2 号货舱 · 13:30 · Marek',
       text: '观察到\n3 号货架：两个绑带紧固器松了，一个支架下面的甲板固定件在松动。左右能晃约 6 毫米。\n\n已完成\n甲板固定件已重新紧固，紧固器已重新拧紧。晃动消除了。\n没打开仪器箱。那得 Sam 来决定。\n\n未知\n箱子里仪器的状况。' },
     EV_HOLD2_TEAM: { heading: '2 号货舱 · 12:20 · Sam 和 Marek',
@@ -678,6 +683,7 @@ window.VOYAGE_I18N.zh = {
       EV_OLD_FAX: '电台旁的气象传真',
       EV_WX_CLAIRE: '气压记录', EV_WX_CAPTAIN: '气压记录', EV_WX_SAM: '气压记录',
       EV_RADIO_CLAIRE: '电台：Northern Star 号', EV_RADIO_CAPTAIN: '电台：Northern Star 号', EV_RADIO_SAM: '电台：岸台',
+      EV_D23_H2_CRATE_REFERENCE: '2 号货舱箱位标记',
       EV_HOLD2_FOUND: '2 号货舱支架检查', EV_HOLD2_FOUND_CAPT: '2 号货舱支架检查', EV_HOLD2_MAREK: '2 号货舱支架检查', EV_HOLD2_TEAM: '2 号货舱支架检查',
       EV_HOLD2_OK: '2 号货舱支架检查', EV_HOLD2_OK_CAPT: '2 号货舱支架检查', EV_HOLD2_OK_TEAM: '2 号货舱支架检查', EV_HOLD2_OK_MAREK: '2 号货舱支架检查'
     },

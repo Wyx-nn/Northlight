@@ -278,6 +278,11 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'mid_extra_slack', if: ['revision_available', 'revision_extra', '!captain_in_hold2'] },
         { dialogue: 'mid_extra_slack_capt', if: ['revision_available', 'revision_extra', 'captain_in_hold2'] },
         { dialogue: 'mid_marek_cost', if: 'revision_interrupt' },
+        // [V3.3 bridge, contract §1] After a Hold 2 inspection Sam really carried out and reported at 14:00: his one line
+        // about the chalk mark, and the reference record, once. The action (chart.js `h2Reference`) decides from the
+        // settled day (Sam on the morning's Hold 2 team and his inspection record filed), never from the assignment
+        // alone; settlement, flags, morale and the inspection record itself are untouched.
+        { h2Reference: { dialogue: 'd23_h2_chalk', evidence: 'EV_D23_H2_CRATE_REFERENCE' } },
         { chart: 'revise', if: 'revision_available' },
         // [Save/Load stage 2] Checkpoint (§5.10): the 14:10 decision is made (or was never offered). The lines below are chosen by its flags.
         { checkpoint: 'd23_1410_decided' },
@@ -481,6 +486,11 @@ window.VOYAGE_CONTENT = {
       { text: 'Sam comes up the ladder two steps at a time.', do: [{ actor: { id: 'sam', show: true, enter: 'up' } }] },
       { who: 'sam', voice: 'NL-SAM-013', text: 'Captain, I found a six-millimetre gap in one of the cargo supports in Hold 2. It shifts from side to side when the ship rolls.' },
       { who: 'sam', text: 'I can check the equipment, but Marek’s the one for heavy repairs. Without him, I can’t fully secure that support.' }
+    ],
+    // [V3.3 bridge] NL_D23_BRIDGE_H2_CHALK_001. The mark is where crate H2-01 stands on the deck; it is not the
+    // 6 mm movement of the rack 3 support, and it says nothing has shifted.
+    d23_h2_chalk: [
+      { src: 'NL_D23_BRIDGE_H2_CHALK_001', who: 'sam', text: 'I marked H2-01’s position on the deck, too. At least we’ll have something to compare it to if it shifts.' }
     ],
     mid_hold2_slack_capt: [
       { text: '13:50, Hold 2. Sam runs the torch along rack 3 and stops at one of its supports.' },
@@ -717,6 +727,10 @@ window.VOYAGE_CONTENT = {
       text: 'OBSERVED\nOne support on rack 3 moves about 6 mm side to side when the ship rolls.\nTwo strap tensioners slack; the deck fitting under the support is working loose.\nTensioners hand-tightened. The deck fitting needs tools. Not fully secured.\nInstrument crates dry, no visible damage.\n\nPOSSIBLE CONSEQUENCE\nThe scientific equipment may shift during heavy rolling.\n\nUNKNOWN\nWhether cargo damage will actually occur.' },
     EV_HOLD2_FOUND_CAPT: { style: 'log', heading: 'Hold 2 · 13:50 · Sam and Captain',
       text: 'OBSERVED\nOne support on rack 3 moves about 6 mm side to side when the ship rolls.\nTwo strap tensioners slack; the deck fitting under the support is working loose.\nTensioners hand-tightened and one lashing added across rack 3. The deck fitting needs tools. Not fully secured.\nInstrument crates dry, no visible damage.\n\nPOSSIBLE CONSEQUENCE\nThe scientific equipment may shift during heavy rolling.\n\nUNKNOWN\nWhether cargo damage will actually occur.' },
+    // [V3.3 bridge] Sam's reference mark. PROVISIONAL WORDING (the catalogue has his spoken line only, no card text):
+    // it states the mark and its purpose and nothing else. No time of its own (the inspection's record carries that).
+    EV_D23_H2_CRATE_REFERENCE: { style: 'log', heading: 'Hold 2 · Day 23 · Sam',
+      text: 'REFERENCE MARK\nChalk line on the deck at the present position of crate H2-01.\nMade during the support check, to compare against later.\n\nNOT A MEASUREMENT\nThe line shows where the crate stands today. It is a separate record from the movement of the rack 3 support.' },
     EV_HOLD2_MAREK: { style: 'log', heading: 'Hold 2 · 13:30 · Marek',
       text: 'OBSERVED\nRack 3: two strap tensioners slack, the deck fitting under one support working loose. About 6 mm of side-to-side movement.\n\nDONE\nDeck fitting refastened, tensioners re-tightened. Movement taken up.\nDidn’t open the instrument crates. That’s Sam’s call.\n\nUNKNOWN\nThe condition of the instruments inside the crates.' },
     EV_HOLD2_TEAM: { style: 'log', heading: 'Hold 2 · 12:20 · Sam and Marek',
@@ -850,6 +864,7 @@ window.VOYAGE_CONTENT = {
       EV_HOLD2_FOUND: { title: 'Hold 2 support check', role: 'task', origin: 'HOLD2', figure: 'support_gap' },
       EV_HOLD2_FOUND_CAPT: { title: 'Hold 2 support check', role: 'task', origin: 'HOLD2', figure: 'support_gap' },
       EV_HOLD2_MAREK: { title: 'Hold 2 support check', role: 'task', origin: 'HOLD2', figure: 'support_gap' },
+      EV_D23_H2_CRATE_REFERENCE: { title: 'Hold 2 crate position mark', role: 'task', origin: 'HOLD2' },   // [V3.3 bridge] no figure: the support sketch is not this record
       EV_HOLD2_TEAM: { title: 'Hold 2 support check', role: 'task', origin: 'HOLD2', figure: 'support_gap' },
       EV_HOLD2_OK: { title: 'Hold 2 support check', role: 'task', origin: 'HOLD2' },
       EV_HOLD2_OK_CAPT: { title: 'Hold 2 support check', role: 'task', origin: 'HOLD2' },

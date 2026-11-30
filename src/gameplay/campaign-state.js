@@ -187,6 +187,10 @@
   // check-in with F/V Northern Star."). Restated as data; a test checks the two stay in step.
   const COMMITMENTS = { commit_radio: { day: 24, time: '06:30', time_basis: 'ST', kind: 'RADIO_CHECK_IN', with: 'F/V Northern Star', text_key: 'commit_radio', source_task: 'MF_RADIO' } };
   const REASSIGNMENT = { allowance: 1, first_day: 23, last_day: 24 };   // "your one reassignment across Days 23–24" (chart.text.js quota_*)
+  // [V3.3 contract §1] The floor-position reference Sam chalks for crate H2-01 on Day 23. A reference, not a measurement:
+  // the 6 mm of the Day 23 record is the rack 3 support's movement and has nothing to do with this line.
+  const H2_REFERENCE = { evidence: 'EV_D23_H2_CRATE_REFERENCE', marked_by: 'SAM', marked_day: 23, object: 'H2-01', kind: 'CRATE_FLOOR_POSITION' };
+  const SAM_H2_RECORDS = ['EV_HOLD2_FOUND', 'EV_HOLD2_FOUND_CAPT', 'EV_HOLD2_TEAM', 'EV_HOLD2_OK', 'EV_HOLD2_OK_CAPT', 'EV_HOLD2_OK_TEAM'];
   const newStage = (id, optional) => ({ id, state: optional ? 'NOT_REQUIRED' : 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] });
 
   /* ── 1 · create ───────────────────────────────────────────────────────────────────────────────────── */
@@ -237,7 +241,8 @@
     const planned = (D.plan && D.plan.snapshot && D.plan.snapshot.assignments) || null;   // confirmed at 09:00
     const assign = D.assign || {}, rev = D.revisionDecision || null, fx = (rev && rev.crew_changes) || [];
     const reported = !!D.mid, final = !!D.end;   // results exist once the 14:00 resolution has run; the day's outcome is final at 17:30
-    const evOf = task => ev.filter(e => e.origin === task).map(e => e.id);
+    // (Sam's chalk reference is a record of its own under knowledge.hold2.reference: it is not the evidence of a stage.)
+    const evOf = task => ev.filter(e => e.origin === task && e.id !== H2_REFERENCE.evidence).map(e => e.id);
     const who = task => (assign[task] || []).slice();
     const morning = task => ((planned && planned[task]) || who(task)).slice();           // the crew that did the morning's work
 
@@ -260,6 +265,12 @@
       instrument_interior_checked: any('interior', false) && !any('exterior', true) ? false : null,
       cargo_state: cargo
     };
+    /* [V3.3 contract §1] Sam's chalk reference for crate H2-01. It exists only when the Day 23 game filed the record
+       (chart.js `h2Reference`, after his inspection) AND the morning's Hold 2 team shows Sam as an inspector. It is never
+       derived from "inspected" alone, so a save from before the bridge has none and gets none. */
+    const samRecord = SAM_H2_RECORDS.find(hasEv) || null;
+    if (reported && row.inspected && hasEv(H2_REFERENCE.evidence) && samRecord && morning('HOLD2').includes('SAM'))
+      h2.reference = Object.assign({ source_evidence: samRecord }, H2_REFERENCE);
     if (afternoon) h2.history = [{ at: '14:00', cargo_state: midCargo }, { at: '17:30', cargo_state: cargo }];
     st.knowledge.hold2 = h2;
     st.knowledge.knocking = { reported: hasEv('EV_NIGHT_LOG') || (D.briefingTopics || []).includes('knock'), source: 'UNKNOWN' };
@@ -404,6 +415,12 @@
     const h = st.knowledge.hold2 || {};
     if (h.inspected === false && (h.looseness_observed !== null || h.crate_exterior_checked !== null || h.tool_secured !== null)) bad('hold2: observations without an inspection');
     if (h.looseness_observed === false && h.tool_secured) bad('hold2: securing without observed looseness');
+    if (h.reference != null) {
+      const r = h.reference, insp = H ? H.stages.find(s => s.id === 'INSPECT_SUPPORTS') || {} : {};
+      if (!isObj(r) || Object.keys(H2_REFERENCE).some(k => r[k] !== H2_REFERENCE[k]) || !SAM_H2_RECORDS.includes(r.source_evidence)) bad('hold2: reference is not the Day 23 chalk reference');
+      else if (!(st.knowledge.evidence || []).some(x => x.id === r.evidence) || !(st.knowledge.evidence || []).some(x => x.id === r.source_evidence)) bad('hold2: reference without its filed records');
+      if (h.inspected !== true || !(insp.performers || []).includes('SAM')) bad('hold2: reference without Sam’s own inspection');
+    }
     if ((st.knowledge.knocking || {}).source !== 'UNKNOWN') bad('knocking: source must stay UNKNOWN');
     const all = Object.assign({}, st.cores, st.daily, isObj(st.ops) ? st.ops : {});
     Object.values(st.crew).forEach(c => Object.keys(c.days).forEach(d => {
