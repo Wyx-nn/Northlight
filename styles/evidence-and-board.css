@@ -165,6 +165,10 @@ svg.jr-preview { display: block; }
 .db .db-lock { font-weight: 700; }
 .db .cb-tasks.db-results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .db .cb-tasks.db-results .cb-desc { margin-top: 6px; }
+/* [11-30] A print on the Mess photo wall with its picture (content `photos.<id>.art`): a square picture in the white frame of
+   an instant print, the caption row beside it. Without a picture the print stays the caption row alone. */
+.db .db-print.has-pic { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 14px; align-items: center; }
+.db .db-print-img { display: block; width: 148px; height: auto; aspect-ratio: 1; object-fit: cover; background: #d9d2bd; border: 7px solid #fbf8ee; border-bottom-width: 22px; box-shadow: 0 1px 3px rgba(20, 28, 34, .35); }
 .db .db-arr { margin-top: 10px; }
 .db .db-arr .cb-btn { width: 100%; white-space: normal; text-align: left; }
 .db .db-arr .cb-meta { margin: 6px 0 0; }

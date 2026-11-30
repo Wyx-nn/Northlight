@@ -313,7 +313,10 @@
   function openWall(cfg) {
     return new Promise(resolve => {
       const el = mount(), v = K.playerView() || { day: 23 }, ph = K.photography() || { photos: [], remaining: 0, initial: 0 };
-      const prints = ph.photos.map(x => `<article class="cb-task db-print" data-photo="${esc(x.id)}"><div class="cb-task-top"><div><span class="cb-code">${esc(tx('jr_day', { n: x.day }))}</span><h3>${esc(PX('photo_' + x.id) || x.id)}</h3></div><span class="cb-status s-completed">${esc(tx('wall_sheet', { n: x.sheet }))}</span></div></article>`).join('');
+      // [11-30] A print's picture: the opportunity's own `art` (content `photos: { <id>: { …, art: '<image path>' } }`), a
+      // square picture shown in the print's white frame. Until one is supplied the print is the framed caption alone.
+      const pic = x => { const a = ((V.content.photos || {})[x.id] || {}).art; return typeof a === 'string' && a ? `<img class="db-print-img" src="${esc(a)}" alt="" width="640" height="640" loading="lazy">` : ''; };
+      const prints = ph.photos.map(x => `<article class="cb-task db-print${pic(x) ? ' has-pic' : ''}" data-photo="${esc(x.id)}">${pic(x)}<div class="cb-task-top"><div><span class="cb-code">${esc(tx('jr_day', { n: x.day }))}</span><h3>${esc(PX('photo_' + x.id) || x.id)}</h3></div><span class="cb-status s-completed">${esc(tx('wall_sheet', { n: x.sheet }))}</span></div></article>`).join('');
       el.dataset.mode = 'wall';
       el.innerHTML = `<div class="jb"><nav class="jb-tabs"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('wall_h'))}</button></nav>
         <div class="jb-frame"><div class="jb-paper"><section class="jb-left">

@@ -43,11 +43,14 @@
   --f-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* frame width and one design pixel of the 1600-wide shell canvas */
-  --fw: min(100vw - 32px, 1600px, calc((100vh - 104px) * 1.6));
+  /* [Stage 5, 11-30] The top bar grows with the frame (about 4.75% of its width), so on wide windows 950–1110 px high (a
+     1920×1080 screen in full screen, 1680×1050) bar + frame + padding came out 4–12 px taller than the window and the page
+     scrolled. The third term keeps the three inside the window there; it is the smaller one only above about 930 px. */
+  --fw: min(100vw - 32px, 1600px, calc((100vh - 104px) * 1.6), calc((100vh - 40px) * 1.485));
   --u: calc(var(--fw) / 1600);
   --hud-h: max(54px, calc(var(--u) * 76));
 }
-@supports (height: 100dvh) { :root { --fw: min(100vw - 32px, 1600px, calc((100dvh - 104px) * 1.6)); } }
+@supports (height: 100dvh) { :root { --fw: min(100vw - 32px, 1600px, calc((100dvh - 104px) * 1.6), calc((100dvh - 40px) * 1.485)); } }
 :root:lang(zh) {
   --f-serif: 'Alegreya', 'Songti SC', 'Noto Serif CJK SC', 'Source Han Serif SC', 'SimSun', serif;
   --f-body: 'Atkinson Hyperlegible', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;

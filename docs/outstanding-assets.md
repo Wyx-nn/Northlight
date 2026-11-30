@@ -1,5 +1,7 @@
 # Outstanding art, audio and wording (integrated candidate, 2026-11-30)
 
+Exact integration requirements per asset: `docs/asset-handoff.md`.
+
 Temporary stand-ins that are in the build now. Nothing here blocks play; each line names what is shown instead.
 
 ## Photographs (the Mess wall shows a framed caption until a picture exists)
@@ -12,8 +14,8 @@ Temporary stand-ins that are in the build now. Nothing here blocks play; each li
 | `outer_photo_d25_mist` | Day 25 · Foredeck, morning (Outer Pelagic) | Morning mist and open sea (provisional) | print illustration; mist scenery |
 
 Also outstanding for photography: the final print frame; a drawn photo wall in the Mess art (the wall is a hotspot on
-the existing bulkhead); a marker for a photo spot in the scene (it is an ordinary optional hotspot now). The Day 23
-Mess has no wall hotspot: the wall is first reachable on Day 24.
+the existing bulkhead, in the Day 23 Mess as well); a marker for a photo spot in the scene (it is an ordinary optional
+hotspot now). A print shows its picture as soon as its opportunity declares one (`photos.<id>.art`).
 
 ## Camera
 
@@ -29,7 +31,8 @@ Mess has no wall hotspot: the wall is first reachable on Day 24.
 | 10:30 intercom, 14:00 handover, radio close-up, night | Wheelhouse |
 | Dusk (Day 24), morning mist (Day 25) | Foredeck (Day 23 light) |
 | Engine room (the cassette hotspot is written, shown by no scene) | none |
-| Sam's cargo note position sketch; card face for the chalk reference | plain paper record |
+| Card faces for the chalk reference and for Marek's delayed observation | plain paper record |
+| Sam's cargo note | card face supplied 11-30 and in place; the opened note itself has no drawing |
 
 ## Audio
 

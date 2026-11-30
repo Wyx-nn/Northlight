@@ -71,7 +71,10 @@ a capture; absent = ten sheets), and the handoff copies it ONCE (photographs kee
 unreadable record refuses the handoff, it is never refilled). `VoyageCampaign.photography()` / `photoOfferNow(id)` /
 `commitPhoto(id)` answer for whichever holds it. The old six-film setting is gone (`sam_film_remaining` no longer
 exists; the baseline file still records it and `tests/_helpers.py recorded()` reads the recorded side without it).
-No picture or prop may show a film count: the count is the inventory's (`{{sharedFilmRemaining}}`). Changes are announced by the window event `voyage:campaign`
+No picture or prop may show a film count: the count is the inventory's (`{{sharedFilmRemaining}}`). The wall is in the Day 23 Mess as well
+(`d23_wall`). A print shows a picture when its opportunity declares `art: '<image path>'`; a route's evidence card faces
+are listed by its art file in `VOYAGE_ROUTE_CARD_ART` (`{ src, w, h, previewBox, evidence: [ids] }`, read by `cards.js`;
+the shared `ARTMAP` wins). Asset requirements: `docs/asset-handoff.md`. Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 `src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
 layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may

@@ -48,7 +48,11 @@
     EV_HOLD2_FOUND: 'hold2_support_gap', EV_HOLD2_FOUND_CAPT: 'hold2_support_gap', EV_HOLD2_MAREK: 'hold2_support_gap', EV_HOLD2_TEAM: 'hold2_support_gap'
   };
   const ARTS = window.VOYAGE_CARD_ART || {};
-  const art = id => { const k = ARTMAP[id], a = k && ARTS[k]; return a ? { key: k, src: a.src, w: a.w, h: a.h, previewBox: a.previewBox } : null; };
+  // [11-30] A route's own card faces: its art file lists them in window.VOYAGE_ROUTE_CARD_ART, each naming the evidence
+  // ids it is the face of ({ src, w, h, previewBox, evidence: [ids] }). The shared map above always wins.
+  const routeArt = id => { const R = window.VOYAGE_ROUTE_CARD_ART || {}, k = Object.keys(R).find(n => Array.isArray(R[n].evidence) && R[n].evidence.includes(id)); return k ? [k, R[k]] : null; };
+  const art = id => { const k = ARTMAP[id], a = k && ARTS[k]; if (a) return { key: k, src: a.src, w: a.w, h: a.h, previewBox: a.previewBox };
+    const r = routeArt(id); return r ? { key: r[0], src: r[1].src, w: r[1].w, h: r[1].h, previewBox: r[1].previewBox } : null; };
 
   const cards = {}, order = [], listeners = [];
   let seenUpTo = 0;

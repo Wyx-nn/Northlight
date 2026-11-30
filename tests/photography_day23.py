@@ -143,6 +143,13 @@ with sync_playwright() as p:
     hop(pg, 'outer_stairs_mess_d25', 'outer_d25_walk_mess'); go(pg, lambda: not st(pg)['dlg'] and not st(pg)['busy']); w2 = wall(pg, 'outer_wall_d25'); shot(pg, '06_wall_day25_three_prints'); wall_close(pg); p4 = photog(pg)
     ck('9 Day 25 capture: the button reads 8; the photograph is sheet 3; seven are left. The wall has the three prints in the order taken: Day 23, Day 24, Day 25',
        t4[0] == ['take', 'Take a Photo (Shared film left: 8)'] and p4['remaining'] == 7 and [(x['id'], x['day'], x['sheet']) for x in p4['photos']] == [(M, 23, 1), (F, 24, 2), (MIST, 25, 3)] and [x[0] for x in w2['prints']] == [M, F, MIST] and 'Film left: 7 of 10' in w2['text'], (t4, p4, w2))
+    # a print's picture, when one is supplied (TEST ONLY: a generated picture is put on the Day 23 opportunity for this look, then taken off)
+    PIC = "data:image/svg+xml;utf8," + "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%23a9bcc6'/><rect y='36' width='64' height='28' fill='%234f6f80'/><circle cx='44' cy='18' r='7' fill='%23f3efe0'/></svg>"
+    pg.evaluate("([id, src]) => { Voyage.content.photos[id].art = src; }", [M, PIC]); pg.click('.hs[data-id="outer_wall_d25"]'); board(pg, 'wall'); pg.wait_for_timeout(500)
+    pic = pg.evaluate("[...document.querySelectorAll('#db [data-photo]')].map(n => { const im = n.querySelector('img.db-print-img'); return [n.dataset.photo, !!im, im ? im.naturalWidth > 0 : null, im ? Math.round(im.getBoundingClientRect().width) : 0, im ? Math.round(im.getBoundingClientRect().height) : 0, n.innerText.replace(/\\s+/g, ' ').trim()]; })")
+    shot(pg, '07_wall_print_with_picture'); wall_close(pg); pg.evaluate("id => { delete Voyage.content.photos[id].art; }", M); after_pic = photog(pg)
+    ck('9p a print shows its picture when the opportunity has one (content `photos.<id>.art`): a square picture in the print frame beside the same caption, day and sheet; prints without a picture stay framed captions; showing a picture changes nothing in the inventory',
+       [x[:3] for x in pic] == [[M, True, True], [F, False, None], [MIST, False, None]] and pic[0][3] == pic[0][4] and pic[0][3] >= 120 and all(s in pic[0][5].lower() for s in ('the morning watch', 'day 23', 'sheet 1')) and after_pic == p4, pic)
     lim = pg.evaluate(f"({{ last: {K}.LAST_PLAYABLE_DAY, day: {K}.active().voyage.day, valid: {K}.validate({K}.active()).ok }})")
     ck('9 Day 25 is still the last playable day; the state validates; no page error', lim == {'last': 25, 'day': 25, 'valid': True} and not pg.errs, (lim, pg.errs))
     cx.close(); shutil.rmtree(prof, ignore_errors=True)

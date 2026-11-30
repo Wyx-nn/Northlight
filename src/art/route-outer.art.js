@@ -9,7 +9,16 @@
  *     use it in this route's content file as `art: 'outer_<name>'`. draw(st, kit) returns a complete SVG (kit.svg(...)).
  *   kit = { svg, rng, skyAndSea, STENCIL }: the drawing helpers of art.js. Canvas 1600 x 1000; H is the horizon line.
  * Atmosphere only. Stylized shapes: no chart geometry, no named features, no storm, no fog bank, no event state.
+ *   - Evidence card faces of this route: `VOYAGE_ROUTE_CARD_ART.outer_<name> = { src, w, h, previewBox, evidence: [ids] }`,
+ *     pictures under assets/images/route-outer/ (640 x 826, the team's card frame). cards.js shows the face wherever the
+ *     record's card is shown. A face may show no more than its record says.
  */
+(function () {
+  'use strict';
+  const R = window.VOYAGE_ROUTE_CARD_ART = window.VOYAGE_ROUTE_CARD_ART || {};
+  // Sam's 10:30 cargo note (artwork supplied by the product owner 11-30: crate H2-01 at the chalk line, his notebook)
+  R.outer_sam_cargo_note = { src: 'assets/images/route-outer/sam_cargo_note.webp', w: 640, h: 826, previewBox: '53 24 545 761', evidence: ['EV_D24_SAM_CARGO_NOTE'] };
+})();
 (function () {
   'use strict';
   const A = window.VOYAGE_ART;
