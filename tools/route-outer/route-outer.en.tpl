@@ -21,21 +21,33 @@
  *   a named, read-only selector of the shared day flow (src/gameplay/dayflow.js lists the names). The board, the
  *   settlement and the step into Day 25 are shared actions (dayBoard, daySettle, dayReport, dayAdvance); this file only
  *   says which of ITS texts they show (`prompts` below).
- *   FLOW (each scene's entry list begins with its checkpoint):
+ *   FLOW (each scene's entry list begins with its checkpoint; the two settlements run just before theirs):
  *     d24_outer (the sea, as before) → outer_d24_dawn D24-00 → outer_d24_handover D24-02 → outer_d24_walk_bridge D24-03
- *     (free look: Foredeck, Mess; the chart table opens the board) → outer_d24_board D24-04 → outer_d24_noon D24-06 →
- *     outer_d24_results D24-08 → outer_d24_summary D24-09 → outer_d24_dusk D24-10 → outer_d24_night D24-11 →
- *     outer_d25_morning D25-01 → outer_d25_board D25-03 → outer_d25_after (end of this build).
+ *     (free look: Foredeck, Mess; the chart table opens the board) → outer_d24_board D24-04 (dispatch, then the 10:30
+ *     watch) → [outer_d24_1030 D24-05, only with Sam's filed report] → outer_d24_noon D24-06 (branch 1B: the decision)
+ *     → [outer_d24_1400 D24-07, only after a reassignment] → outer_d24_results D24-08 → outer_d24_summary D24-09 →
+ *     outer_d24_dusk D24-10 → outer_d24_night D24-11 → outer_d25_morning D25-01 → outer_d25_board D25-03 →
+ *     outer_d25_radio D25-04 / D25-05 → outer_d25_results D25-06 → outer_d25_evening_bridge D25-07 → outer_d25_log
+ *     D25-08 (the end of this build: Day 25 is the last playable day).
+ *   THE 10:30 EVENT AND WHAT IS KNOWN OF IT are two things (contract §2). The shared rules decide from the records
+ *     whether crate H2-01 moved and, separately, whether Sam was there to see it. This file never asks whether it
+ *     moved: it can only ask whether Sam's report is filed (`state:report`). With no report, no scene, line, card,
+ *     summary or log in this file differs.
  *   NOT PLAYED, AND WHY
  *     D24-01 (Northern Star, 06:30): DEC-05 is not approved; the scene is skipped and Claire's "quiet channel" line is said.
- *     D24-05 (Sam's 10:30 report), D24-06 branch 1B and D24-07: they need the Day 23 chalk baseline record, which no
- *       Day 23 game writes yet (contract §1); with no baseline the event does not occur.
- *     Photographs (D24-03 A, D24-10, D25-02): shared photography is its own workstream. Marek's cassette: no engine room.
- *     "Reconciled" arrival-estimate lines (NL_D24_08_035, NL_D24_09_001 / 003, NL_D25_01_007): they need an approved
- *       window (DEC-02). A finished reconciliation is shown with PLACEHOLDER wording (outer_d24_res_eta_logged).
- *     D25-04 … D25-08: not built yet. Day 25 ends after the 09:00 dispatch with an honest end card.
- *   STAND-INS TO REVIEW. D24-10 plays on the existing Foredeck picture (no dusk light yet) and D24-11 in the evening
- *   Wheelhouse, labelled "Evening" (the night look does not exist and the evening one is not called night).
+ *     Arrival windows (DEC-02 is not approved): no line or card with a window is reachable. That is NL_D24_08_035,
+ *       NL_D24_09_001 / 003, NL_D25_01_007, NL_D25_04_001 / 005 / 008 / 011 / 013–024 / 030 / 031 / 038 / 039 / 052 /
+ *       053 / 058, NL_D25_06_008 and route A of the call. A finished reconciliation is shown with PLACEHOLDER wording.
+ *     NL_D25_08_002 (the log's work line) needs two generated summaries the catalogue does not define.
+ *     Photographs and film (D24-03 A, D24-10, D25-02, D25-07 A / B): shared photography is its own workstream.
+ *     Marek's cassette: no engine room.
+ *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_eta_logged,
+ *     outer_d24_res_swell_done, the Day 25 end card, the tentative request said when the run was reconciled before
+ *     today (`placeholder: true` in outer_d25_04_call), the record headings and labels in `notes` / outer_*_rec_*.
+ *   STAND-INS TO REVIEW (provisional pictures, existing components only). D24-05: the Wheelhouse, no intercom call bar
+ *     and no position sketch (the record is a log card). D24-07: the Wheelhouse, no engine-room or hatch scenery.
+ *     D24-10: the existing Foredeck picture (no dusk light). D24-11, D25-07, D25-08: the evening Wheelhouse, labelled
+ *     "Evening" (a night look does not exist). D25-04: the Wheelhouse, no radio close-up.
  */
 window.VOYAGE_CONTENT = {
   scenes: {
@@ -137,6 +149,26 @@ window.VOYAGE_CONTENT = {
           SEA_CHEST: [{ if: 'state:sc1', title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_half_b' }, { title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_full_b' }],
           'O24-ETA': [{ title: 'outer_d24_card_eta_t', body: 'outer_d24_card_eta_b' }],
           'D24-SWELL': [{ title: 'outer_d24_card_swell_t', body: 'outer_d24_card_swell_b' }] } } },
+        // 10:30, decided by the shared rules from the records (dayWatch names this route's offshore roll and learns
+        // nothing back). The 10:30 scene is entered only with Sam's filed report; otherwise the day goes on to noon
+        // and nothing on screen differs, whether or not anything happened below.
+        { dayWatch: 'OFFSHORE_ROLL_D24' },
+        { goto: 'outer_d24_1030', transition: 'fade', if: 'state:report' },
+        { goto: 'outer_d24_noon', transition: 'fade', if: '!state:report' }
+      ]
+    },
+
+    /* ── D24-05 · 10:30 · Sam's report over the intercom (only with his filed report). STAND-IN: the Wheelhouse as it
+       is; the intercom call bar and Sam's position sketch are not drawn yet (the record is shown as a log card). ──── */
+    outer_d24_1030: {
+      period: 'present', day: 'Day 24', place: 'Wheelhouse', time: '10:30 ST',
+      art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.8, wind: 0.3 },
+      actors: [], hotspots: [],
+      onFirstEnter: [
+        { checkpoint: 'outer_d24_1030' },
+        { title: { text: '10:30 ST', sub: 'Intercom', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d24_05_report', if: 'state:report' },
         { goto: 'outer_d24_noon', transition: 'fade' }
       ]
     },
@@ -151,7 +183,26 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { checkpoint: 'outer_d24_dispatched' },
         { title: { text: '12:00 ST', sub: 'Heavier seas', size: 'small', ms: 1200, pass: true } },
-        { dialogue: 'outer_d24_06_noon' },
+        // Branch 1B is its own dialogue; its choice commits the answer when it is picked, so a list run again after a
+        // reload finds the decision made (noondec) and asks nothing twice.
+        { dialogue: 'outer_d24_06_1b', if: ['state:noon=1B', 'state:noondec=NONE'] },
+        { dialogue: 'outer_d24_06_noon', if: '!state:noon=1B' },
+        { goto: 'outer_d24_1400', transition: 'fade', if: 'state:noondec=REASSIGN' },
+        { goto: 'outer_d24_results', transition: 'fade', if: '!state:noondec=REASSIGN' }
+      ]
+    },
+
+    /* ── D24-07 · 14:00–14:10 · The handover after a reassignment at noon. STAND-IN: the Wheelhouse (no engine-room
+       workbench or Hold 2 hatch scenery yet); the two beats are narration. ──── */
+    outer_d24_1400: {
+      period: 'present', day: 'Day 24', place: 'Wheelhouse', time: '14:00 ST',
+      art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.9, wind: 0.4 },
+      actors: [], hotspots: [],
+      onFirstEnter: [
+        { checkpoint: 'outer_d24_noon_decided' },
+        { title: { text: '14:00 ST', sub: 'Handover', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d24_07_handover' },
         { goto: 'outer_d24_results', transition: 'fade' }
       ]
     },
@@ -171,7 +222,8 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'outer_d24_08_results' },
         { dayReport: { when: 'outer_d24_results_when', go: 'outer_d24_results_go',
           titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t', 'D24-SWELL': 'outer_d24_card_swell_t' },
-          cards: { 'HOLD2:RESOLVED': 'outer_d24_res_h2_done', 'HOLD2:OPEN': 'outer_d24_res_h2_open', 'SEA_CHEST:RESOLVED': 'outer_d24_res_sc_done', 'O24-ETA:DONE': 'outer_d24_res_eta_logged', 'D24-SWELL:DONE': 'outer_d24_res_swell_done' } } },
+          cards: { 'HOLD2:RESOLVED': 'outer_d24_res_h2_done', 'HOLD2:OPEN': 'outer_d24_res_h2_open', 'SEA_CHEST:RESOLVED': 'outer_d24_res_sc_done', 'SEA_CHEST:OPEN': 'outer_d24_res_sc_stage1', 'O24-ETA:DONE': 'outer_d24_res_eta_logged', 'D24-SWELL:DONE': 'outer_d24_res_swell_done' },
+          records: [{ evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', label: 'outer_d24_rec_sam_note' }] } },
         { goto: 'outer_d24_summary', transition: 'fade' }
       ]
     },
@@ -243,33 +295,83 @@ window.VOYAGE_CONTENT = {
             SEA_CHEST: [{ title: 'outer_d24_card_sc_t' }],
             'O25-RECV': [{ title: 'outer_d25_card_recv_t', body: 'outer_d25_card_recv_b' }],
             'O24-ETA': [{ title: 'outer_d25_card_eta_t', body: 'outer_d25_card_eta_b' }] } } },
-        { goto: 'outer_d25_after', transition: 'fade' }
+        { goto: 'outer_d25_radio', transition: 'fade' }
       ]
     },
 
-    /* ── Day 25 after the dispatch: the end of this build (not an arrival, not a result of the voyage) ──── */
-    outer_d25_after: {
-      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '09:00 ST',
+    /* ── D25-04 / D25-05 · 11:30 · The Northlight radio window. Whoever was sent to it at 09:00 makes the call; with
+       nobody sent, the window passes in silence. The second answer commits the call; a list run again finds it made. ──── */
+    outer_d25_radio: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '11:30 ST',
       art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
       audio: { engine: 1, sea: 0.5 },
-      actors: [], hotspots: [],
+      actors: [{ id: 'claire', x: 30, bottom: 0, h: 56 }],
+      hotspots: [],
       onFirstEnter: [
         { checkpoint: 'outer_d25_dispatched' },
-        { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'The 11:30 radio window and the afternoon’s work are not part of this build yet. The voyage goes on.', i18n: ['scenes', 'outer_d25_after', 'end'] } }
+        { title: { text: '11:30 ST', sub: 'Radio window', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d25_04_call', if: ['!state:recv=NONE', 'state:radioout=NONE'] },
+        { dayRadio: null, if: 'state:recv=NONE' },
+        { dialogue: 'outer_d25_05_silent', if: 'state:recv=NONE' },
+        { dialogue: 'outer_d25_04_close', if: '!state:recv=NONE' },
+        { goto: 'outer_d25_results', transition: 'fade' }
       ]
     },
 
-    /* ── D25-07 · Evening · Wheelhouse: Jonas before the night watch (not connected yet; ?start= only) ──── */
+    /* ── D25-06 · 15:45 · Afternoon settlement. The settlement runs once, before the checkpoint. ──── */
+    outer_d25_results: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '15:45 ST',
+      art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.5 },
+      actors: [{ id: 'claire', x: 24, bottom: 0, h: 56 }, { id: 'marek', x: 81, bottom: 0, h: 64, prop: 'thermos' }],
+      hotspots: [],
+      onFirstEnter: [
+        { daySettle: 'afternoon' },
+        { checkpoint: 'outer_d25_settled' },
+        { title: { text: '15:45 ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d25_06_results' },
+        { dayReport: { when: 'outer_d25_results_when', go: 'outer_d24_results_go',
+          titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t' },
+          cards: { 'HOLD2:RESOLVED': 'outer_d25_res_h2_done', 'SEA_CHEST:RESOLVED': 'outer_d24_res_sc_done', 'O24-ETA:DONE': 'outer_d24_res_eta_logged' },
+          records: [{ evidence: 'EV_D25_H2_DELAYED_OBSERVATION', note: 'outer_d25_h2_delayed_note', label: 'outer_d25_rec_delayed' }, { evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', label: 'outer_d24_rec_sam_note' }] } },
+        { goto: 'outer_d25_evening_bridge', transition: 'fade' }
+      ]
+    },
+
+    /* ── D25-07 · Evening · Wheelhouse: Jonas before the night watch, and the night log. The Mess side of this window
+       (Sam and the film, the photo wall) belongs to photography and is not here. ──── */
     outer_d25_evening_bridge: {
       period: 'present', day: 'Day 25', place: 'Wheelhouse', time: 'Evening',
       art: 'wheelhouse', artState: { logOpen: false, mug: false, day23: true, evening: true },
       audio: { engine: 1, sea: 0.5 },
       actors: [{ id: 'jonas', x: 43, bottom: 0, h: 60, prop: 'mug' }],
+      onFirstEnter: [{ checkpoint: 'outer_d25_evening' }],
       hotspots: [
         { id: 'outer_jonas_talk', label: 'Jonas', kind: 'optional', actor: 'jonas', rect: [0, 0, 200, 400],
-          onClick: [{ dialogue: 'outer_d25_07_jonas' }] }
+          onClick: [{ dialogue: 'outer_d25_07_jonas' }] },
+        { id: 'outer_night_log', label: 'Write Night Log', kind: 'required', rect: [230.5, 690, 291.5, 172],
+          onClick: [{ goto: 'outer_d25_log', transition: 'fade' }] }
+      ]
+    },
+
+    /* ── D25-08 · Night · The Captain's log, then the end of this build (not an arrival, not a result of the voyage).
+       Day 25 is the last playable day: nothing is advanced, and the commitments made today stay recorded. ──── */
+    outer_d25_log: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: 'Evening',
+      art: 'wheelhouse', artState: { logOpen: true, mug: false, day23: true, evening: true },
+      audio: { engine: 1, sea: 0.5 },
+      actors: [], hotspots: [],
+      onFirstEnter: [
+        { checkpoint: 'outer_d25_log' },
+        { dialogue: 'outer_d25_08_log' },
+        { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'Day 26 is not part of this build. The voyage goes on north.', i18n: ['scenes', 'outer_d25_log', 'end'] } }
       ]
     }
+  },
+
+  /* ── Records this route's days file. The text is the catalogue's; filing is the Campaign State's. ── */
+  notes: {
+/*NOTES*/
   },
 
   /* ── Dialogues. `src` = string id in the V3.3 catalogue; the Chinese file holds the same lines in the same order. ── */

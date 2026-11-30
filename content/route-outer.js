@@ -21,21 +21,33 @@
  *   a named, read-only selector of the shared day flow (src/gameplay/dayflow.js lists the names). The board, the
  *   settlement and the step into Day 25 are shared actions (dayBoard, daySettle, dayReport, dayAdvance); this file only
  *   says which of ITS texts they show (`prompts` below).
- *   FLOW (each scene's entry list begins with its checkpoint):
+ *   FLOW (each scene's entry list begins with its checkpoint; the two settlements run just before theirs):
  *     d24_outer (the sea, as before) → outer_d24_dawn D24-00 → outer_d24_handover D24-02 → outer_d24_walk_bridge D24-03
- *     (free look: Foredeck, Mess; the chart table opens the board) → outer_d24_board D24-04 → outer_d24_noon D24-06 →
- *     outer_d24_results D24-08 → outer_d24_summary D24-09 → outer_d24_dusk D24-10 → outer_d24_night D24-11 →
- *     outer_d25_morning D25-01 → outer_d25_board D25-03 → outer_d25_after (end of this build).
+ *     (free look: Foredeck, Mess; the chart table opens the board) → outer_d24_board D24-04 (dispatch, then the 10:30
+ *     watch) → [outer_d24_1030 D24-05, only with Sam's filed report] → outer_d24_noon D24-06 (branch 1B: the decision)
+ *     → [outer_d24_1400 D24-07, only after a reassignment] → outer_d24_results D24-08 → outer_d24_summary D24-09 →
+ *     outer_d24_dusk D24-10 → outer_d24_night D24-11 → outer_d25_morning D25-01 → outer_d25_board D25-03 →
+ *     outer_d25_radio D25-04 / D25-05 → outer_d25_results D25-06 → outer_d25_evening_bridge D25-07 → outer_d25_log
+ *     D25-08 (the end of this build: Day 25 is the last playable day).
+ *   THE 10:30 EVENT AND WHAT IS KNOWN OF IT are two things (contract §2). The shared rules decide from the records
+ *     whether crate H2-01 moved and, separately, whether Sam was there to see it. This file never asks whether it
+ *     moved: it can only ask whether Sam's report is filed (`state:report`). With no report, no scene, line, card,
+ *     summary or log in this file differs.
  *   NOT PLAYED, AND WHY
  *     D24-01 (Northern Star, 06:30): DEC-05 is not approved; the scene is skipped and Claire's "quiet channel" line is said.
- *     D24-05 (Sam's 10:30 report), D24-06 branch 1B and D24-07: they need the Day 23 chalk baseline record, which no
- *       Day 23 game writes yet (contract §1); with no baseline the event does not occur.
- *     Photographs (D24-03 A, D24-10, D25-02): shared photography is its own workstream. Marek's cassette: no engine room.
- *     "Reconciled" arrival-estimate lines (NL_D24_08_035, NL_D24_09_001 / 003, NL_D25_01_007): they need an approved
- *       window (DEC-02). A finished reconciliation is shown with PLACEHOLDER wording (outer_d24_res_eta_logged).
- *     D25-04 … D25-08: not built yet. Day 25 ends after the 09:00 dispatch with an honest end card.
- *   STAND-INS TO REVIEW. D24-10 plays on the existing Foredeck picture (no dusk light yet) and D24-11 in the evening
- *   Wheelhouse, labelled "Evening" (the night look does not exist and the evening one is not called night).
+ *     Arrival windows (DEC-02 is not approved): no line or card with a window is reachable. That is NL_D24_08_035,
+ *       NL_D24_09_001 / 003, NL_D25_01_007, NL_D25_04_001 / 005 / 008 / 011 / 013–024 / 030 / 031 / 038 / 039 / 052 /
+ *       053 / 058, NL_D25_06_008 and route A of the call. A finished reconciliation is shown with PLACEHOLDER wording.
+ *     NL_D25_08_002 (the log's work line) needs two generated summaries the catalogue does not define.
+ *     Photographs and film (D24-03 A, D24-10, D25-02, D25-07 A / B): shared photography is its own workstream.
+ *     Marek's cassette: no engine room.
+ *   PLACEHOLDER WORDING TO REVIEW (not in the catalogue; tools/route-outer/README.md lists them): outer_d24_res_eta_logged,
+ *     outer_d24_res_swell_done, the Day 25 end card, the tentative request said when the run was reconciled before
+ *     today (`placeholder: true` in outer_d25_04_call), the record headings and labels in `notes` / outer_*_rec_*.
+ *   STAND-INS TO REVIEW (provisional pictures, existing components only). D24-05: the Wheelhouse, no intercom call bar
+ *     and no position sketch (the record is a log card). D24-07: the Wheelhouse, no engine-room or hatch scenery.
+ *     D24-10: the existing Foredeck picture (no dusk light). D24-11, D25-07, D25-08: the evening Wheelhouse, labelled
+ *     "Evening" (a night look does not exist). D25-04: the Wheelhouse, no radio close-up.
  */
 window.VOYAGE_CONTENT = {
   scenes: {
@@ -137,6 +149,26 @@ window.VOYAGE_CONTENT = {
           SEA_CHEST: [{ if: 'state:sc1', title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_half_b' }, { title: 'outer_d24_card_sc_t', body: 'outer_d24_card_sc_full_b' }],
           'O24-ETA': [{ title: 'outer_d24_card_eta_t', body: 'outer_d24_card_eta_b' }],
           'D24-SWELL': [{ title: 'outer_d24_card_swell_t', body: 'outer_d24_card_swell_b' }] } } },
+        // 10:30, decided by the shared rules from the records (dayWatch names this route's offshore roll and learns
+        // nothing back). The 10:30 scene is entered only with Sam's filed report; otherwise the day goes on to noon
+        // and nothing on screen differs, whether or not anything happened below.
+        { dayWatch: 'OFFSHORE_ROLL_D24' },
+        { goto: 'outer_d24_1030', transition: 'fade', if: 'state:report' },
+        { goto: 'outer_d24_noon', transition: 'fade', if: '!state:report' }
+      ]
+    },
+
+    /* ── D24-05 · 10:30 · Sam's report over the intercom (only with his filed report). STAND-IN: the Wheelhouse as it
+       is; the intercom call bar and Sam's position sketch are not drawn yet (the record is shown as a log card). ──── */
+    outer_d24_1030: {
+      period: 'present', day: 'Day 24', place: 'Wheelhouse', time: '10:30 ST',
+      art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.8, wind: 0.3 },
+      actors: [], hotspots: [],
+      onFirstEnter: [
+        { checkpoint: 'outer_d24_1030' },
+        { title: { text: '10:30 ST', sub: 'Intercom', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d24_05_report', if: 'state:report' },
         { goto: 'outer_d24_noon', transition: 'fade' }
       ]
     },
@@ -151,7 +183,26 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { checkpoint: 'outer_d24_dispatched' },
         { title: { text: '12:00 ST', sub: 'Heavier seas', size: 'small', ms: 1200, pass: true } },
-        { dialogue: 'outer_d24_06_noon' },
+        // Branch 1B is its own dialogue; its choice commits the answer when it is picked, so a list run again after a
+        // reload finds the decision made (noondec) and asks nothing twice.
+        { dialogue: 'outer_d24_06_1b', if: ['state:noon=1B', 'state:noondec=NONE'] },
+        { dialogue: 'outer_d24_06_noon', if: '!state:noon=1B' },
+        { goto: 'outer_d24_1400', transition: 'fade', if: 'state:noondec=REASSIGN' },
+        { goto: 'outer_d24_results', transition: 'fade', if: '!state:noondec=REASSIGN' }
+      ]
+    },
+
+    /* ── D24-07 · 14:00–14:10 · The handover after a reassignment at noon. STAND-IN: the Wheelhouse (no engine-room
+       workbench or Hold 2 hatch scenery yet); the two beats are narration. ──── */
+    outer_d24_1400: {
+      period: 'present', day: 'Day 24', place: 'Wheelhouse', time: '14:00 ST',
+      art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.9, wind: 0.4 },
+      actors: [], hotspots: [],
+      onFirstEnter: [
+        { checkpoint: 'outer_d24_noon_decided' },
+        { title: { text: '14:00 ST', sub: 'Handover', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d24_07_handover' },
         { goto: 'outer_d24_results', transition: 'fade' }
       ]
     },
@@ -171,7 +222,8 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'outer_d24_08_results' },
         { dayReport: { when: 'outer_d24_results_when', go: 'outer_d24_results_go',
           titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t', 'D24-SWELL': 'outer_d24_card_swell_t' },
-          cards: { 'HOLD2:RESOLVED': 'outer_d24_res_h2_done', 'HOLD2:OPEN': 'outer_d24_res_h2_open', 'SEA_CHEST:RESOLVED': 'outer_d24_res_sc_done', 'O24-ETA:DONE': 'outer_d24_res_eta_logged', 'D24-SWELL:DONE': 'outer_d24_res_swell_done' } } },
+          cards: { 'HOLD2:RESOLVED': 'outer_d24_res_h2_done', 'HOLD2:OPEN': 'outer_d24_res_h2_open', 'SEA_CHEST:RESOLVED': 'outer_d24_res_sc_done', 'SEA_CHEST:OPEN': 'outer_d24_res_sc_stage1', 'O24-ETA:DONE': 'outer_d24_res_eta_logged', 'D24-SWELL:DONE': 'outer_d24_res_swell_done' },
+          records: [{ evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', label: 'outer_d24_rec_sam_note' }] } },
         { goto: 'outer_d24_summary', transition: 'fade' }
       ]
     },
@@ -243,33 +295,84 @@ window.VOYAGE_CONTENT = {
             SEA_CHEST: [{ title: 'outer_d24_card_sc_t' }],
             'O25-RECV': [{ title: 'outer_d25_card_recv_t', body: 'outer_d25_card_recv_b' }],
             'O24-ETA': [{ title: 'outer_d25_card_eta_t', body: 'outer_d25_card_eta_b' }] } } },
-        { goto: 'outer_d25_after', transition: 'fade' }
+        { goto: 'outer_d25_radio', transition: 'fade' }
       ]
     },
 
-    /* ── Day 25 after the dispatch: the end of this build (not an arrival, not a result of the voyage) ──── */
-    outer_d25_after: {
-      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '09:00 ST',
+    /* ── D25-04 / D25-05 · 11:30 · The Northlight radio window. Whoever was sent to it at 09:00 makes the call; with
+       nobody sent, the window passes in silence. The second answer commits the call; a list run again finds it made. ──── */
+    outer_d25_radio: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '11:30 ST',
       art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
       audio: { engine: 1, sea: 0.5 },
-      actors: [], hotspots: [],
+      actors: [{ id: 'claire', x: 30, bottom: 0, h: 56 }],
+      hotspots: [],
       onFirstEnter: [
         { checkpoint: 'outer_d25_dispatched' },
-        { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'The 11:30 radio window and the afternoon’s work are not part of this build yet. The voyage goes on.', i18n: ['scenes', 'outer_d25_after', 'end'] } }
+        { title: { text: '11:30 ST', sub: 'Radio window', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d25_04_call', if: ['!state:recv=NONE', 'state:radioout=NONE'] },
+        { dayRadio: null, if: 'state:recv=NONE' },
+        { dialogue: 'outer_d25_05_silent', if: 'state:recv=NONE' },
+        { dialogue: 'outer_d25_04_close', if: '!state:recv=NONE' },
+        { goto: 'outer_d25_results', transition: 'fade' }
       ]
     },
 
-    /* ── D25-07 · Evening · Wheelhouse: Jonas before the night watch (not connected yet; ?start= only) ──── */
+    /* ── D25-06 · 15:45 · Afternoon settlement. The settlement runs once, before the checkpoint. ──── */
+    outer_d25_results: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: '15:45 ST',
+      art: 'wheelhouse', artState: { logOpen: true, mug: true, day23: true },
+      audio: { engine: 1, sea: 0.5 },
+      actors: [{ id: 'claire', x: 24, bottom: 0, h: 56 }, { id: 'marek', x: 81, bottom: 0, h: 64, prop: 'thermos' }],
+      hotspots: [],
+      onFirstEnter: [
+        { daySettle: 'afternoon' },
+        { checkpoint: 'outer_d25_settled' },
+        { title: { text: '15:45 ST', sub: 'Work results', size: 'small', ms: 1200, pass: true } },
+        { dialogue: 'outer_d25_06_results' },
+        { dayReport: { when: 'outer_d25_results_when', go: 'outer_d24_results_go',
+          titles: { HOLD2: 'outer_d24_card_h2_secure_t', SEA_CHEST: 'outer_d24_card_sc_t', 'O24-ETA': 'outer_d24_card_eta_t' },
+          cards: { 'HOLD2:RESOLVED': 'outer_d25_res_h2_done', 'SEA_CHEST:RESOLVED': 'outer_d24_res_sc_done', 'O24-ETA:DONE': 'outer_d24_res_eta_logged' },
+          records: [{ evidence: 'EV_D25_H2_DELAYED_OBSERVATION', note: 'outer_d25_h2_delayed_note', label: 'outer_d25_rec_delayed' }, { evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', label: 'outer_d24_rec_sam_note' }] } },
+        { goto: 'outer_d25_evening_bridge', transition: 'fade' }
+      ]
+    },
+
+    /* ── D25-07 · Evening · Wheelhouse: Jonas before the night watch, and the night log. The Mess side of this window
+       (Sam and the film, the photo wall) belongs to photography and is not here. ──── */
     outer_d25_evening_bridge: {
       period: 'present', day: 'Day 25', place: 'Wheelhouse', time: 'Evening',
       art: 'wheelhouse', artState: { logOpen: false, mug: false, day23: true, evening: true },
       audio: { engine: 1, sea: 0.5 },
       actors: [{ id: 'jonas', x: 43, bottom: 0, h: 60, prop: 'mug' }],
+      onFirstEnter: [{ checkpoint: 'outer_d25_evening' }],
       hotspots: [
         { id: 'outer_jonas_talk', label: 'Jonas', kind: 'optional', actor: 'jonas', rect: [0, 0, 200, 400],
-          onClick: [{ dialogue: 'outer_d25_07_jonas' }] }
+          onClick: [{ dialogue: 'outer_d25_07_jonas' }] },
+        { id: 'outer_night_log', label: 'Write Night Log', kind: 'required', rect: [230.5, 690, 291.5, 172],
+          onClick: [{ goto: 'outer_d25_log', transition: 'fade' }] }
+      ]
+    },
+
+    /* ── D25-08 · Night · The Captain's log, then the end of this build (not an arrival, not a result of the voyage).
+       Day 25 is the last playable day: nothing is advanced, and the commitments made today stay recorded. ──── */
+    outer_d25_log: {
+      period: 'present', day: 'Day 25', place: 'Wheelhouse', time: 'Evening',
+      art: 'wheelhouse', artState: { logOpen: true, mug: false, day23: true, evening: true },
+      audio: { engine: 1, sea: 0.5 },
+      actors: [], hotspots: [],
+      onFirstEnter: [
+        { checkpoint: 'outer_d25_log' },
+        { dialogue: 'outer_d25_08_log' },
+        { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'Day 26 is not part of this build. The voyage goes on north.', i18n: ['scenes', 'outer_d25_log', 'end'] } }
       ]
     }
+  },
+
+  /* ── Records this route's days file. The text is the catalogue's; filing is the Campaign State's. ── */
+  notes: {
+    outer_d24_sam_cargo_note: { style: 'log', heading: 'Hold 2 · Day 24 · 10:30 · Sam', text: 'OBSERVED\nCrate H2-01 remains upright, shifted slightly past the earlier deck chalk line; no visible exterior damage.\n\nPOSSIBLE CONCERN\nThe 6 mm lateral looseness logged in the support frame on Day 23 remains unsecured; heavier rolling may permit further movement.\n\nUNKNOWN\nInternal condition of the scientific instruments is unknown; this record does not identify the source of the Day 23 night-watch noise.' },
+    outer_d25_h2_delayed_note: { style: 'log', heading: 'Hold 2 · Day 25 · Marek', text: 'OBSERVED\nObserved Day 25: H2-01 no longer aligned with the Day 23 reference mark. Time of movement unknown. No conclusion about instrument interiors.' }
   },
 
   /* ── Dialogues. `src` = string id in the V3.3 catalogue; the Chinese file holds the same lines in the same order. ── */
@@ -319,44 +422,85 @@ window.VOYAGE_CONTENT = {
     outer_d24_03_coffee: [
       { src: 'NL_D24_03_016', text: 'Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the grey-blue horizon lifts and falls outside the porthole.' }
     ],
-    /* D24-06 · 12:00 · noon, by the confirmed dispatch. Branch 1A-A, 1A-B, 1C, 1D. Branch 1B (Sam’s 10:30 report) is not reachable: see the header */
+    /* D24-05 · 10:30 · Sam’s report, only when he really saw it (the scene is entered only with his filed report). The card can be opened or left: it is filed either way */
+    outer_d24_05_report: [
+      { src: 'NL_D24_05_001', text: 'At ten-thirty the ship settles into a heavier roll. The wheelhouse intercom chimes twice.' },
+      { src: 'NL_D24_05_002', if: ['state:obs=SWELL_NEAR_H2'], who: 'sam', text: 'Captain, I was logging the roll near Hold 2 and noticed something. H2-01 is a little past the chalk line I marked yesterday. The crate’s still upright, no visible exterior damage, but the frame’s still loose. I sketched both positions for the log.' },
+      { src: 'NL_D24_05_009', if: ['state:obs=RESERVE_PASSAGE'], who: 'sam', text: 'Captain, I was passing the Hold 2 companionway and noticed H2-01 sitting a little past the chalk line I marked yesterday. The crate’s upright, no visible exterior damage, but the frame’s still loose. I sketched both positions for the log.' },
+      { src: 'NL_D24_05_003', who: 'captain', text: 'Copy that, Sam. Leave the original chalk line untouched and file the sketch. We’ll weigh it against the weather at noon.' },
+      { id: 'outer_d24_05_card', kind: 'required', choice: [
+          { id: 'view', src: 'NL_D24_05_004', text: 'View Sam’s Position Sketch', do: [{ dayCard: { evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', where: 'call' } }] },
+          { id: 'dismiss', src: 'NL_D24_05_005', text: 'Dismiss & Continue' }
+        ] }
+    ],
+    /* D24-06 · 12:00 · branch 1B: gated by Sam’s filed report, Marek sent to the sea-chest, Hold 2 inspected and unresolved. With the allowance: the one decision (the answer is committed when it is picked). Without it: Claire says so. Lines 018–020 describe a filter stage still open this morning */
+    outer_d24_06_1b: [
+      { src: 'NL_D24_06_016', text: 'The Cormorant heels further to starboard, holds for a long second, and rolls back. Spray rattles against the glass. The bulkhead radio handset crackles. Sam is calling from the passage outside Hold 2.' },
+      { src: 'NL_D24_06_017', who: 'sam', text: 'Captain, since I logged H2-01 past the chalk line at ten-thirty, the roll’s gotten heavier. The crate’s still upright and looks undamaged outside, but the frame’s still loose—that’s what worries me.' },
+      { src: 'NL_D24_06_018', if: ['!state:sc1e'], who: 'marek', text: 'I heard, Captain. Filter cleaning just needs final reassembly—I can sign off stage one around fourteen hundred. Cooling-flow check hasn’t started yet.' },
+      { src: 'NL_D24_06_019', if: ['!state:sc1e'], who: 'captain', text: 'If I send you to Hold 2?' },
+      { src: 'NL_D24_06_020', if: ['!state:sc1e'], who: 'marek', text: 'Then the flow check waits for tomorrow. I can bring my tools over around fourteen-ten to brace that frame, but I can’t finish both today.' },
+      { src: 'NL_D24_06_030', if: ['!state:reassign'], who: 'claire', text: 'We already used our one mid-shift reassignment yesterday—we can’t pull him off today. We’ll have to finish the sea-chest and put Hold 2 first thing tomorrow morning.' },
+      { src: 'NL_D24_06_031', if: ['!state:reassign'], who: 'captain', text: 'Understood. Marek, finish the cooling-flow check. Sam, keep a clean record on the hold and stay safe.' },
+      { src: 'NL_D24_06_021', if: ['state:noonchoice'], who: 'claire', text: 'If we pull Marek off now, we won’t have another switch left today. Whatever stays unfinished will have to come first tomorrow morning.' },
+      { id: 'outer_d24_06_decision', kind: 'required', choice: [
+          { id: 'keep', src: 'NL_D24_06_022', when: ['state:noonchoice'], text: 'Stay on the sea-chest, Marek. Finish the cooling-flow check.', do: [{ dayNoon: 'KEEP' }],
+            then: [
+              { src: 'NL_D24_06_023', who: 'captain', text: 'Stay on the sea-chest, Marek. Finish the cooling-flow check. Sam, log H2-01’s position and stay out of the bay if the roll gets sharper.' },
+              { src: 'NL_D24_06_024', who: 'marek', text: 'Understood, Captain. I’ll finish the run and sign it off.' },
+              { src: 'NL_D24_06_025', who: 'sam', text: 'Copy that. I’ll mark the position clearly and keep the log clean.' }
+            ] },
+          { id: 'reassign', src: 'NL_D24_06_026', when: ['state:noonchoice'], text: 'Leave the flow check for tomorrow, Marek. Finish the filter at fourteen hundred and head to Hold 2.', do: [{ dayNoon: 'REASSIGN' }],
+            then: [
+              { src: 'NL_D24_06_027', who: 'captain', text: 'Leave the flow check for tomorrow, Marek. Close up the filter safely, log it, and take your wedges to Hold 2 at fourteen-ten.' },
+              { src: 'NL_D24_06_028', who: 'marek', text: 'All right, Captain. I’ll bolt the housing back down, mark ‘filter clean, cooling flow pending’ in red ink in the engine log, and head to Hold 2 with my tools at fourteen-ten.' },
+              { src: 'NL_D24_06_029', who: 'sam', text: 'I’ll meet you at the hatch with a work light, Marek.' }
+            ] }
+        ] }
+    ],
+    /* D24-07 · 14:00–14:10 · the handover, only after the reassignment was chosen */
+    outer_d24_07_handover: [
+      { src: 'NL_D24_07_001', text: 'At fourteen hundred sharp, Marek tightens the last bolt on the sea-chest housing, wipes his hands, and writes a neat line in red ink in the engine log: “Day 24 14:00 — Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.”' },
+      { src: 'NL_D24_07_002', text: 'At fourteen-ten he picks up his tool bag and pine wedges and starts down the rolling companionway to Hold 2. Sam is already waiting at the hatch with a work light.' }
+    ],
+    /* D24-06 · 12:00 · noon, by the 09:00 dispatch. Branch 1A-A, 1A-B, 1C, 1D (1B is its own dialogue above). Marek in Reserve keeps 1D: nothing is assigned at noon */
     outer_d24_06_noon: [
-      { src: 'NL_D24_06_001', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2'], text: 'The Cormorant leans deeper into each roll. Spray snaps across the lower wheelhouse windows and beads down the steel frame. Claire stands at the chart table, one hand braced against the wood to keep her pencil from rolling.' },
-      { src: 'NL_D24_06_003', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2'], who: 'claire', text: 'The roll’s noticeably heavier than it was at nine. No coastal shelter out here to blunt it.' },
-      { src: 'NL_D24_06_004', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2'], text: 'A muffled, rhythmic thud travels up through the deck plates—wood meeting steel, steady and unhurried. The wheelhouse intercom clicks.' },
-      { src: 'NL_D24_06_005', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2', 'state:h2e=INSPECTED_UNRESOLVED'], who: 'marek', text: 'Bridge—Marek. Swell’s slowing my hands down a little in Hold 2, not stopping the job. Main wedges are seated. I’ll finish it up this afternoon.' },
-      { src: 'NL_D24_06_006', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2', 'state:h2e=NOT_INSPECTED'], who: 'marek', text: 'Bridge—Marek. Checked Hold 2 this morning—the support frame did have six millimeters of lateral looseness. Main wedges are seated already. Swell’s slowing me down a bit, but I’ll finish this afternoon.' },
-      { src: 'NL_D24_06_007', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2'], who: 'captain', text: 'Copy that, Marek. Take the time you need to do it safely.' },
-      { src: 'NL_D24_06_008', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2'], who: 'marek', text: 'Always do.' },
-      { src: 'NL_D24_06_009', if: ['state:sc=RESOLVED', 'state:on.MAREK=HOLD2'], who: 'claire', text: 'The morning plan still holds in this motion. Working heavy timber from scratch in this roll would’ve been a different story.' },
-      { src: 'NL_D24_06_010', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST'], text: 'The Cormorant leans deeper into each roll. Spray snaps across the lower wheelhouse windows. Claire braces a hand against the edge of the chart table.' },
-      { src: 'NL_D24_06_011', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST'], who: 'claire', text: 'The roll’s noticeably heavier than it was at nine. No coastal shelter left to blunt it.' },
-      { src: 'NL_D24_06_012', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST', 'state:sc1e'], who: 'marek', text: 'Bridge—Marek. Rolling’s making the flow gauges a bit harder to read down here, Captain, so I’m taking it slow. Housing’s solid. I’ll finish stage two before watch ends.' },
-      { src: 'NL_D24_06_013', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST', '!state:sc1e'], who: 'marek', text: 'Bridge—Marek. Rolling’s heavy down here, Captain, so I’m taking it slow. Housing’s solid—once the filter’s clear I’ll run the flow check and wrap the whole job before watch ends.' },
-      { src: 'NL_D24_06_014', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST'], who: 'captain', text: 'Copy that, Marek. Keep me posted.' },
-      { src: 'NL_D24_06_015', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST'], who: 'claire', text: 'Morning plan still holds—good thing Hold 2 was already off the board yesterday.' },
-      { src: 'NL_D24_06_032', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:on.MAREK=HOLD2'], who: 'claire', text: 'The roll’s noticeably heavier than it was at nine. No coastal shelter out here—the swell hits straight on.' },
-      { src: 'NL_D24_06_033', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:on.MAREK=HOLD2'], who: 'marek', text: 'Main wedges are seated in Hold 2, Captain. Motion’s slowing me down a bit, but I can wrap it up. Sea-chest wasn’t touched today—that’ll be mine first thing tomorrow.' },
-      { src: 'NL_D24_06_034', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:on.MAREK=HOLD2'], who: 'captain', text: 'Copy that. Finish Hold 2 cleanly.' },
-      { src: 'NL_D24_06_035', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST'], text: 'A heavy roll presses the ship down to starboard.' },
-      { src: 'NL_D24_06_036', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST'], who: 'claire', text: 'The roll’s heavier than it was at nine.' },
-      { src: 'NL_D24_06_037', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST', 'state:on.SAM=HOLD2'], who: 'marek', text: 'Rolling’s heavier down here than this morning, but I’ll keep a steady pace and finish the sea-chest. Sam’s checking Hold 2 today; if it needs tools, that waits for tomorrow morning.' },
-      { src: 'NL_D24_06_038', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:on.MAREK=SEA_CHEST', '!state:on.SAM=HOLD2'], who: 'marek', text: 'Rolling’s heavier down here than this morning, but I’ll keep a steady pace and finish the sea-chest. Hold 2 will have to wait until tomorrow morning.' },
-      { src: 'NL_D24_06_035', if: ['state:on.MAREK=RESERVE'], text: 'A heavy roll presses the ship down to starboard.' },
-      { src: 'NL_D24_06_036', if: ['state:on.MAREK=RESERVE'], who: 'claire', text: 'The roll’s heavier than it was at nine.' },
-      { src: 'NL_D24_06_039', if: ['state:on.MAREK=RESERVE'], who: 'marek', text: 'No maintenance on the board for me today. Whatever’s left below decks will have my name on it first thing tomorrow.' }
+      { src: 'NL_D24_06_001', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2'], text: 'The Cormorant leans deeper into each roll. Spray snaps across the lower wheelhouse windows and beads down the steel frame. Claire stands at the chart table, one hand braced against the wood to keep her pencil from rolling.' },
+      { src: 'NL_D24_06_003', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2'], who: 'claire', text: 'The roll’s noticeably heavier than it was at nine. No coastal shelter out here to blunt it.' },
+      { src: 'NL_D24_06_004', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2'], text: 'A muffled, rhythmic thud travels up through the deck plates—wood meeting steel, steady and unhurried. The wheelhouse intercom clicks.' },
+      { src: 'NL_D24_06_005', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2', 'state:h2e=INSPECTED_UNRESOLVED'], who: 'marek', text: 'Bridge—Marek. Swell’s slowing my hands down a little in Hold 2, not stopping the job. Main wedges are seated. I’ll finish it up this afternoon.' },
+      { src: 'NL_D24_06_006', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2', 'state:h2e=NOT_INSPECTED'], who: 'marek', text: 'Bridge—Marek. Checked Hold 2 this morning—the support frame did have six millimeters of lateral looseness. Main wedges are seated already. Swell’s slowing me down a bit, but I’ll finish this afternoon.' },
+      { src: 'NL_D24_06_007', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2'], who: 'captain', text: 'Copy that, Marek. Take the time you need to do it safely.' },
+      { src: 'NL_D24_06_008', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2'], who: 'marek', text: 'Always do.' },
+      { src: 'NL_D24_06_009', if: ['state:sc=RESOLVED', 'state:sent.MAREK=HOLD2'], who: 'claire', text: 'The morning plan still holds in this motion. Working heavy timber from scratch in this roll would’ve been a different story.' },
+      { src: 'NL_D24_06_010', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST'], text: 'The Cormorant leans deeper into each roll. Spray snaps across the lower wheelhouse windows. Claire braces a hand against the edge of the chart table.' },
+      { src: 'NL_D24_06_011', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST'], who: 'claire', text: 'The roll’s noticeably heavier than it was at nine. No coastal shelter left to blunt it.' },
+      { src: 'NL_D24_06_012', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST', 'state:sc1e'], who: 'marek', text: 'Bridge—Marek. Rolling’s making the flow gauges a bit harder to read down here, Captain, so I’m taking it slow. Housing’s solid. I’ll finish stage two before watch ends.' },
+      { src: 'NL_D24_06_013', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST', '!state:sc1e'], who: 'marek', text: 'Bridge—Marek. Rolling’s heavy down here, Captain, so I’m taking it slow. Housing’s solid—once the filter’s clear I’ll run the flow check and wrap the whole job before watch ends.' },
+      { src: 'NL_D24_06_014', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST'], who: 'captain', text: 'Copy that, Marek. Keep me posted.' },
+      { src: 'NL_D24_06_015', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST'], who: 'claire', text: 'Morning plan still holds—good thing Hold 2 was already off the board yesterday.' },
+      { src: 'NL_D24_06_032', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:sent.MAREK=HOLD2'], who: 'claire', text: 'The roll’s noticeably heavier than it was at nine. No coastal shelter out here—the swell hits straight on.' },
+      { src: 'NL_D24_06_033', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:sent.MAREK=HOLD2'], who: 'marek', text: 'Main wedges are seated in Hold 2, Captain. Motion’s slowing me down a bit, but I can wrap it up. Sea-chest wasn’t touched today—that’ll be mine first thing tomorrow.' },
+      { src: 'NL_D24_06_034', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:sent.MAREK=HOLD2'], who: 'captain', text: 'Copy that. Finish Hold 2 cleanly.' },
+      { src: 'NL_D24_06_035', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST', '!state:noon=1B'], text: 'A heavy roll presses the ship down to starboard.' },
+      { src: 'NL_D24_06_036', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST', '!state:noon=1B'], who: 'claire', text: 'The roll’s heavier than it was at nine.' },
+      { src: 'NL_D24_06_037', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST', '!state:noon=1B', 'state:on.SAM=HOLD2'], who: 'marek', text: 'Rolling’s heavier down here than this morning, but I’ll keep a steady pace and finish the sea-chest. Sam’s checking Hold 2 today; if it needs tools, that waits for tomorrow morning.' },
+      { src: 'NL_D24_06_038', if: ['!state:h2=TOOL_SECURED_RESOLVED', 'state:sent.MAREK=SEA_CHEST', '!state:noon=1B', '!state:on.SAM=HOLD2'], who: 'marek', text: 'Rolling’s heavier down here than this morning, but I’ll keep a steady pace and finish the sea-chest. Hold 2 will have to wait until tomorrow morning.' },
+      { src: 'NL_D24_06_035', if: ['state:sent.MAREK=RESERVE'], text: 'A heavy roll presses the ship down to starboard.' },
+      { src: 'NL_D24_06_036', if: ['state:sent.MAREK=RESERVE'], who: 'claire', text: 'The roll’s heavier than it was at nine.' },
+      { src: 'NL_D24_06_039', if: ['state:sent.MAREK=RESERVE'], who: 'marek', text: 'No maintenance on the board for me today. Whatever’s left below decks will have my name on it first thing tomorrow.' }
     ],
     /* D24-08 · 15:45 · what the settled work reports, each result on its own (never by the dispatch alone) */
     outer_d24_08_results: [
-      { src: 'NL_D24_08_001', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam'], text: 'The overhead cage lights sway gently in Hold 2. The air smells of diesel, cold steel, and fresh pine wedges. Marek is wiping his hands on a grey rag, his red thermos wedged upright in a corner bracket. Sam stands beside Crate H2-01, leaning his shoulder gently against the timber frame to test it—solid.' },
-      { src: 'NL_D24_08_002', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam'], who: 'sam', text: 'It’s solid. Yesterday I could hear the whole bay working every time we rolled.' },
-      { src: 'NL_D24_08_003', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam'], who: 'marek', text: 'Wedges are seated and the cross-brace is bolted down. I can’t say the sea could never shift it again, Captain, but in the swell we’re in now, it’s not going anywhere.' },
-      { src: 'NL_D24_08_004', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam'], who: 'sam', text: 'I’ve been going on about Hold 2 since Day 23. It feels good to close the hatch and finally be at ease about what’s below.' },
-      { src: 'NL_D24_08_005', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam'], who: 'marek', text: 'Good work, Sam. You spotted six millimeters of lateral looseness in that support frame—exactly the sort of early warning worth catching. Now I’m going to get something warm before dinner.' },
-      { src: 'NL_D24_08_006', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam'], text: 'He nods to you and climbs the ladder. Sam logs the completion time and the crate’s current position, snaps his notebook shut, and follows him up.' },
-      { src: 'NL_D24_08_007', if: ['state:res.HOLD2=RESOLVED', '!state:h2sam'], who: 'marek', text: 'Went down and checked it—the support frame did have six millimeters of lateral looseness. Wedges are seated and the cross-brace is bolted down. I can’t say the sea could never shift it again, Captain, but in the swell we’re in now, it’s not going anywhere. Now I’m going to get something warm before dinner.' },
-      { src: 'NL_D24_08_008', if: ['state:res.HOLD2=RESOLVED', '!state:h2sam', 'state:team.HOLD2=CAPTAIN+MAREK'], text: 'You set the work light back in its rack and verify the bracing log with Marek; assisting crew are not credited as the tool-securing performer.' },
-      { src: 'NL_D24_08_009', if: ['state:res.HOLD2=RESOLVED', '!state:h2sam', 'state:team.HOLD2=MAREK'], text: 'Marek logs the inspection and bracing times, shoulders his tool bag, and climbs back to the deck.' },
+      { src: 'NL_D24_08_001', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam', '!state:noondec=REASSIGN'], text: 'The overhead cage lights sway gently in Hold 2. The air smells of diesel, cold steel, and fresh pine wedges. Marek is wiping his hands on a grey rag, his red thermos wedged upright in a corner bracket. Sam stands beside Crate H2-01, leaning his shoulder gently against the timber frame to test it—solid.' },
+      { src: 'NL_D24_08_002', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam', '!state:noondec=REASSIGN'], who: 'sam', text: 'It’s solid. Yesterday I could hear the whole bay working every time we rolled.' },
+      { src: 'NL_D24_08_003', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam', '!state:noondec=REASSIGN'], who: 'marek', text: 'Wedges are seated and the cross-brace is bolted down. I can’t say the sea could never shift it again, Captain, but in the swell we’re in now, it’s not going anywhere.' },
+      { src: 'NL_D24_08_004', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam', '!state:noondec=REASSIGN'], who: 'sam', text: 'I’ve been going on about Hold 2 since Day 23. It feels good to close the hatch and finally be at ease about what’s below.' },
+      { src: 'NL_D24_08_005', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam', '!state:noondec=REASSIGN'], who: 'marek', text: 'Good work, Sam. You spotted six millimeters of lateral looseness in that support frame—exactly the sort of early warning worth catching. Now I’m going to get something warm before dinner.' },
+      { src: 'NL_D24_08_006', if: ['state:res.HOLD2=RESOLVED', 'state:h2sam', '!state:noondec=REASSIGN'], text: 'He nods to you and climbs the ladder. Sam logs the completion time and the crate’s current position, snaps his notebook shut, and follows him up.' },
+      { src: 'NL_D24_08_007', if: ['state:res.HOLD2=RESOLVED', '!state:h2sam', '!state:noondec=REASSIGN'], who: 'marek', text: 'Went down and checked it—the support frame did have six millimeters of lateral looseness. Wedges are seated and the cross-brace is bolted down. I can’t say the sea could never shift it again, Captain, but in the swell we’re in now, it’s not going anywhere. Now I’m going to get something warm before dinner.' },
+      { src: 'NL_D24_08_008', if: ['state:res.HOLD2=RESOLVED', '!state:h2sam', '!state:noondec=REASSIGN', 'state:team.HOLD2=CAPTAIN+MAREK'], text: 'You set the work light back in its rack and verify the bracing log with Marek; assisting crew are not credited as the tool-securing performer.' },
+      { src: 'NL_D24_08_009', if: ['state:res.HOLD2=RESOLVED', '!state:h2sam', '!state:noondec=REASSIGN', 'state:team.HOLD2=MAREK'], text: 'Marek logs the inspection and bracing times, shoulders his tool bag, and climbs back to the deck.' },
       { src: 'NL_D24_08_010', if: ['state:res.HOLD2=OPEN', 'state:did.HOLD2.INSPECT_SUPPORTS', 'state:team.HOLD2=SAM'], text: 'Sam comes into the wheelhouse with his notebook and a piece of white chalk, calm and focused.' },
       { src: 'NL_D24_08_011', if: ['state:res.HOLD2=OPEN', 'state:did.HOLD2.INSPECT_SUPPORTS', 'state:team.HOLD2=SAM'], who: 'sam', text: 'Captain, I went through Hold 2. The support frame has about six millimeters of lateral looseness. I tightened the outer straps as a temporary measure and marked a chalk baseline by Crate H2-01—but structural bracing takes Marek’s tools and wedges. I can’t sign that off for him.' },
       { src: 'NL_D24_08_012', if: ['state:res.HOLD2=OPEN', 'state:did.HOLD2.INSPECT_SUPPORTS', 'state:team.HOLD2=SAM'], who: 'captain', text: 'Good to know what we’re looking at, Sam. File the measurements—tool bracing stays for Marek.' },
@@ -372,7 +516,12 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_D24_08_022', if: ['state:res.SEA_CHEST=RESOLVED', 'state:h2e=TOOL_SECURED_RESOLVED', '!state:sc1e'], who: 'marek', text: 'Filter’s clean and cooling flow held steady through the roll. The whole job’s signed off, Captain.' },
       { src: 'NL_D24_08_023', if: ['state:res.SEA_CHEST=RESOLVED', 'state:h2e=TOOL_SECURED_RESOLVED', '!state:sc1e'], who: 'captain', text: 'Appreciate you wrapping that up cleanly, Marek.' },
       { src: 'NL_D24_08_024', if: ['state:res.SEA_CHEST=RESOLVED', 'state:h2e=TOOL_SECURED_RESOLVED', '!state:sc1e'], who: 'marek', text: 'Good to have the engine room clear. I’m going to go get a hot cup before dinner.' },
-      { src: 'NL_D24_08_025', if: ['state:res.SEA_CHEST=RESOLVED', '!state:h2e=TOOL_SECURED_RESOLVED'], who: 'marek', text: 'Sea-chest is wrapped up, Captain—filter’s clean and cooling flow held steady through the roll. That’s off the engine room’s books for tomorrow.' },
+      { src: 'NL_D24_08_025', if: ['state:res.SEA_CHEST=RESOLVED', '!state:h2e=TOOL_SECURED_RESOLVED', '!state:report'], who: 'marek', text: 'Sea-chest is wrapped up, Captain—filter’s clean and cooling flow held steady through the roll. That’s off the engine room’s books for tomorrow.' },
+      { src: 'NL_D24_08_026', if: ['state:noon=1B', 'state:res.SEA_CHEST=RESOLVED'], who: 'marek', text: 'Sea-chest is done—filter clean, cooling flow steady through the whole roll. That’s one system completely off the board.' },
+      { src: 'NL_D24_08_027', if: ['state:noon=1B', 'state:res.SEA_CHEST=RESOLVED'], text: 'Down at the Hold 2 companionway, you pass Sam crouching just inside the hatch with white chalk and his notebook. He isn’t angry—just focused on leaving an accurate record.' },
+      { src: 'NL_D24_08_028', if: ['state:noon=1B', 'state:res.SEA_CHEST=RESOLVED'], who: 'sam', text: 'I marked where it was at noon. The crate’s still upright. I can’t tell you what’s happening inside, but Marek will have a clear starting point tomorrow.' },
+      { src: 'NL_D24_08_029', if: ['state:noondec=REASSIGN', 'state:res.HOLD2=RESOLVED'], who: 'sam', text: 'The loose frame’s braced now. H2-01 is still a little past its original mark, but I haven’t seen any exterior damage. I’ve kept both positions in the log.' },
+      { src: 'NL_D24_08_030', if: ['state:noondec=REASSIGN', 'state:res.HOLD2=RESOLVED'], who: 'marek', text: 'Hold 2’s braced. That red line’s my morning tomorrow, Captain. Cooling flow still needs a proper check before we’re anywhere near Northlight.' },
       { src: 'NL_D24_08_032', if: ['state:by.D24-SWELL=CLAIRE'], who: 'claire', text: 'Our afternoon roll and swell observations are logged. I’ve kept source, timestamp, and what’s still unknown clearly separated—without a second verified record, we can’t pretend we’ve cross-checked it.' },
       { src: 'NL_D24_08_033', if: ['state:by.D24-SWELL=CAPTAIN'], who: 'captain', text: 'Own-ship afternoon offshore roll and swell observations archived; record does not represent conditions at other vessels’ positions.' },
       { src: 'NL_D24_08_034', if: ['state:by.D24-SWELL=SAM'], who: 'sam', text: 'I logged the roll down by the cargo hold, Captain. It only tells us what’s happening where I was standing—the rest of the picture has to come from other records.' }
@@ -415,10 +564,114 @@ window.VOYAGE_CONTENT = {
     outer_d25_01_radio_window: [
       { src: 'NL_D25_01_009', who: 'claire', text: 'For the eleven-thirty radio window, if we want to coordinate a receiving crew with the station today, someone needs to be assigned to the radio on the board.' }
     ],
-    /* D25-07 · hotspot C · always said (not connected yet) */
+    /* D25-04 · 11:30 · the Northlight radio window, held by whoever was sent to it at 09:00 (Claire speaks only when it is hers). The estimate is described as it stands AT THE CALL. No arrival window is approved (DEC-02): the first answer is NL_D25_04_059, route A and every line with a window are not reachable, and when the run was reconciled before today there is no approved line that says so, so the status lines are left out there */
+    outer_d25_04_call: [
+      { src: 'NL_D25_04_002', text: 'Wheelhouse. 11:30 ST. Northern static clears into a dry, practical voice from shore.' },
+      { src: 'NL_D25_04_003', if: ['state:recv=CLAIRE'], who: 'claire', text: 'Northlight Ops, this is Cormorant on our scheduled window. Over.' },
+      { src: 'NL_D25_04_003', if: ['state:recv=CAPTAIN'], who: 'captain', text: 'Northlight Ops, this is Cormorant on our scheduled window. Over.' },
+      { src: 'NL_D25_04_004', who: 'northlight_ops', text: 'We can pull together a receiving crew. But they’ll have to come off station duties, and I need to know when. Your delivery target is Day 28, zero-seven-thirty. What can you actually commit to? Over.' },
+      { src: 'NL_D25_04_006', if: ['state:recv=CLAIRE', 'state:etacall=STARTED_0900'], who: 'claire', text: 'The passage check started at nine isn’t finished yet—we only have preliminary figures on the table.' },
+      { src: 'NL_D25_04_007', if: ['state:recv=CLAIRE', 'state:etacall=NOT_STARTED'], who: 'claire', text: 'We’re still using the rough estimate made before we passed Point Meridian.' },
+      { src: 'NL_D25_04_009', if: ['state:recv=CAPTAIN', 'state:etacall=STARTED_0900'], text: 'You glance down at the unfinished morning run math started at nine on the chart table. The handset waits in your hand.' },
+      { src: 'NL_D25_04_010', if: ['state:recv=CAPTAIN', 'state:etacall=NOT_STARTED'], text: 'You glance at the rough estimate drawn up before the ship passed Point Meridian. The handset is in your hand.' },
+      { id: 'outer_d25_04_round1', kind: 'required', choice: [
+          { id: 'receiving_now', src: 'NL_D25_04_059', text: 'Ask the station to arrange a receiving crew, even though we have no specific arrival window yet.',
+            then: [
+              { src: 'NL_D25_04_025', if: ['state:recv=CLAIRE'], who: 'claire', text: 'Northlight, we don’t have a specific arrival window yet, but our delivery target remains Day 28 at zero-seven-thirty. Could you begin planning receiving arrangements with that target in mind? Over.' },
+              { src: 'NL_D25_04_026', if: ['state:recv=CAPTAIN'], who: 'captain', text: 'Northlight, we don’t have a specific arrival window yet, but our delivery target remains Day 28 at zero-seven-thirty. Requesting that you consider receiving arrangements against that target. Over.' },
+              { src: 'NL_D25_04_027', if: ['!state:etacall=DONE_BEFORE_TODAY'], who: 'northlight_ops', text: 'Before I make that arrangement, Captain—have you checked your actual run since passing Point Meridian?' },
+              { src: 'NL_D25_04_028', if: ['state:etacall=STARTED_0900', 'state:recv=CLAIRE'], who: 'claire', text: 'Not finished yet, Northlight. We started reconciling the run at zero-nine-hundred this morning—we only have preliminary numbers so far. Over.' },
+              { src: 'NL_D25_04_028', if: ['state:etacall=STARTED_0900', 'state:recv=CAPTAIN'], who: 'captain', text: 'Not finished yet, Northlight. We started reconciling the run at zero-nine-hundred this morning—we only have preliminary numbers so far. Over.' },
+              { src: 'NL_D25_04_029', if: ['state:etacall=NOT_STARTED', 'state:recv=CLAIRE'], who: 'claire', text: 'Not yet, Northlight. What we have right now is still our rough estimate from before Point Meridian. Over.' },
+              { src: 'NL_D25_04_029', if: ['state:etacall=NOT_STARTED', 'state:recv=CAPTAIN'], who: 'captain', text: 'Not yet, Northlight. What we have right now is still our rough estimate from before Point Meridian. Over.' },
+              { src: 'NL_D25_04_060', who: 'northlight_ops', text: 'Without a specific arrival time, I can’t confirm a receiving crew yet. I have station work to cover too. Bring me a checked estimate and we’ll talk definite arrangements.' },
+              { src: 'NL_D25_04_061', if: ['state:recv=CLAIRE', '!state:etacall=DONE_BEFORE_TODAY'], who: 'claire', text: 'We haven’t even given them a specific time yet. They can’t pull staff away for that. Let’s check the passage properly before we ask them to commit anyone.' },
+              { id: 'outer_d25_04_round2_b', kind: 'required', choice: [
+                  { id: 'b1', src: 'NL_D25_04_032', text: 'Ask them to hold a provisional slot on tomorrow’s planning sheet. We’ll call before their roster closes.', do: [{ dayRadio: { first: 'RECEIVING_NOW', second: '1' } }],
+                    then: [
+                      { src: 'NL_D25_04_033', if: ['state:recv=CLAIRE'], who: 'claire', text: 'Copy that, Northlight. Please hold a provisional slot on tomorrow’s planning sheet—we’ll reconcile our run and call back before your roster closes tomorrow evening. Over.' },
+                      { src: 'NL_D25_04_033', if: ['state:recv=CAPTAIN'], who: 'captain', text: 'Copy that, Northlight. Please hold a provisional slot on tomorrow’s planning sheet—we’ll reconcile our run and call back before your roster closes tomorrow evening. Over.' },
+                      { src: 'NL_D25_04_034', who: 'northlight_ops', text: 'All right. I’ll keep your arrival on the planning sheet until tomorrow evening. Crew isn’t confirmed, though—you’ll need to raise us with the updated window.' }
+                    ] },
+                  { id: 'b2', src: 'NL_D25_04_035', text: 'Don’t ask them to hold anyone yet. We’ll contact them once we have a better estimate.', do: [{ dayRadio: { first: 'RECEIVING_NOW', second: '2' } }],
+                    then: [
+                      { src: 'NL_D25_04_036', if: ['state:recv=CLAIRE'], who: 'claire', text: 'Understood, Northlight. Don’t hold anyone for us yet—we’ll raise you once we’ve checked our arrival timing. Over.' },
+                      { src: 'NL_D25_04_036', if: ['state:recv=CAPTAIN'], who: 'captain', text: 'Understood, Northlight. Don’t hold anyone for us yet—we’ll raise you once we’ve checked our arrival timing. Over.' },
+                      { src: 'NL_D25_04_037', who: 'northlight_ops', text: 'Understood. I’ll keep my people on station duties. Call when your timing’s clearer and we’ll see what we can set up.' }
+                    ] }
+                ] }
+            ] },
+          { id: 'tentative', src: 'NL_D25_04_012', text: 'Be upfront that the timing is still uncertain and request a tentative arrangement for now.',
+            then: [
+              { src: 'NL_D25_04_040', if: ['state:recv=CLAIRE', 'state:etacall=STARTED_0900'], who: 'claire', text: 'Northlight, we started reconciling our run this morning and don’t have final figures yet, so our timing’s still uncertain. We’d like to ask for a provisional arrangement for now. Over.' },
+              { src: 'NL_D25_04_041', if: ['state:recv=CAPTAIN', 'state:etacall=STARTED_0900'], who: 'captain', text: 'Northlight, we started reconciling our run this morning and don’t have final figures yet, so our timing’s still uncertain. Requesting a provisional arrangement for now. Over.' },
+              { src: 'NL_D25_04_042', if: ['state:recv=CLAIRE', 'state:etacall=NOT_STARTED'], who: 'claire', text: 'Northlight, we haven’t reconciled our run since Point Meridian, so our arrival timing isn’t firm enough yet. We’d like to ask for a provisional arrangement for now. Over.' },
+              { src: 'NL_D25_04_043', if: ['state:recv=CAPTAIN', 'state:etacall=NOT_STARTED'], who: 'captain', text: 'Northlight, we haven’t reconciled our run since Point Meridian, so our arrival timing isn’t firm enough yet. Requesting a provisional arrangement for now. Over.' },
+              { placeholder: true, if: ['state:recv=CLAIRE', 'state:etacall=DONE_BEFORE_TODAY'], who: 'claire', text: 'Northlight, our run is reconciled in the log, but we have no arrival window to give you yet, so our timing’s still uncertain. We’d like to ask for a provisional arrangement for now. Over.' },
+              { placeholder: true, if: ['state:recv=CAPTAIN', 'state:etacall=DONE_BEFORE_TODAY'], who: 'captain', text: 'Northlight, our run is reconciled in the log, but we have no arrival window to give you yet, so our timing’s still uncertain. We’d like to ask for a provisional arrangement for now. Over.' },
+              { src: 'NL_D25_04_044', who: 'northlight_ops', text: 'All right, I’ll hold a provisional receiving slot for now. We have to lock our roster tomorrow evening—can you call back before then with an updated arrival estimate?' },
+              { id: 'outer_d25_04_round2_c', kind: 'required', choice: [
+                  { id: 'c1', src: 'NL_D25_04_045', text: 'Yes. We’ll review the run and contact you before tomorrow’s roster closes.', do: [{ dayRadio: { first: 'TENTATIVE', second: '1' } }],
+                    then: [
+                      { src: 'NL_D25_04_046', if: ['state:recv=CLAIRE'], who: 'claire', text: 'Northlight, we’ll check our arrival timing again tomorrow and call back before your roster locks tomorrow evening. Over.' },
+                      { src: 'NL_D25_04_046', if: ['state:recv=CAPTAIN'], who: 'captain', text: 'Northlight, we’ll check our arrival timing again tomorrow and call back before your roster locks tomorrow evening. Over.' },
+                      { src: 'NL_D25_04_047', who: 'northlight_ops', text: 'Good. I’ll leave room in the schedule until then. Bring me the updated window and we’ll settle the receiving crew.' }
+                    ] },
+                  { id: 'c2', src: 'NL_D25_04_048', text: 'We can’t promise a check-in time yet. Keep your people on normal duties.', do: [{ dayRadio: { first: 'TENTATIVE', second: '2' } }],
+                    then: [
+                      { src: 'NL_D25_04_049', if: ['state:recv=CLAIRE'], who: 'claire', text: 'Northlight, we can’t commit to a set check-in time yet—keep your crew on normal duties, and we’ll raise you when we have firmer numbers. Over.' },
+                      { src: 'NL_D25_04_049', if: ['state:recv=CAPTAIN'], who: 'captain', text: 'Northlight, we can’t commit to a set check-in time yet—keep your crew on normal duties, and we’ll raise you when we have firmer numbers. Over.' },
+                      { src: 'NL_D25_04_050', who: 'northlight_ops', text: 'Understood. We’ll run on our standard station roster. Call us when you have firmer word.' }
+                    ] }
+                ] }
+            ] }
+        ] }
+    ],
+    /* D25-04 · after the call, by its recorded outcome */
+    outer_d25_04_close: [
+      { src: 'NL_D25_04_051', text: 'The handset settles back into its cradle. The wheelhouse goes quiet except for the steady vibration of the diesel underfoot.' },
+      { src: 'NL_D25_04_054', if: ['state:arr=PROVISIONAL_HOLD', 'state:recv=CLAIRE'], who: 'claire', text: 'Their roster locks tomorrow evening. We’ll need to call in an updated arrival estimate before then and confirm the receiving crew.' },
+      { src: 'NL_D25_04_055', if: ['state:arr=PROVISIONAL_HOLD', 'state:recv=CAPTAIN'], text: 'You jot a reminder beside tomorrow’s date to raise Northlight again. The provisional slot holds for now, but before their roster locks tomorrow evening you’ll need to send an updated estimate and confirm.' },
+      { src: 'NL_D25_04_056', if: ['state:arr=NONE', 'state:recv=CLAIRE'], who: 'claire', text: 'The delivery still goes ahead as planned. Receiving crew isn’t settled yet—we’ll need to raise them again.' },
+      { src: 'NL_D25_04_057', if: ['state:arr=NONE', 'state:recv=CAPTAIN'], text: 'The receiving line in the logbook remains blank. Delivery proceeds as planned, but a receiving crew still needs to be confirmed with Northlight.' }
+    ],
+    /* D25-05 · 11:30 · nobody was sent to the radio: the window passes */
+    outer_d25_05_silent: [
+      { src: 'NL_D25_05_001', text: 'At eleven-thirty, only sparse static drifts out of the main channel. Nobody on today’s board was assigned to Northlight’s radio window, and the slot slips past in silence.' },
+      { src: 'NL_D25_05_002', text: 'You enter a note in the log: no contact made with Northlight Station today; receiving arrangements remain open, with no callback promised—you will need to initiate contact tomorrow.' }
+    ],
+    /* D25-06 · afternoon · what the settled work reports. Marek’s delayed observation comes first, and only when his work today really filed it */
+    outer_d25_06_results: [
+      { src: 'NL_D25_06_010', if: ['state:saw.HOLD2'], who: 'marek', text: 'Something here, Captain. H2-01 isn’t quite where Sam marked it earlier. The line’s still clear, but I can’t tell you when it moved.' },
+      { src: 'NL_D25_06_001', if: ['state:res.HOLD2=RESOLVED', 'state:h2e=NOT_INSPECTED'], who: 'marek', text: 'Checked down there today, Captain—turned out the third support bay had about six millimeters of lateral looseness. Tool bracing’s done and logged now, though nobody’s opened the crate to check the instruments inside.' },
+      { src: 'NL_D25_06_002', if: ['state:res.HOLD2=RESOLVED', '!state:h2e=NOT_INSPECTED', 'state:sc=RESOLVED'], who: 'marek', text: 'Hold 2’s braced and signed off. With the sea-chest already behind us, I might actually drink a hot mug of tea sitting down tomorrow—assuming nothing else decides to shake loose overnight.' },
+      { src: 'NL_D25_06_009', if: ['state:res.HOLD2=RESOLVED', '!state:h2e=NOT_INSPECTED', 'state:sc=OPEN'], who: 'marek', text: 'Hold 2’s braced and logged. One heavy job off the list, anyway. The sea-chest is still waiting below, so I’m not putting the coveralls away just yet.' },
+      { src: 'NL_D25_06_003', if: ['state:on.MAREK=HOLD2', '!state:res.HOLD2=RESOLVED'], who: 'marek', text: 'Hold 2 took my shift today, Captain. I’ve logged the inspection and tool work that actually got done; the unsigned stage stays open in the log.' },
+      { src: 'NL_D25_06_004', if: ['state:res.SEA_CHEST=RESOLVED', 'state:sc1e'], who: 'marek', text: 'No need to pull the filter again since it was cleaned earlier. I finished the cooling-flow check and signed the whole job off, Captain. Won’t be hanging over us tomorrow.' },
+      { src: 'NL_D25_06_005', if: ['state:res.SEA_CHEST=RESOLVED', '!state:sc1e'], who: 'marek', text: 'Filter cleaning and cooling-flow check are both wrapped up, Captain—sea-chest is signed off. Won’t be hanging over us tomorrow.' },
+      { src: 'NL_D25_06_006', if: ['state:on.MAREK=SEA_CHEST', '!state:res.SEA_CHEST=RESOLVED'], who: 'marek', text: 'Sea-chest took my primary shift today, Captain. Completed stages keep their records; whatever isn’t signed off stays on tomorrow’s maintenance sheet.' },
+      { src: 'NL_D25_06_007', if: ['state:lockwas=LOCKED_DUAL_CHOOSE', 'state:lockchose=HOLD2', 'state:sc=OPEN'], text: 'A quiet line sits at the foot of the log: The sea-chest remains unresolved and enters the overdue queue at the end of Day 25, carrying into Day 26.' },
+      { src: 'NL_D25_06_007', if: ['state:lockwas=LOCKED_DUAL_CHOOSE', 'state:lockchose=SEA_CHEST', '!state:h2=TOOL_SECURED_RESOLVED'], text: 'A quiet line sits at the foot of the log: Hold 2 remains unresolved and enters the overdue queue at the end of Day 25, carrying into Day 26.' }
+    ],
+    /* D25-07 · evening · Jonas before the night watch */
     outer_d25_07_jonas: [
       { src: 'NL_D25_07_010', text: 'Night lamps come on as Jonas climbs to the wheelhouse with a fresh mug of coffee, getting ready to take the night watch.' },
-      { src: 'NL_D25_07_011', who: 'jonas', text: 'Almost time to take over. Funny thing—every time we get within two days of port, the ship goes quieter. Nobody’s even sighted the pier yet, and half the crew’s already packing in their heads.' }
+      { src: 'NL_D25_07_011', who: 'jonas', text: 'Almost time to take over. Funny thing—every time we get within two days of port, the ship goes quieter. Nobody’s even sighted the pier yet, and half the crew’s already packing in their heads.' },
+      { src: 'NL_D25_07_012', if: ['!state:lockwas=FREE'], who: 'jonas', text: 'Marek left his red thermos on the workbench twice this week. That’s usually how I know he’s stretched thin.' },
+      { src: 'NL_D25_07_013', if: ['state:lockwas=FREE'], who: 'jonas', text: 'Marek actually sat down for five minutes with a hot cup of tea this morning. Haven’t seen him that relaxed since Day 20.' }
+    ],
+    /* D25-08 · night · the Captain’s log: what was agreed with Northlight and what was promised, from the recorded call and commitments (NL_D25_08_002 needs two generated summaries the catalogue does not define: left out) */
+    outer_d25_08_log: [
+      { src: 'NL_D25_08_001', text: 'Day 25 · Night · Outer Pelagic — The sea has settled into a steady swell. The Cormorant holds her northerly heading with just over two days remaining to the Day 28 · 07:30 delivery target.' },
+      { src: 'NL_D25_08_003', if: ['state:arr=COORDINATION_ACCEPTED'], text: 'Reached a receiving coordination agreement with Northlight Station; staff scheduling is underway against the current window, with exact pier call-out time to be narrowed after Day 26 review.' },
+      { src: 'NL_D25_08_004', if: ['state:arr=PROVISIONAL_HOLD'], text: 'Provisional hold only; receiving crew not yet confirmed.' },
+      { src: 'NL_D25_08_005', if: ['state:arr=NONE', '!state:radioout=NOT_CONTACTED'], text: 'Contact made, but no receiving arrangement reached.' },
+      { src: 'NL_D25_08_006', if: ['state:radioout=NOT_CONTACTED'], text: 'No contact made with Northlight Station today; receiving arrangements remain open (no callback promised).' },
+      { src: 'NL_D25_08_007', if: ['state:commit.DAY26_ETA_REVIEW_CALL'], text: 'Review the arrival estimate tomorrow as agreed and follow up with Northlight to narrow exact receiving and call-out details.' },
+      { src: 'NL_D25_08_008', if: ['state:commit.DAY26_ROSTER_CALLBACK'], text: 'Contact Northlight before their roster locks tomorrow evening with an updated arrival estimate.' },
+      { src: 'NL_D25_08_009', if: ['state:commit.PROMPT_NOTICE_ON_MATERIAL_SHIFT'], text: 'Whether tomorrow or Day 27, notify Northlight promptly if any material shift in arrival timing appears.' },
+      { src: 'NL_D25_08_010', if: ['!state:commit.DAY26_ETA_REVIEW_CALL', '!state:commit.DAY26_ROSTER_CALLBACK'], text: 'No callback time has been promised to Northlight; initiate contact tomorrow to arrange a receiving crew.' },
+      { src: 'NL_D25_08_011', text: 'You close the logbook and switch off the chart-table lamp. Below decks, the diesel hums evenly as the Cormorant holds north.' }
     ]
   },
 
@@ -443,7 +696,12 @@ window.VOYAGE_CONTENT = {
     outer_d24_res_sc_done: 'Completed — Sea-chest filter and cooling-flow stages are signed off.',
     outer_d24_res_eta_logged: 'Run and remaining track are reconciled in the log. No arrival window is entered: none has been approved yet.',
     outer_d24_res_swell_done: 'Own-ship roll and swell observations are filed with their time and place.',
+    outer_d24_res_sc_stage1: 'Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.',
+    outer_d24_rec_sam_note: 'Sam’s cargo note · 10:30',
     outer_d24_results_go: 'Continue',
+    outer_d25_results_when: 'Day 25 · 15:45–17:30 ST',
+    outer_d25_res_h2_done: 'Completed — Hold 2 has been tool-secured',
+    outer_d25_rec_delayed: 'Hold 2 · Marek’s observation',
     outer_d25_board_when: 'Day 25 · 09:00 ST',
     outer_d25_board_confirm: 'Confirm Assignments & Advance to 11:30 ST',
     outer_d25_lock_single: 'This inherited maintenance task has entered its mandatory shift today. Marek is assigned to cover it; actual completion will be settled this afternoon based on work performed.',

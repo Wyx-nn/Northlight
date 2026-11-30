@@ -18,6 +18,8 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_walk_mess: { day: '第 24 天', place: '餐厅', time: '船时 08:00', back: '回到驾驶台',
       hotspots: { outer_coffee_corner: '咖啡角' } },
     outer_d24_board: { day: '第 24 天', place: '驾驶台', time: '船时 09:00' },
+    outer_d24_1030: { day: '第 24 天', place: '驾驶台', time: '船时 10:30', title: { text: '船时 10:30', sub: '内部通话' } },
+    outer_d24_1400: { day: '第 24 天', place: '驾驶台', time: '船时 14:00', title: { text: '船时 14:00', sub: '交接' } },
     outer_d24_noon: { day: '第 24 天', place: '驾驶台', time: '船时 12:00', title: { text: '船时 12:00', sub: '风浪加大' } },
     outer_d24_results: { day: '第 24 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 15:45', sub: '工作结果' } },
     outer_d24_summary: { day: '第 24 天', place: '驾驶台', time: '船时 17:45' },
@@ -25,10 +27,15 @@ window.VOYAGE_I18N = { zh: {
     outer_d24_night: { day: '第 24 天', place: '驾驶台', time: '傍晚' },
     outer_d25_morning: { day: '第 25 天', place: '驾驶台', time: '船时 07:30', title: { kicker: 'Outer Pelagic 外海航线', text: '第 25 天', sub: '船时 07:30' } },
     outer_d25_board: { day: '第 25 天', place: '驾驶台', time: '船时 09:00' },
-    outer_d25_after: { day: '第 25 天', place: '驾驶台', time: '船时 09:00',
-      end: { kicker: '这个版本到此为止', text: '第 25 天', sub: '11:30 的通联窗口和下午的工作还不在这个版本里。航程仍在继续。' } },
+    outer_d25_radio: { day: '第 25 天', place: '驾驶台', time: '船时 11:30', title: { text: '船时 11:30', sub: '通联窗口' } },
+    outer_d25_results: { day: '第 25 天', place: '驾驶台', time: '船时 15:45', title: { text: '船时 15:45', sub: '工作结果' } },
     outer_d25_evening_bridge: { day: '第 25 天', place: '驾驶台', time: '傍晚',
-      hotspots: { outer_jonas_talk: 'Jonas' } }
+      hotspots: { outer_jonas_talk: 'Jonas', outer_night_log: '写夜班航行日志' } },
+    outer_d25_log: { day: '第 25 天', place: '驾驶台', time: '傍晚',
+      end: { kicker: '这个版本到此为止', text: '第 25 天', sub: '第 26 天还不在这个版本里。航程继续向北。' } }
+  },
+  notes: {
+/*NOTES*/
   },
   dialogues: {
 /*DIALOGUES*/

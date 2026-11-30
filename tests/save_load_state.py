@@ -137,7 +137,7 @@ with sync_playwright() as p:
         (sc.hotspots || []).forEach(h => (h.onClick || []).forEach((a, i) => { if ('goto' in a && (h.onClick || []).slice(i + 1).some(b => !excl(a, b))) out.afterGoto.push(id + '#' + h.id); })); });
       return out; }""")
     ids = [x['id'] for x in stat['found']]
-    ck('A18 static: ten checkpoint ids and, since Phase 4.2, twelve more for Outer Pelagic Days 24–25, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 22 and len(set(ids)) == 22 and len([i for i in ids if i.startswith('outer_')]) == 12 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
+    ck('A18 static: ten checkpoint ids and, since Phase 4.2, seventeen more for Outer Pelagic Days 24–25, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 27 and len(set(ids)) == 27 and len([i for i in ids if i.startswith('outer_')]) == 17 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
     ck('A18 static: nothing can run after a goto in any scene entry list or hotspot list (only actions whose condition excludes the goto\'s follow one), and no scene that leaves by goto from onFirstEnter also has an onEnter', stat['afterGoto'] == [] and stat['gotoAndEnter'] == [], (stat['afterGoto'], stat['gotoAndEnter']))
     ck('A18 static: no scene entry list lets the player take two decisions (plan, 14:10, route) without a marker between them', stat['twoDecisions'] == [], stat['twoDecisions'])
     pg.close(); cx.close()

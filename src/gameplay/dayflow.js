@@ -2,8 +2,10 @@
 /*
  * Northlight — Days 24–25: what connects the scenes to the Campaign State (Phase 4.2). Shared, route-independent code.
  * Loaded after campaign-state.js and task-lifecycle.js. It holds NO gameplay state: everything it shows is read from
- * VoyageCampaign (playerView / active) and VoyageTasks, and everything it changes goes through one of the three
- * commands commitDispatch / commitSettlement / commitAdvance. Rules live there, never here.
+ * VoyageCampaign (playerView / active) and VoyageTasks, and everything it changes goes through one of the module's
+ * commands (commitDispatch / commitSettlement / commitAdvance, and the day's fixed moments commitWatch / commitNoon /
+ * commitRadio). Rules live there, never here. The one thing kept outside the Campaign State is whether the Captain has
+ * OPENED a filed record: a flag `opened_<EVIDENCE>` and the log event day_evidence_opened (filing is not opening).
  *
  * 1. NARRATIVE SELECTORS   Voyage.conditions.state: a line or an action may carry `if: 'state:<name>'` or
  *    `'state:<name>=<value>'` (engine.js, "Conditions and actions"). A fixed table of names over the PLAYER'S view: no
@@ -24,6 +26,16 @@
  *      res.<TASK>          today's settled outcome for it: RESOLVED | OPEN | DONE | NONE
  *      did.<TASK>.<STAGE>  that stage was done in today's settlement
  *      by.<TASK>           who performed an operational task today (CLAIRE | CAPTAIN | SAM), or NONE
+ *      sent.<CREW>         the task the 09:00 dispatch sent that person to, or RESERVE (does not change at noon)
+ *      report / obs        Sam's 10:30 report is filed today / where he saw it: SWELL_NEAR_H2 | RESERVE_PASSAGE | NONE
+ *      noon / noonchoice / noondec   branch 1B applies (1B | NONE) / its choice is open / KEEP | REASSIGN | NONE
+ *      recv / etacall / radioout     who holds the 11:30 radio (CLAIRE | CAPTAIN | NONE) / the arrival estimate at the
+ *                          call (DONE_BEFORE_TODAY | STARTED_0900 | NOT_STARTED) / the call's outcome (B1 … | NOT_CONTACTED | NONE)
+ *      arr                 what the call arranged: COORDINATION_ACCEPTED | PROVISIONAL_HOLD | NONE, or NO_CALL (no call was made)
+ *      lockwas / lockchose the lock the 09:00 dispatch met, and the Core chosen under it (or NONE)
+ *      seen.<EVIDENCE>     that record is filed          saw.<TASK>   today's work on it filed an observation
+ *      commit.<ID>         that commitment is recorded
+ *    None of them can see the hidden world: an event nobody reported has no selector.
  * 2. ACTIONS (scene lists)
  *      { dayBoard: { opportunity: 'morning', when, title, sub, confirm, cards: { TASK: [{ if, title, body }] }, lock: {...} } }
  *                          the Today's Work board. The scene supplies ids of its own texts (content `prompts`); the board
@@ -32,9 +44,14 @@
  *      { daySettle: 'afternoon' }           commitSettlement, once
  *      { dayReport: { title, cards: { 'TASK:OUTCOME': promptId }, none, go } }   the day's results, read from the day log
  *      { dayAdvance: true }                 commitAdvance, once
+ *      { dayWatch: '<context name>' }       commitWatch, once (10:30). Shows nothing and tells the scene nothing by itself
+ *      { dayNoon: 'KEEP' | 'REASSIGN' }     commitNoon, once (the player's answer in branch 1B)
+ *      { dayRadio: { first, second } | null }   commitRadio, once (the two answers; null for the silent window)
+ *      { dayCard: { evidence, note, where } }   opens a filed record (a content note); refused if it is not filed
  *    Each of the three commands is idempotent in the controller, so a list re-run after a reload repeats nothing.
  * 3. LOG   Additive events only: day_board_open, day_assign, day_unassign, day_refused, day_dispatch (with txn),
- *    day_settle (with txn), day_advance (with txn), day_report_open. No state and no hidden value.
+ *    day_settle (with txn), day_advance (with txn), day_report_open, day_watch (txn only: it says that 10:30 passed,
+ *    never what happened), day_noon_decision, day_radio, day_evidence_opened. No state and no hidden value.
  */
 (function () {
   'use strict';
@@ -55,6 +72,8 @@
   const team = (v, task) => Object.keys(v.crew).filter(c => taskOf(v, c) === task);
   const result = (v, task) => ((log(v) || {}).results || []).find(r => r.task === task) || null;
   const lockNow = () => { const a = K.active(); return a ? T.lockState(a) : { state: 'FREE', due: [] }; };
+  const noonNow = () => K.noonOptions(K.active());      // the rule is the module's; it reads Sam's filed report, never the event
+  const radioNow = () => K.radioFacts(K.active());
   const SEL = {
     day: v => String(v.day),
     h2, h2e: v => entry(v).h2 || 'NOT_INSPECTED',
@@ -71,7 +90,18 @@
     team: (v, a) => team(v, a[0]).join('+') || 'NONE',
     res: (v, a) => (result(v, a[0]) || { outcome: 'NONE' }).outcome,
     did: (v, a) => !!(result(v, a[0]) && result(v, a[0]).stages.includes(a[1])),
-    by: (v, a) => ((result(v, a[0]) || {}).performers || [])[0] || 'NONE'
+    by: (v, a) => ((result(v, a[0]) || {}).performers || [])[0] || 'NONE',
+    sent: (v, a) => { const d = log(v) && log(v).dispatch; return !d ? 'NONE' : (d.assignments.find(x => x.crew === a[0]) || { task: 'RESERVE' }).task; },
+    report: v => !!(log(v) && log(v).watch && log(v).watch.report),
+    obs: v => (((log(v) || {}).watch || {}).report || { source: 'NONE' }).source,
+    noon: () => noonNow().branch || 'NONE', noonchoice: () => noonNow().choice === true, noondec: () => noonNow().decided || 'NONE',
+    recv: () => (radioNow() || {}).owner || 'NONE', etacall: () => (radioNow() || {}).eta_work || 'NONE',
+    radioout: v => ((log(v) || {}).radio || { outcome: 'NONE' }).outcome,
+    arr: v => ((log(v) || {}).radio || {}).actor ? log(v).radio.arrangement : 'NO_CALL',
+    lockwas: v => ((((log(v) || {}).dispatch || {}).lock) || { state: 'FREE' }).state, lockchose: v => ((((log(v) || {}).dispatch || {}).lock) || {}).chosen || 'NONE',
+    seen: (v, a) => (v.knowledge.evidence || []).some(e => e.id === a[0]),
+    saw: (v, a) => !!(result(v, a[0]) && (result(v, a[0]).observed || []).length),
+    commit: (v, a) => (v.commitments || []).some(c => c.id === a[0])
   };
   /* `playable`: a Campaign State is active (the handoff succeeded: nobody jumped straight into Day 24) and it is a normal
      game: a legacy-excluded Core (the facilitator-only "nothing loose" world) is outside the Day 24–25 rules, so such a
@@ -91,12 +121,12 @@
   const TXT = {
     en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'asleep after the night watch', take_off: 'Take {name} off this task',
       at_task: '→ {task}', no_one: 'No one on this yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
-      sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.',
+      sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.', records_h: 'Records',
       NOT_QUALIFIED: '{name} is not qualified for this work.', CAPACITY_EXCEEDED: 'This task has no place left.', NEEDS_ONE_OF_UNMET: 'This team cannot start the work: it needs {who}.', SPECIALIST_REQUIRED: 'The work that is left here needs {who}.',
       PRIMARY_ASSIGNMENT_USED: '{name} already has today’s primary task.', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek’s place on this task is fixed today.', MANDATORY_CHOICE_REQUIRED: 'Choose which task Marek takes first.', REFUSED: 'That assignment is not possible.' },
     zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '值完夜班在睡觉', take_off: '把 {name} 从这项任务撤下',
       at_task: '→ {task}', no_one: '还没有人去。', room: '还可以再去一个人。', locked: '今天必须安排', choose: '请选一项',
-      sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。',
+      sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。', records_h: '记录',
       NOT_QUALIFIED: '{name} 做不了这项工作。', CAPACITY_EXCEEDED: '这项任务没有空位了。', NEEDS_ONE_OF_UNMET: '这几个人开不了工：需要 {who}。', SPECIALIST_REQUIRED: '剩下的工作需要 {who}。',
       PRIMARY_ASSIGNMENT_USED: '{name} 今天已经有主要任务了。', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek 今天必须留在这项任务上。', MANDATORY_CHOICE_REQUIRED: '请先选 Marek 今天做哪一项。', REFUSED: '不能这样安排。' }
   };
@@ -212,19 +242,35 @@
       const rows = L.results.map(r => { const d = r.team.map(crewName).join(' · ');
         return `<article class="cb-task" data-result="${esc(r.task)}" data-outcome="${esc(r.outcome)}"><div class="cb-task-top"><div><span class="cb-code">${esc(r.time)}</span><h3>${esc(P((cfg.titles || {})[r.task]) || r.task)}</h3></div><span class="cb-status s-${r.outcome === 'OPEN' ? 'pending' : 'completed'}">${esc(d)}</span></div>
           <p class="cb-desc">${esc(P(cards[r.task + ':' + r.outcome]))}</p></article>`; }).join('');
+      // records filed so far that this page may open again (a scene lists them; only the filed ones are shown)
+      const recs = (cfg.records || []).filter(r => (v.knowledge.evidence || []).some(e => e.id === r.evidence));
+      const recBox = recs.length ? `<div class="jb-box db-recs"><h3>${esc(tx('records_h'))}</h3>${recs.map(r => `<button type="button" class="cb-ev-chip" data-rec="${esc(r.evidence)}">${esc(P(r.label) || r.evidence)}</button>`).join('')}</div>` : '';
       el.dataset.mode = 'report_end';
       el.innerHTML = `<div class="jb"><nav class="jb-tabs"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('tab'))}</button></nav>
         <div class="jb-frame"><div class="jb-paper"><section class="jb-left">
           <div class="jb-headrow"><div><p class="cb-when">${esc(P(cfg.when))}</p><h1 id="db-title" tabindex="-1">${esc(P(cfg.title) || tx('results_h'))}</h1></div></div>
           <section class="cb-tasks db-results">${rows || `<p class="cb-none"><b>${esc(P(cfg.none) || tx('nothing'))}</b></p>`}</section>
           <footer class="cb-foot is-left"><p class="cb-msg"></p><button type="button" class="cb-btn primary" data-act="go">${esc(P(cfg.go) || 'Continue')}</button></footer>
-        </section><section class="jb-right"><h2 class="jb-h">${esc(tx('reserve'))}</h2><p class="jb-sub">${esc(((L.dispatch || {}).reserve || []).map(crewName).join(' · ') || '—')}</p></section></div></div></div>`;
+        </section><section class="jb-right"><h2 class="jb-h">${esc(tx('reserve'))}</h2><p class="jb-sub">${esc(((L.dispatch || {}).reserve || []).map(crewName).join(' · ') || '—')}</p>${recBox}</section></div></div></div>`;
       const opened = performance.now();
-      const onClick = e => { if (!e.target.closest('[data-act="go"]') || performance.now() - opened < 350) return; el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; el.dataset.mode = 'plan'; unplace(); resolve(); };
+      const onClick = e => { const rb = e.target.closest('[data-rec]'); if (rb && performance.now() - opened >= 350) { const r = recs.find(x => x.evidence === rb.dataset.rec); if (r) openCard({ evidence: r.evidence, note: r.note, where: 'report' }); return; }
+        if (!e.target.closest('[data-act="go"]') || performance.now() - opened < 350) return; el.removeEventListener('click', onClick); el.hidden = true; el.innerHTML = ''; el.dataset.mode = 'plan'; unplace(); resolve(); };
       el.addEventListener('click', onClick); place(); el.hidden = false; el.scrollTop = 0;
       const h = el.querySelector('#db-title'); if (h) h.focus({ preventScroll: true });
       V.log.log('day_report_open', { day: v.day, results: L.results.map(r => [r.time, r.task, r.outcome]) });
     });
+  }
+
+  /* ── a filed record, opened: the content note that holds its text. Filing is the Campaign State's (the transaction
+     that made it); whether the Captain has opened it is the player's own fact, kept as a flag and in the log. ──── */
+  async function openCard(o) {
+    const v = K.playerView(); if (!v || !o || !o.evidence || !o.note || !(v.knowledge.evidence || []).some(e => e.id === o.evidence)) return false;
+    const key = 'opened_' + o.evidence, first = !V.state.flags[key];
+    V.state.flags[key] = true;
+    V.log.log('day_evidence_opened', { id: o.evidence, where: o.where || 'scene', first, day: v.day });
+    const board = host && !host.hidden; if (board) host.style.visibility = 'hidden';       // the note is drawn by the scene layer, under the board
+    try { await V.run([{ note: o.note }]); } finally { if (board) host.style.visibility = ''; }
+    return true;
   }
 
   /* ── 3 · actions ───────────────────────────────────────────────────────────────────────────────── */
@@ -245,6 +291,16 @@
     const r = K.commitAdvance();
     if (r.status === 'applied') V.log.log('day_advance', { day: K.active().voyage.day, txn: r.txn });
   });
+
+  // [4.2 dynamic loop] the day's fixed moments. Each command is idempotent in the controller; the log says only that it ran.
+  V.registerAction('dayWatch', async name => { if (!K.active()) return; const r = K.commitWatch(name); if (r.status === 'applied') V.log.log('day_watch', { day: K.active().voyage.day, txn: r.txn }); });
+  V.registerAction('dayNoon', async choice => { if (!K.active()) return; const r = K.commitNoon(choice);
+    if (r.status === 'applied') V.log.log('day_noon_decision', { day: K.active().voyage.day, txn: r.txn, choice, reassignment_used: choice === 'REASSIGN' });
+    else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); });
+  V.registerAction('dayRadio', async answers => { if (!K.active()) return; const r = K.commitRadio(answers || null), L = (K.playerView().daylog || {})[String(K.playerView().day)] || {};
+    if (r.status === 'applied') V.log.log('day_radio', { day: K.active().voyage.day, txn: r.txn, actor: (L.radio || {}).actor || null, first: (L.radio || {}).first || null, outcome: (L.radio || {}).outcome || null, eta_at_call: (L.radio || {}).eta_at_call || null, commitments: (L.radio || {}).commitments || [] });
+    else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); });
+  V.registerAction('dayCard', async o => { await openCard(o || {}); });
 
   window.VoyageDayFlow = { select, selectors: Object.keys(SEL), isOpen: () => !!host && !host.hidden };
 })();

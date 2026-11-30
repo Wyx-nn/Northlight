@@ -50,11 +50,18 @@ definitions. Every transaction appends one entry to the state's append-only `led
 `ALREADY_APPLIED`. The live commands are `commitIncident()` (production registry only) and `commitDispatch(opportunity,
 plan)` (Phase 4.2: the opportunities per day are held by the module, the whole plan is revalidated by `VoyageTasks` with
 the production definitions, and only today's entries of the people in the plan change), `commitSettlement('afternoon')`
-and `commitAdvance()` (one each per day; they take no state and no result); there is no live Recovery command
+and `commitAdvance()` (one each per day; they take no state and no result), and the day's fixed moments
+`commitWatch(<context name>)` (Day 24, 10:30), `commitNoon('KEEP' | 'REASSIGN')` (Day 24, 12:00) and
+`commitRadio({ first, second } | null)` (Day 25, 11:30); there is no live Recovery command
 until a task system can confirm one. Days 24–25 (section 10): `ops` holds the approved operational tasks (O24-ETA,
 D24-SWELL, O25-RECV), `daylog[day]` the day's entry snapshot, confirmed dispatch and settled results. Day 25 is the last
 playable day. DEC-02 (arrival windows) and DEC-05 (Northern Star's Day 24 report) are NOT approved: a finished
-reconciliation records `window: null`, and nothing may show an arrival window or that report. Changes are announced by the window event `voyage:campaign`
+reconciliation records `window: null`, and nothing may show an arrival window or that report. A world event and what the crew saw of it are two things: the Day 24 10:30 crate shift is written to `world.events`
+only (never to knowledge, the day log, a ledger id, a result or the log), and a report exists only as a filed record
+(`EV_D24_SAM_CARGO_NOTE`, `EV_D25_H2_DELAYED_OBSERVATION`) that never names the event. Both need Sam's Day 23 chalk
+reference (`knowledge.hold2.reference`, filed by `chart.js` `h2Reference` only after an inspection he carried out); a
+state without it gets none and no event. Sam's Reserve passage (`WATCH_CONTEXTS.reserve_passage`) is an open decision
+and off. Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 `src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
 layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may
@@ -67,7 +74,10 @@ assignment only, never a result.
 `src/gameplay/dayflow.js` (after `task-lifecycle.js`) connects scenes to all this and holds no state: the named
 selectors behind `if: 'state:<name>'` (a fixed table over the player's view; the list is in its header), the shared
 Today's Work board and result page (`#db`, the Day 23 board's classes), and the actions `dayBoard`, `daySettle`,
-`dayReport`, `dayAdvance`. A scene passes the ids of its own texts (content `prompts`); rules never live in a scene.
+`dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayCard`. A scene passes the ids of its own texts (content
+`prompts`, `notes`); rules never live in a scene, and no selector can see the hidden world (a scene can ask whether
+Sam's report is filed, never whether the crate moved). A dialogue option may carry `do` (its own actions, run when it
+is picked): that is how a choice commits its answer, so a list run again after a reload asks nothing twice.
 Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
 (C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
 and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.
@@ -85,7 +95,9 @@ story, scenery or recordings into a shared file, and never make one route's file
 needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
 around it in a route file.
 `content/route-outer.js` and `.zh.js` are GENERATED from the V3.3 string catalogue (lines carry `src: '<string id>'`):
-do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`; the catalogue itself is not in the repository). Outer Pelagic's Day 24 is playable from `d24_outer` to Day 25's 09:00 dispatch;
+do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`, whose README lists the wording that
+is NOT from the catalogue; the catalogue itself is not in the repository). Outer Pelagic is playable from `d24_outer` to
+the Captain's log at the end of Day 25 (the last playable day);
 Sherrard Sound keeps the scenic preview. `d24_outer` enters the day only if `state:playable` (a real handoff, no
 legacy-excluded Core); otherwise it shows the preview end card.
 

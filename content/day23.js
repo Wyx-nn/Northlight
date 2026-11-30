@@ -69,7 +69,9 @@ window.VOYAGE_CONTENT = {
     sam: { name: 'Sam', color: '#6fb0c9' },
     jonas: { name: 'Jonas', color: '#9aa3c0' },
     // The player's own spoken lines after a decision (never a recommendation). No figure on stage.
-    captain: { name: 'Captain', color: '#d9c48f' }
+    captain: { name: 'Captain', color: '#d9c48f' },
+    // [4.2] A voice on the radio from shore (Day 25, 11:30). No figure on stage. The Chinese lines name it with `as`.
+    northlight_ops: { name: 'Northlight Ops', color: '#b9b3a4' }
   },
 
   /* ── § SCENES (in story order) ───────────────────────────────────────────────────────────────────── */

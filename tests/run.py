@@ -34,6 +34,8 @@ SUITES = {
                               ['content/day23', 'src/gameplay/chart.js', 'src/gameplay/campaign-state'], True, True),
     'day24_loop':            ('Phase 4.2 · the playable Day 24 loop on Outer Pelagic and Day 25 to its dispatch, through the real controls: board, refusals, dispatch, a real save / close / Continue, noon, settlement, results, day advance, the Day 25 lock (single and choose), a Schema 3 save continued and republished',
                               ['src/gameplay/dayflow', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'content/route-outer', 'src/core/engine', 'src/core/save', 'src/core/boot', 'styles/evidence-and-board', 'index.html'], True, True),
+    'day24_dynamic':         ('Phase 4.2 · the dynamic loop of Days 24–25: the 10:30 event and Sam’s report as two things, the information-gated noon decision, the reassignment (allowance used once) and time-ordered settlement, the 11:30 radio window (operator, estimate at the call, commitments), the Day 25 delayed observation and mandatory assignment, idempotence, real saves at the new decisions',
+                              ['src/gameplay/dayflow', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'content/route-outer', 'content/day23', 'src/gameplay/chart', 'src/core/engine', 'src/core/save', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

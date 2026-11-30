@@ -679,6 +679,7 @@
           const opt = await this.choose(ln, tl, id, idx);
           if (!opt) continue; // every option was unavailable: nothing to say, the dialogue simply moves on
           const optPath = tl.concat('choice', opt.id);
+          if (opt.do) await run(opt.do);     // [4.2] an option may carry actions of its own (run once, when it is picked, before its lines)
           const then = (opt.then || []).map((l, j) => (j === 0 ? Object.assign({ saidFrom: { opt, path: optPath } }, l) : l));
           await this.sequence(then, id, idx + opt.id + '.', optPath.concat('then'));
           continue;
@@ -1047,6 +1048,7 @@
             const opt = await this.choose(it.ln, it.tl, id, it.idx);
             if (opt) {
               const optPath = it.tl.concat('choice', opt.id);
+              if (opt.do) await run(opt.do); // [4.2] as in sequence(): the option's own actions, when it is picked
               const then = (opt.then || []).map((l, j) => ({ ln: j === 0 ? Object.assign({ saidFrom: { opt, path: optPath } }, l) : l, tl: optPath.concat('then', j), idx: it.idx + opt.id + '.' + j }));
               g.items.splice(g.i + 1, 0, ...then);
             }
