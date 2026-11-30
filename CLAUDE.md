@@ -31,7 +31,8 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
-`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 3). While Day 23 is played,
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 4; a schema 3 record from a
+Save/Load V1 save is migrated on load by `migrate()`). While Day 23 is played,
 Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
 scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
 module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the
@@ -44,7 +45,11 @@ Crew Morale has one authority at a time: `Voyage.persistent.crew_morale` until t
 `VoyageMorale` (value, band, snapshot, the top bar) and the Voyage panel read whichever it is; after the handoff
 `VoyageMorale.apply()` is refused and nothing writes `persistent.crew_morale`. The stored state changes only through a
 transaction in `campaign-state.js` (section 8): never add a setter, a callback or a way to pass in a state or
-definitions. `commitIncident()` is the one live command (production registry only); there is no live Recovery command
+definitions. Every transaction appends one entry to the state's append-only `ledger` (`handoff:24`, `incident:<id>`,
+`d24:dispatch:morning`; section 9) and may change only the fields its own scope (`SCOPES`) lists; a repeat answers
+`ALREADY_APPLIED`. The live commands are `commitIncident()` (production registry only) and `commitDispatch(opportunity,
+plan)` (Phase 4.2: the opportunities per day are held by the module, the whole plan is revalidated by `VoyageTasks` with
+the production definitions, and only today's entries of the people in the plan change); there is no live Recovery command
 until a task system can confirm one. Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 `src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning

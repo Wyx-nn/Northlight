@@ -1,9 +1,13 @@
 /* campaign-state.js */
 /*
  * Northlight — Canonical Campaign State: the contract, a read-only view of Day 23, and the one-time handoff into Day 24.
- * Schema version 3 (Phase 2). Version 1 (Phase 1) put all four Day 23 tasks under `cores`, left Hold 2 resolution and
+ * Schema version 4 (Phase 4.2). Version 1 (Phase 1) put all four Day 23 tasks under `cores`, left Hold 2 resolution and
  * mandatory days open, and named the crate fields loosely; version 2 (Phase 1.1) applied the approved rules below;
- * version 3 adds `transition` (null in a Day 23 snapshot) and the one-time handoff into Day 24.
+ * version 3 adds `transition` (null in a Day 23 snapshot) and the one-time handoff into Day 24; version 4 adds the
+ * transaction `ledger`, a scope of its own for each transaction type, and the Day 24 dispatch (section 9 below).
+ * A version 3 state (a Save/Load V1 save) is brought to version 4 by migrate(), on a copy, when it is restored.
+ * [docs/save-load-architecture.md §8.1–8.2, §10.10. The number 4 for this schema (and 5 for photography) is the
+ *  renumbering that document proposes; if it is not approved, only VERSION and the migrator's target change.]
  *
  * AUTHORITY, AND THE HANDOFF (Phase 2)
  *   While Day 23 is played, the Day 23 state (chart.js `S.d23`, `Voyage.persistent`) is the authority and this file only
@@ -33,7 +37,8 @@
  *     is played, the state held here once it has been handed off (see above). Day 23's state is never written to from
  *     here. Nothing here writes to the game, to storage or to the log, and no game system reads this state yet.
  *   - It does not settle anything. `resolveMid` / `resolveEnd` are untouched; this only restates their results.
- *   - It has no UI, no Day 24/25 rules, no mandatory queue, no assignment scheduler.
+ *   - It has no UI, no Day 24/25 task rules of its own (the planning rules are VoyageTasks'), no mandatory queue.
+ *     [4.2] It records a confirmed dispatch (section 9); it does not perform, settle or report the work.
  *
  * Incidents and Recovery (Phase 3B): the contract and PURE transitions only. Nothing in the game calls them yet.
  *   Record   shared.incidents[] = { id, actor, counterpart, storyId, day, actualMoraleLoss, status: PENDING | RECOVERED }
@@ -58,8 +63,10 @@
  *   - the result must be ok, must validate with the real morale bounds (meta.morale), and may differ from the current
  *     state only in shared.morale.value and shared.incidents;
  *   - only then does it replace the stored state; a refusal or a repeat leaves it byte-for-byte as it was.
- *   There is no way to hand in a state, a callback or definitions. The one live command is commitIncident(occurrence);
- *   it uses the production registry only, which is EMPTY, so it cannot register anything yet. There is NO live Recovery
+ *   There is no way to hand in a state, a callback or definitions. The live commands are commitIncident(occurrence),
+ *   which uses the production registry only (EMPTY, so it cannot register anything yet), and, from Phase 4.2,
+ *   commitDispatch(opportunity, plan) (section 9). [Schema 4] Each type has its own scope (SCOPES in section 8) and
+ *   appends one ledger entry; a log record also carries the ledger id as `txn`. There is NO live Recovery
  *   command: a completion would only be the caller's word until the task system exists.
  *   After a change (and after the handoff) the window event `voyage:campaign` is sent with { type, day, morale_changed }
  *   and nothing else; morale.js and hud.js redraw from it. A transaction is logged once as `campaign_transaction`
@@ -132,7 +139,7 @@
  */
 (function () {
   'use strict';
-  const SCHEMA = 'northlight.campaign', VERSION = 3;
+  const SCHEMA = 'northlight.campaign', VERSION = 4, MIGRATES_FROM = [3];
   const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
   const DEADLINE = { day: 28, time: '07:30', time_basis: 'ST' };   // content/meta.js ui.tl_due "Day 28, 07:30 ST"; meta.voyage.deadlineDay 28
   const mandatoryDay = first => (first == null ? null : first + 2);
@@ -209,7 +216,8 @@
         knocking: { reported: false, source: 'UNKNOWN' }, evidence: [], unobserved: [] },
       commitments: [],
       shared: { reassignment: Object.assign({ used: false, used_on_day: null }, REASSIGNMENT), morale: { value: null, events_applied: [] }, incidents: [] },
-      gaps: []
+      gaps: [],
+      ledger: []      // [Schema 4] one entry per applied transaction, append-only (section 9)
     };
   }
 
@@ -344,7 +352,7 @@
     if (!st || typeof st !== 'object') return { ok: false, errors: ['not an object'] };
     if (st.schema !== SCHEMA) bad('schema');
     if (st.version !== VERSION) bad('version');
-    ['source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
+    ['source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'ledger'].forEach(k => { if (st[k] == null) bad('missing ' + k); });
     if (!('transition' in st)) bad('missing transition');
     if (e.length) return { ok: false, errors: e };
     try { if (JSON.stringify(JSON.parse(JSON.stringify(st))) !== JSON.stringify(st)) bad('not JSON-stable'); } catch (x) { bad('not serializable'); }
@@ -416,6 +424,7 @@
     const r = st.shared.reassignment;
     if (typeof r.used !== 'boolean' || r.allowance !== REASSIGNMENT.allowance) bad('reassignment');
     incidentProblems(st, opts).forEach(bad);
+    ledgerProblems(st).forEach(bad);
     // the hidden world must not appear anywhere outside `world`
     const outside = JSON.stringify(Object.assign({}, st, { world: null }));
     Object.values(st.world.hidden || {}).forEach(v => { if (typeof v === 'string' && v && outside.includes(v)) bad('hidden value "' + v + '" appears outside world'); });
@@ -512,6 +521,7 @@
     // A new calendar day: Day 23 stays as history; nobody is assigned, dispatched or locked on Day 24. No Day 24 task
     // exists yet, so nobody is listed as qualified for one.
     Object.values(st.crew).forEach(c => { c.days['24'] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; });
+    st.ledger = [ledgerEntry('handoff:24', 'DAY_HANDOFF', 24)];   // [Schema 4] the handoff is recorded as the first transaction
     return st;
   }
   function handoffToDay24(src) {
@@ -568,10 +578,12 @@
       if (arguments.length !== 1 || !isObj(sv)) return no('NOT_A_RECORD');
       if (sv.authority !== 'CAMPAIGN') return no('NOT_CAMPAIGN_AUTHORITY');
       if (!isObj(sv.campaign)) return no('NO_CAMPAIGN_STATE');
-      const st = clone(sv.campaign);
-      const missing = ['schema', 'version', 'source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'transition'].filter(k => st[k] == null);
+      const raw = clone(sv.campaign);
+      const missing = ['schema', 'version', 'source', 'voyage', 'cores', 'daily', 'crew', 'world', 'knowledge', 'commitments', 'shared', 'gaps', 'transition'].filter(k => raw[k] == null);
       if (missing.length) return no('INCOMPLETE', missing.map(k => 'missing ' + k));
-      if (st.schema !== SCHEMA || st.version !== VERSION) return no('INCOMPATIBLE', ['schema ' + String(st.schema) + ' version ' + String(st.version)]);
+      if (raw.schema !== SCHEMA || (raw.version !== VERSION && !MIGRATES_FROM.includes(raw.version))) return no('INCOMPATIBLE', ['schema ' + String(raw.schema) + ' version ' + String(raw.version)]);
+      const mg = migrate(raw); if (!mg.ok) return no('MIGRATION_FAILED', mg.errors);   // [Schema 4] an older record is judged as it will be activated
+      const st = mg.state;
       const b = liveBounds(); if (!okBounds(b)) return no('NO_MORALE_BOUNDS');
       const v = validate(st, { bounds: b }); if (!v.ok) return no('INVALID_STATE', v.errors);
       if (!isObj(st.voyage) || !Number.isInteger(st.voyage.day) || st.voyage.day < 24) return no('NOT_AFTER_HANDOFF');
@@ -603,7 +615,8 @@
       const D = VD && VD.S ? VD.S.d23 : null, P = (V && V.persistent) || {};
       if (!isObj(D) || !same(D, sv.days.d23) || !same(P, sv.persistent)) return no('DAY23_NOT_RESTORED');
       if (!W || W.hold2 !== sv.world.hold2) return no('WORLD_MISMATCH');
-      const st = clone(sv.campaign);
+      const mg = migrate(sv.campaign); if (!mg.ok) return no('MIGRATION_FAILED', mg.errors);   // the same copy recordProblem judged
+      const st = mg.state;
       ACTIVE = st; restoreDone = true; lastRefusal = null;
       return { ok: true, activated: true, reason: null, errors: [], day: st.voyage.day };
     } catch (x) { return no('ERROR', [String(x && x.message || x)]); }
@@ -769,9 +782,108 @@
     return { ok: true, changed: true, reason: null, errors: [], state: next, incident: clone(rec), morale: { before, after }, restored: after - before };
   }
 
-  /* ── 8 · Controlled mutation (Phase 3C.1) ─────────────────────────────────────────────────────────────────────── */
-  // What a transaction may change. Everything else in the state has to come back identical.
-  const outsideScope = st => { const s = clone(st); s.shared.incidents = null; s.shared.morale.value = null; return JSON.stringify(s); };
+  /* ── 9 · Ledger, migration and the Day 24 dispatch (Schema 4 · Phase 4.2) ─────────────────────────────────────────
+     [docs/save-load-architecture.md §8.1 identity, §8.2 scope and sequence, §10.10 migration]
+     LEDGER   state.ledger = [{ id, type, day }], append-only. An id names one authorized decision opportunity, never a
+              count, a click or a moment: `handoff:<day>`, `incident:<occurrence id>`, `recovery:<incident id>`,
+              `d<day>:dispatch:<opportunity>`. The first thing a transaction does is look its id up; a repeat is answered
+              ALREADY_APPLIED and nothing is computed. A state before the handoff has an empty ledger; a handed-off state
+              starts with `handoff:24`. The ledger prevents repeats; state is restored from state, never replayed.
+     MIGRATE  migrate(record) → { ok, migrated, from, state } on a copy: version 3 gets the ledger its state proves
+              (`handoff:<to_day>` for its handoff, one `incident:<id>` per registered Incident; nothing is guessed);
+              version 4 is copied unchanged; anything else is refused. restoreAtBoot() and recordProblem() use it.
+     DISPATCH The decision opportunities that exist, per day, live here (DISPATCH_OPPORTUNITIES); a caller passes only
+              the opportunity's name and the plan. An unknown name or an ordinal is UNKNOWN_OPPORTUNITY. The whole plan is
+              revalidated at commit by the shared planning rules (VoyageTasks.validatePlan) with the PRODUCTION task
+              definitions only. The result writes, for the current day only and only for the people in the plan:
+              primary_used, confirmed_task, current_task, draft_task (cleared) and the day's derived qualifications.
+              Nobody in the plan → still one decision: the ledger records it, and nobody can be dispatched again in that
+              window. Nothing is performed, settled, filed or reported here: that is the day's settlement (Phase 4.3).
+              [Assumed, to confirm with the task contract] one dispatch window per day, named `morning`, on Days 24 and
+              25 (the architecture document's `d24:dispatch:morning` / `d25:dispatch:morning`).
+              [Not here yet] approved Day 24–25 task definitions (DAY_TASK_DEFS is empty), their Daily Task records in
+              the state, the Day 24 Reserve call-up, reassignment after Day 23, the Day 25 mandatory lock. */
+  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH'];
+  const LEDGER_ID = { DAY_HANDOFF: /^handoff:(\d+)$/, INCIDENT_REGISTER: /^incident:.+$/, INCIDENT_RECOVER: /^recovery:.+$/, DISPATCH: /^d(\d+):dispatch:([a-z][a-z0-9_]*)$/ };
+  const DISPATCH_OPPORTUNITIES = { 24: ['morning'], 25: ['morning'] };
+  function ledgerEntry(id, type, day) { return { id, type, day }; }
+  function txnId(day, kind, opportunity) { return Number.isInteger(day) && typeof kind === 'string' && /^[a-z]+$/.test(kind) && typeof opportunity === 'string' && /^[a-z][a-z0-9_]*$/.test(opportunity) ? 'd' + day + ':' + kind + ':' + opportunity : null; }
+  function ledgerProblems(st) {
+    const e = [], L = st.ledger;
+    if (!Array.isArray(L)) return ['ledger: not a list'];
+    const seen = new Set(), today = st.voyage && Number.isInteger(st.voyage.day) ? st.voyage.day : null;
+    L.forEach((x, i) => {
+      const at = 'ledger[' + i + ']';
+      if (!isObj(x) || Object.keys(x).sort().join() !== 'day,id,type') return e.push(at + ': must be { id, type, day }');
+      if (!LEDGER_TYPES.includes(x.type)) return e.push(at + ': unknown type ' + String(x.type));
+      const m = typeof x.id === 'string' ? LEDGER_ID[x.type].exec(x.id) : null;
+      if (!m) return e.push(at + ': id ' + String(x.id) + ' is not a ' + x.type + ' id');
+      if (!Number.isInteger(x.day) || (today != null && x.day > today)) e.push(at + ': day');
+      if (x.type === 'DAY_HANDOFF' && Number(m[1]) !== x.day) e.push(at + ': handoff id and day differ');
+      if (x.type === 'DISPATCH' && (Number(m[1]) !== x.day || !(DISPATCH_OPPORTUNITIES[x.day] || []).includes(m[2]))) e.push(at + ': not a dispatch opportunity of day ' + x.day);
+      if (seen.has(x.id)) e.push(at + ': id ' + x.id + ' recorded twice'); seen.add(x.id);
+    });
+    if (st.transition && !L.some(x => isObj(x) && x.type === 'DAY_HANDOFF')) e.push('ledger: a handed-off state records its handoff');
+    if (!st.transition && L.some(x => isObj(x) && (x.type === 'DAY_HANDOFF' || x.type === 'DISPATCH'))) e.push('ledger: no handoff or dispatch before the handoff');
+    return e;
+  }
+  function migrate(record) {
+    try {
+      if (!isObj(record) || record.schema !== SCHEMA) return { ok: false, migrated: false, from: null, errors: ['not a Campaign State'], state: null };
+      const st = clone(record);
+      if (st.version === VERSION) return { ok: true, migrated: false, from: VERSION, errors: [], state: st };
+      if (st.version !== 3) return { ok: false, migrated: false, from: st.version, errors: ['version ' + String(st.version) + ' cannot be migrated'], state: null };
+      if ('ledger' in st) return { ok: false, migrated: false, from: 3, errors: ['a version 3 state has no ledger'], state: null };
+      const L = [];
+      if (isObj(st.transition) && st.transition.kind === 'DAY_HANDOFF' && Number.isInteger(st.transition.to_day)) L.push(ledgerEntry('handoff:' + st.transition.to_day, 'DAY_HANDOFF', st.transition.to_day));
+      ((st.shared && Array.isArray(st.shared.incidents)) ? st.shared.incidents : []).forEach(i => { if (isObj(i) && str(i.id)) L.push(ledgerEntry('incident:' + i.id, 'INCIDENT_REGISTER', i.day)); });
+      st.ledger = L; st.version = VERSION;
+      return { ok: true, migrated: true, from: 3, errors: [], state: st };
+    } catch (x) { return { ok: false, migrated: false, from: null, errors: [String(x && x.message || x)], state: null }; }
+  }
+  // The dispatch as a transaction for makeController.commit. Pure: reads the state it is handed, changes only the copy.
+  function dispatchTransaction(cur, opportunity, plan) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, scope = { day, crew: [] };
+    const t = { type: 'DISPATCH', id: null, txn: null, scope, transition: null };
+    if (!isObj(cur)) return t;                                                                    // commit answers NOT_ACTIVE
+    if (typeof opportunity !== 'string' || !(DISPATCH_OPPORTUNITIES[day] || []).includes(opportunity)) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = txnId(day, 'dispatch', opportunity);
+    const p = isObj(plan) ? clone(plan) : null;
+    t.transition = st => {
+      const T = window.VoyageTasks;
+      if (!T || typeof T.validatePlan !== 'function' || typeof T.qualifications !== 'function') return { ok: false, reason: 'NO_TASK_RULES' };
+      if (!p || !Array.isArray(p.assignments)) return { ok: false, reason: 'NO_PLAN' };
+      if (p.day != null && p.day !== day) return { ok: false, reason: 'WRONG_DAY' };
+      const r = T.validatePlan(st, { day, assignments: p.assignments });                          // production definitions only
+      if (!r.ok) return { ok: false, reason: 'ILLEGAL_PLAN', errors: (r.errors || []).map(x => [x.code, x.crew, x.task].join(':')) };
+      const has = id => Object.prototype.hasOwnProperty.call(st.cores, id) || Object.prototype.hasOwnProperty.call(st.daily, id);
+      if (r.assignments.some(a => !has(a.task))) return { ok: false, reason: 'DAY_TASK_RECORD_MISSING' };   // an approved day task the state has no record of
+      const q = T.qualifications(st), d = String(day);
+      r.assignments.forEach(a => { Object.assign(st.crew[a.crew].days[d], { primary_used: true, confirmed_task: a.task, current_task: a.task, draft_task: null, qualified_for: (q[a.crew] || []).filter(has) }); });
+      scope.crew = r.assignments.map(a => a.crew);
+      return { ok: true, changed: true, always: true, reason: null, state: st, dispatch: { day, opportunity, assignments: r.assignments.map(a => ({ crew: a.crew, task: a.task })), free: (r.free || []).slice() } };
+    };
+    return t;
+  }
+
+  /* ── 8 · Controlled mutation (Phase 3C.1; Schema 4: ledger and per-transaction scopes) ────────────────────────── */
+  /* What each transaction type may change [docs/save-load-architecture.md §8.2]. Each entry masks the fields the type may
+     change; everything else, compared as JSON, must come back identical. The ledger is masked here and checked on its
+     own: the old ledger must be an unchanged prefix of the new one, longer by exactly this transaction's entry. Never in
+     any scope: world, schema, version, source. The lists are constants: a caller can neither extend one nor bring its own. */
+  const SCOPES = {
+    INCIDENT_REGISTER: (s) => { s.shared.incidents = null; s.shared.morale.value = null; },
+    INCIDENT_RECOVER:  (s) => { s.shared.incidents = null; s.shared.morale.value = null; },
+    // today's assignment entries of the people in the plan, and nothing else (not morale, Incidents, stages, the
+    // reassignment allowance, another day, or anyone not in the plan)
+    DISPATCH:          (s, x) => { (x.crew || []).forEach(c => { if (s.crew[c] && s.crew[c].days) s.crew[c].days[String(x.day)] = null; }); }
+  };
+  const masked = (st, type, x) => { const s = clone(st); s.ledger = null; SCOPES[type](s, x || {}); return JSON.stringify(s); };
+  /* Transactions whose own pure rule already answers a repeat (an Incident registered again: ALREADY_REGISTERED; a
+     Recovery applied again: refused) keep that answer, so the reasons the existing tests and the log know are
+     unchanged; the ledger entry is still written when they apply. Every newer type looks its id up FIRST and answers
+     ALREADY_APPLIED without computing anything (§8.2 step 2). */
+  const RULE_ANSWERS_REPEAT = { INCIDENT_REGISTER: true, INCIDENT_RECOVER: true };
   /* One controller = one state and the only way to change it. io: get / set (the state it guards), bounds() (morale bounds),
      definitions (approved Incident story events), notify(detail) and log(type, data) (both optional), recovery (bool). */
   function makeController(io) {
@@ -782,21 +894,35 @@
       if (io.log) { try { io.log('campaign_transaction', rec); } catch (e) {} }
       if (rec.status === 'applied' && io.notify) { try { io.notify(detail); } catch (e) {} }
     }
-    function commit(type, id, transition) {
-      const cur = io.get(), day = cur && cur.voyage ? cur.voyage.day : null, tid = str(id) ? id : null;
-      const out = (status, reason, extra) => { report({ transaction: type, id: tid, day, status, reason: reason || null }, { type, day, morale_changed: !!(extra && extra.morale_changed) });
-        return Object.assign({ ok: status !== 'refused', changed: status === 'applied', status, reason: reason || null, incident: null, morale_changed: false, restored: 0 }, extra || {}); };
+    /* t = { type, id (the log id), txn (the ledger id; null: none can be derived), scope (what SCOPES[type] needs),
+             transition (pure: state copy, bounds → { ok, changed, reason, state, ... }) }
+       The sequence of §8.2: copy → (repeat? ALREADY_APPLIED) → the type's own rule → scope → ledger entry → validate →
+       one assignment → report. A refusal at any step stores nothing and announces nothing. */
+    function commit(t) {
+      const type = t.type, cur = io.get(), day = cur && cur.voyage ? cur.voyage.day : null, tid = str(t.id) ? t.id : null, txn = str(t.txn) ? t.txn : null;
+      const out = (status, reason, extra) => { report({ transaction: type, id: tid, day, status, reason: reason || null, txn }, { type, day, morale_changed: !!(extra && extra.morale_changed) });
+        return Object.assign({ ok: status !== 'refused', changed: status === 'applied', status, reason: reason || null, incident: null, morale_changed: false, restored: 0, txn, dispatch: null, errors: [] }, extra || {}); };
       if (!cur) return out('refused', 'NOT_ACTIVE');
+      if (t.refuse) return out('refused', t.refuse);
       const b = io.bounds(); if (!okBounds(b)) return out('refused', 'NO_MORALE_BOUNDS');
-      let r; try { r = transition(clone(cur), b); } catch (x) { return out('refused', 'ERROR'); }
-      if (!r || !r.ok) return out('refused', (r && r.reason) || 'ERROR');
-      if (!r.changed || JSON.stringify(r.state) === JSON.stringify(cur)) return out('no_change', r.reason || 'NO_CHANGE', { incident: r.incident ? clone(r.incident) : null });
+      if (!Array.isArray(cur.ledger)) return out('refused', 'NO_LEDGER');
+      if (!RULE_ANSWERS_REPEAT[type]) {                                                             // §8.2 step 2
+        if (!txn) return out('refused', 'NO_TRANSACTION_ID');
+        if (cur.ledger.some(e => e.id === txn)) return out('no_change', 'ALREADY_APPLIED');
+      }
+      let r; try { r = t.transition(clone(cur), b); } catch (x) { return out('refused', 'ERROR'); }
+      if (!r || !r.ok) return out('refused', (r && r.reason) || 'ERROR', r && r.errors ? { errors: r.errors.slice(0, 8) } : null);
+      if (!r.always && (!r.changed || JSON.stringify(r.state) === JSON.stringify(cur))) return out('no_change', r.reason || 'NO_CHANGE', { incident: r.incident ? clone(r.incident) : null });
+      if (!txn) return out('refused', 'NO_TRANSACTION_ID');
+      if (cur.ledger.some(e => e.id === txn)) return out('refused', 'LEDGER_ID_IN_USE');            // a rule said "new" for an id already recorded
+      if (masked(r.state, type, t.scope) !== masked(cur, type, t.scope)) return out('refused', 'OUT_OF_SCOPE_CHANGE');
+      if (JSON.stringify(r.state.ledger) !== JSON.stringify(cur.ledger)) return out('refused', 'OUT_OF_SCOPE_CHANGE');   // the rule may not touch the ledger itself
+      r.state.ledger = cur.ledger.concat([ledgerEntry(txn, type, day)]);
       let v; try { v = validate(r.state, { bounds: b }); } catch (x) { v = { ok: false }; }
       if (!v.ok) return out('refused', 'INVALID_RESULT');
-      if (outsideScope(r.state) !== outsideScope(cur)) return out('refused', 'OUT_OF_SCOPE_CHANGE');
       const moved = r.state.shared.morale.value !== cur.shared.morale.value;
       io.set(clone(r.state));
-      return out('applied', null, { incident: r.incident ? clone(r.incident) : null, morale_changed: moved, restored: r.restored || 0 });
+      return out('applied', null, { incident: r.incident ? clone(r.incident) : null, morale_changed: moved, restored: r.restored || 0, dispatch: r.dispatch ? clone(r.dispatch) : null });
     }
     const C = {
       isActive: () => !!io.get(),
@@ -804,9 +930,14 @@
       read: () => (io.get() ? clone(io.get()) : null),
       playerView: () => (io.get() ? playerViewOf(io.get()) : null),
       // Definitions always come from the controller, never from the caller.
-      registerIncident: occurrence => commit('INCIDENT_REGISTER', isObj(occurrence) ? occurrence.id : null, (st, b) => registerIncident(st, isObj(occurrence) ? clone(occurrence) : occurrence, { bounds: b, definitions: io.definitions }))
+      registerIncident: occurrence => { const id = isObj(occurrence) ? occurrence.id : null;
+        return commit({ type: 'INCIDENT_REGISTER', id, txn: str(id) ? 'incident:' + id : null, transition: (st, b) => registerIncident(st, isObj(occurrence) ? clone(occurrence) : occurrence, { bounds: b, definitions: io.definitions }) }); },
+      // [4.2] The morning dispatch of the current day. The caller names the opportunity (content defines it) and the plan;
+      // the controller knows which opportunities exist on which day, derives the id and revalidates the whole plan.
+      dispatch: (opportunity, plan) => commit(dispatchTransaction(io.get(), opportunity, plan))
     };
-    if (io.recovery) C.applyRecovery = completion => commit('INCIDENT_RECOVER', isObj(completion) ? completion.incidentId : null, (st, b) => applyRecovery(st, isObj(completion) ? clone(completion) : completion, { bounds: b }));
+    if (io.recovery) C.applyRecovery = completion => { const id = isObj(completion) ? completion.incidentId : null;
+      return commit({ type: 'INCIDENT_RECOVER', id, txn: str(id) ? 'recovery:' + id : null, transition: (st, b) => applyRecovery(st, isObj(completion) ? clone(completion) : completion, { bounds: b }) }); };
     return C;
   }
   // The real morale bounds: content/meta.js → meta.morale (the same object morale.js reads).
@@ -816,6 +947,7 @@
   const LIVE = makeController({ get: () => ACTIVE, set: s => { ACTIVE = s; }, bounds: liveBounds, definitions: INCIDENT_DEFS, notify: announce,
     log: (t, d) => { if (window.Voyage && window.Voyage.log) window.Voyage.log.log(t, d); }, recovery: false });
   const commitIncident = occurrence => LIVE.registerIncident(occurrence);     // one argument: nothing else is read
+  const commitDispatch = (opportunity, plan) => LIVE.dispatch(opportunity, plan);   // [4.2] two arguments; definitions are the production list
   const morale = () => LIVE.morale();                                         // null before the handoff
   /* For tests: the same mechanism around a state of its own (a copy of what is passed in). It has no access to the stored
      state, the log or the HUD; its definitions and bounds are fixed when it is made. null if the state or bounds are invalid. */
@@ -829,7 +961,7 @@
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, commitDispatch, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
     // read-only validation of a candidate record (see recordProblem above): never an installation
     recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };

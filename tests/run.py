@@ -28,6 +28,8 @@ SUITES = {
                               ['src/gameplay/campaign-state', 'src/gameplay/morale', 'src/ui/hud', 'content/meta', 'index.html'], True, True),
     'campaign_tasks':        ('Phase 4.1: shared task planning (VoyageTasks) on five played Day 24 states: inherited Core work and remaining stages, eligibility, one primary assignment a day, capacity per day, needs_one_of, specialist stages, drafts, reassignment allowance, due on Day 25, route parity, purity',
                               ['src/gameplay/task-lifecycle', 'src/gameplay/campaign-state', 'content/day23', 'index.html'], True, True),
+    'campaign_dispatch':     ('Phase 4.2 · Campaign Schema 4: the transaction ledger, the Day 24 morning dispatch through commitDispatch (opportunities, whole-plan revalidation, ALREADY_APPLIED, scope), ledger rules, a real reload after a dispatch, Schema 3 records migrated on load',
+                              ['src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'src/core/save', 'src/core/boot', 'src/core/engine', 'index.html'], True, True),
     'day24_opening':         ('Route decision, Day 24 opening per route, order of voiced lines on Day 23',
                               ['content/day23', 'src/gameplay/chart', 'src/art/', 'src/core/engine', 'src/audio/'], True, True),
     'map':                   ('Navigation Map: places, routes, read-only, committed route',

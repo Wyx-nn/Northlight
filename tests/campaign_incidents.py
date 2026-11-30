@@ -226,7 +226,7 @@ with sync_playwright() as p:
     REC1 = dict(INC1, status='RECOVERED'); REC2 = dict(INC2, status='RECOVERED')
     refused = lambda r, why, val=None: r['ok'] is False and r['changed'] is False and r['reason'] == why and r['same'] in (True, None) and (val is None or r['val'] == val)
     b = o['base']
-    ck('start: a real Day 24 state from a played Day 23 (Marek reassigned, sea-chest left unfinished): day 24, morale 6, no Incident, valid; schema version still 3', b['day'] == 24 and b['val'] == 6 and b['events'] == [] and b['inc'] == [] and b['valid']['ok'] and b['validPlain'] and b['version'] == 3 and b['bounds'] == {'min': 0, 'max': 10}, b)
+    ck('start: a real Day 24 state from a played Day 23 (Marek reassigned, sea-chest left unfinished): day 24, morale 6, no Incident, valid; schema version 4 (Phase 4.2: the ledger; no other change)', b['day'] == 24 and b['val'] == 6 and b['events'] == [] and b['inc'] == [] and b['valid']['ok'] and b['validPlain'] and b['version'] == 4 and b['bounds'] == {'min': 0, 'max': 10}, b)
     ck('6 an ordinary reassignment and an unfinished Core made no Incident in the played game (reassignment used, sea-chest open, Marek interrupted, incidents empty)', b['reassign'] is True and b['seaResolved'] is False and b['sea'] and b['marek']['interrupted_from'] == 'SEA_CHEST' and b['inc'] == [], b)
     ck('the production Incident registry is empty: no Day 23-25 Incident exists in the game', b['registry'] == {})
     # 1
@@ -332,7 +332,7 @@ with sync_playwright() as p:
     u = o['untouched']
     ck('20 the stored active Campaign State is byte-for-byte what it was: no Incident, morale 6', u['active'] and u['activeInc'] == [] and u['activeVal'] == 6)
     ck('20 nothing live changed: Voyage.persistent, VoyageMorale (value, history, band), the top bar, the log, storage, Day 23 state, flags, handoff status and the live player view', u['live'] and u['persistent'] == [6, []] and u['moraleApi'] == [6, 0, 'cohesive'] and u['logTypes'] == 0 and u['storage'] == [], u)
-    ck('20 the API is five pure functions; [3C.1] the only command that can reach the active state is commitIncident (production registry only); nothing sets, stores or replaces a state', u['api'] == ['function'] * 5 and u['noLiveMutator'] == ['commitIncident'], u['noLiveMutator'])
+    ck('20 the API is five pure functions; [3C.1] the only commands that can reach the active state are commitIncident (production registry only) and, from Phase 4.2, commitDispatch (production task definitions only); nothing sets, stores or replaces a state', u['api'] == ['function'] * 5 and u['noLiveMutator'] == ['commitIncident', 'commitDispatch'], u['noLiveMutator'])
     shown = pg.evaluate("({ scene: Voyage.state.scene, board: !document.getElementById('cb').hidden && document.getElementById('cb').getClientRects().length > 0, text: document.body.innerText })")
     ck('20 Day 24 on screen is the same scenic opening: no Incident, Recovery or task board anywhere a player can read', shown['scene'].startswith('d24_') and not shown['board'] and not any(w in shown['text'].lower() for w in ('incident', 'recovery', 'test_only')), shown['scene'])
     ck('no page errors', not errs, errs)
