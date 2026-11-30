@@ -30,6 +30,7 @@ def go(pg, cond, n=700):
         s = st(pg)
         if s['dlg'] and not s['choice']: pg.evaluate("document.activeElement && document.activeElement.blur()"); pg.keyboard.press('Space')
         elif not s['busy'] and not s['dlg'] and s['hs'] > 0 and pg.evaluate(DB) is None:
+            if cond(): return                                     # the scene came to rest between the check above and this look: it may be the place the caller asked for
             sid = pg.evaluate(SCENE)
             if sid == 'outer_d24_dusk' and pg.query_selector('.hs-back'): pg.wait_for_timeout(250); pg.click('.hs-back')
             elif sid == 'outer_d25_walk_bridge' and pg.query_selector('.hs[data-id="outer_board_d25"]'): pg.wait_for_timeout(250); pg.click('.hs[data-id="outer_board_d25"]')

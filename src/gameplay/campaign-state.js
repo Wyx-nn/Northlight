@@ -148,6 +148,15 @@
      Photography uses no assignment, completes nothing and never touches morale, tasks or the reassignment. */
   const FILM_SHEETS = 10, PHOTO_FIRST_DAY = 23;
   const newPhotography = () => ({ initial: FILM_SHEETS, remaining: FILM_SHEETS, photos: [] });
+  /* Day 23 (before the handoff) has the same ONE inventory, kept where Day 23 keeps what it owns across scenes:
+     `Voyage.persistent.photography` (as Crew Morale is in `persistent.crew_morale` until the handoff). It is written
+     only by a capture; absent = no photograph yet, ten sheets. The handoff copies it ONCE into the Campaign State
+     (fromDay23) and never starts a new supply; from then on persistent is not read or written for photography. */
+  const day23PhotographyOk = p => !!p && typeof p === 'object' && !Array.isArray(p) && p.initial === FILM_SHEETS && Array.isArray(p.photos) && p.remaining === FILM_SHEETS - p.photos.length && p.remaining >= 0
+    && new Set(p.photos.map(x => x && x.id)).size === p.photos.length
+    && p.photos.every((x, i) => !!x && typeof x === 'object' && /^[a-z][a-z0-9_]*$/.test(String(x.id)) && x.day === PHOTO_FIRST_DAY && x.route == null && x.sheet === i + 1);
+  // what Day 23 holds: a copy; a fresh inventory when nothing was captured; null when the record is unreadable
+  const day23Photography = P => { const p = P ? P.photography : undefined; return p === undefined ? newPhotography() : day23PhotographyOk(p) ? JSON.parse(JSON.stringify(p)) : null; };
   const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
   const DEADLINE = { day: 28, time: '07:30', time_basis: 'ST' };   // content/meta.js ui.tl_due "Day 28, 07:30 ST"; meta.voyage.deadlineDay 28
   const mandatoryDay = first => (first == null ? null : first + 2);
@@ -362,6 +371,9 @@
     // which decision used it (the 14:10 revision): day and event stay attached to the flag across days
     st.shared.reassignment.used_source = P.reassignment_used && rev && rev.reassignment_quota_used ? { day: 23, at: '14:10', event: 'revision_decision', kind: rev.kind || null, moved: rev.moved || null, from: rev.from || null, to: rev.to || null, displaced: rev.displaced || null } : null;
     st.shared.morale = { value: P.crew_morale == null ? null : P.crew_morale, events_applied: (P.morale_events || []).slice() };
+    // [Schema 5] Day 23's photographs and the sheets they used come over as they are. An unreadable record is not
+    // replaced by a full pack: the gap is named and the handoff refuses it (handoffCheck).
+    { const ph = day23Photography(P); if (ph) st.shared.photography = ph; else st.gaps.push('DAY23_PHOTOGRAPHY_UNREADABLE'); }
     return st;
   }
 
@@ -458,7 +470,8 @@
         if (new Set(ids).size !== ids.length) bad('photography: one photograph per opportunity');
         ph.photos.forEach((x, i) => { if (!isObj(x) || !/^[a-z][a-z0-9_]*$/.test(String(x.id)) || !Number.isInteger(x.day) || x.day < PHOTO_FIRST_DAY || x.day > DEADLINE.day || (Number.isInteger(st.voyage.day) && x.day > st.voyage.day) || x.sheet !== i + 1
           || (x.route != null && x.route !== st.voyage.route.id)) bad('photography: photo ' + i + ' has no valid provenance'); });
-        if (led.length !== ids.length || led.some(x => !ids.includes(x.id.slice(6)))) bad('photography: every photograph has its transaction, and only those');
+        if (st.transition) { if (led.length !== ids.length || led.some(x => !ids.includes(x.id.slice(6)))) bad('photography: every photograph has its transaction, and only those'); }
+        else if (ph.photos.some(x => isObj(x) && (x.day !== PHOTO_FIRST_DAY || x.route != null))) bad('photography: before the handoff only Day 23 photographs exist');
       } }
     const r = st.shared.reassignment;
     if (typeof r.used !== 'boolean' || r.allowance !== REASSIGNMENT.allowance) bad('reassignment');
@@ -555,6 +568,7 @@
     const sp = settlementProblems(D); if (sp) return sp;               // it has, but the record is incomplete, contradicts itself or is unknown
     if (!isObj(D.route) || !D.route.id || P.route_id !== D.route.id) return no('ROUTE_NOT_COMMITTED');
     if (D.ended !== true) return no('DAY23_ENDING_NOT_COMPLETE');
+    if (!day23Photography(P)) return no('DAY23_PHOTOGRAPHY_INVALID', ['the Day 23 photography record is unreadable: no new film supply is invented']);
     if (!/^d24_/.test(src.scene || '')) return no('NOT_IN_DAY24');     // the player has to be in the Day 24 opening: not on the end card, the recap or the Journal
     return null;
   }
@@ -570,6 +584,8 @@
     // exists yet, so nobody is listed as qualified for one.
     Object.values(st.crew).forEach(c => { c.days['24'] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; });
     st.ledger = [ledgerEntry('handoff:24', 'DAY_HANDOFF', 24)];   // [Schema 4] the handoff is recorded as the first transaction
+    // [Schema 5] a photograph taken on Day 23 keeps its transaction id, so the same opportunity can never be taken again
+    st.shared.photography.photos.forEach(x => st.ledger.push(ledgerEntry('photo:' + x.id, 'PHOTO', x.day)));
     openDay(st, 24);                                              // [Schema 4] Day 24's approved tasks and its entry snapshot
     return st;
   }
@@ -1384,7 +1400,43 @@
   const commitWatch = context => LIVE.watch(context);                               // [4.2] one argument: the name of the 10:30 context
   const commitNoon = choice => LIVE.noon(choice);                                   // [4.2] one argument: KEEP | REASSIGN
   const commitRadio = answers => LIVE.radio(answers == null ? null : answers);      // [4.2] the two answers, or nothing for the silent window
-  const commitPhoto = id => LIVE.photo(id);                                         // [Schema 5] one argument: the opportunity id
+  /* [Schema 5] Before the handoff the photograph is Day 23's: same rules, same answer shape, kept in
+     persistent.photography. It needs a Day 23 scene, an opportunity the content declares for Day 23 with no route, and a
+     sheet. A repeat is ALREADY_APPLIED and uses nothing. */
+  function commitPhotoDay23(id) {
+    const V = window.Voyage, txn = typeof id === 'string' && /^[a-z][a-z0-9_]*$/.test(id) ? 'photo:' + id : null;
+    const out = (status, reason) => { const rec = { transaction: 'PHOTO', id: txn, day: PHOTO_FIRST_DAY, status, reason: reason || null, txn };
+      try { if (V && V.log) V.log.log('campaign_transaction', rec); } catch (e) {}
+      if (status === 'applied') announce({ type: 'PHOTO', day: PHOTO_FIRST_DAY, morale_changed: false });
+      return { ok: status !== 'refused', changed: status === 'applied', status, reason: reason || null, incident: null, morale_changed: false, restored: 0, txn, dispatch: null, errors: [], results: null }; };
+    if (!V || !isObj(V.persistent)) return out('refused', 'NOT_ACTIVE');
+    const defs = livePhotoDefs(), d = txn && Object.prototype.hasOwnProperty.call(defs, id) ? defs[id] : null;
+    if (!d || !photoDefOk(d)) return out('refused', 'UNKNOWN_OPPORTUNITY');
+    const ph = day23Photography(V.persistent); if (!ph) return out('refused', 'INVALID_STATE');
+    if (ph.photos.some(x => x.id === id)) return out('no_change', 'ALREADY_APPLIED');
+    if (d.day !== PHOTO_FIRST_DAY || !/^d23_/.test(String((V.state || {}).scene || ''))) return out('refused', 'NOT_TODAY');
+    if (d.route != null) return out('refused', 'OTHER_ROUTE');
+    if (ph.remaining < 1) return out('refused', 'NO_FILM');
+    ph.photos.push({ id, day: PHOTO_FIRST_DAY, route: null, sheet: ph.photos.length + 1 }); ph.remaining = ph.initial - ph.photos.length;
+    V.persistent.photography = ph;
+    return out('applied', null);
+  }
+  const commitPhoto = id => ACTIVE ? LIVE.photo(id) : commitPhotoDay23(id);        // [Schema 5] one argument: the opportunity id
+  // The one inventory as it stands now, whoever holds it (a copy; null only if Day 23's record is unreadable)
+  const photographyNow = () => ACTIVE ? clone(ACTIVE.shared.photography) : day23Photography((window.Voyage || {}).persistent);
+  // Can this opportunity be taken now? Same answer shape as photoOffer(state, id).
+  function photoOfferNow(id) {
+    if (ACTIVE) return photoOffer(ACTIVE, id, livePhotoDefs());
+    const V = window.Voyage, ph = day23Photography((V || {}).persistent), defs = livePhotoDefs(), d = typeof id === 'string' && Object.prototype.hasOwnProperty.call(defs, id) ? defs[id] : null;
+    const o = { known: !!d && photoDefOk(d), captured: !!ph && ph.photos.some(x => x.id === id), available: false, reason: null, remaining: ph ? ph.remaining : null };
+    if (!ph) return Object.assign(o, { reason: 'INVALID_STATE' });
+    if (!o.known) return Object.assign(o, { reason: 'UNKNOWN_OPPORTUNITY' });
+    if (o.captured) return Object.assign(o, { reason: 'ALREADY_CAPTURED' });
+    if (d.day !== PHOTO_FIRST_DAY || !/^d23_/.test(String(((V || {}).state || {}).scene || ''))) return Object.assign(o, { reason: 'NOT_TODAY' });
+    if (d.route != null) return Object.assign(o, { reason: 'OTHER_ROUTE' });
+    if (ph.remaining < 1) return Object.assign(o, { reason: 'NO_FILM' });
+    return Object.assign(o, { available: true });
+  }
   const commitAdvance = () => LIVE.advance();                                       // [4.2] no argument: the next day, once
   const morale = () => LIVE.morale();                                         // null before the handoff
   /* For tests: the same mechanism around a state of its own (a copy of what is passed in). It has no access to the stored
@@ -1399,7 +1451,7 @@
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
+  window.VoyageCampaign = { commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), photoOfferNow, photography: photographyNow, FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),
     // read-only validation of a candidate record (see recordProblem above): never an installation
     recordProblem: function (record) { return arguments.length === 1 ? recordProblem(record) : { reason: 'NOT_A_RECORD', errors: [] }; } };

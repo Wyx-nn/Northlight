@@ -18,8 +18,9 @@ with sync_playwright() as p:
     def same(k, n):
         n = without_bridge(n)
         if UPDATE or k not in base: base[k] = KEEP(n); return ck(f'{k} baseline ' + ('recorded' if UPDATE else 'was missing: recorded now, nothing compared'), UPDATE, '')
-        diff = [f for f in KEEP(n) if NJ(n[f]) != NJ(base[k].get(f))]
-        ck(f'{k} identical to the recorded baseline (reports, crew statuses, flags, cards, morale, quota, decision)', not diff, [(f, n[f], base[k].get(f)) for f in diff][:2])
+        want = recorded(base[k])   # [11-30] the retired six-film field is not compared (_helpers.py recorded); the file is unchanged
+        diff = [f for f in KEEP(n) if NJ(n[f]) != NJ(want.get(f))]
+        ck(f'{k} identical to the recorded baseline (reports, crew statuses, flags, cards, morale, quota, decision)', not diff, [(f, n[f], want.get(f)) for f in diff][:2])
     for plan, acc in cases:
         k = plan + ('+' if acc else '-')
         try: n = scenario(br, plan, acc)

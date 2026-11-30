@@ -107,7 +107,7 @@ window.VOYAGE_CONTENT = {
         { dialogue: 'opening', mode: 'ambient', hold: true }
       ],
       hotspots: [
-        { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],
+        { id: 'camera', label: 'Sam’s instant camera', kind: 'optional', rect: [1110, 430, 160, 120],
           onClick: [{ inspect: 'camera' }] },
         { id: 'peach_label', label: 'Peach can label', kind: 'optional', rect: [36, 176, 160, 142],
           onClick: [{ inspect: 'peach_label' }] },
@@ -206,7 +206,7 @@ window.VOYAGE_CONTENT = {
         { guide: { id: 'p_door', target: 'wheelhouse_door', soft: true, after: 'explore' } }
       ],
       hotspots: [
-        { id: 'camera', label: 'Yellow disposable camera', kind: 'optional', rect: [1110, 430, 160, 120],
+        { id: 'camera', label: 'Sam’s instant camera', kind: 'optional', rect: [1110, 430, 160, 120],
           onClick: [{ inspect: 'camera' }] },
         { id: 'peach_label', label: 'Peach can label', kind: 'optional', rect: [36, 176, 160, 142],
           onClick: [{ inspect: 'peach_label' }] },
@@ -301,9 +301,9 @@ window.VOYAGE_CONTENT = {
      `lines` play in the dialogue box while the close-up is open; with no lines, a tap closes it. */
   inspects: {
     camera: {
-      title: 'Yellow disposable camera', art: 'camera',
-      alt: 'Masking tape on the back reads: SAM — NO MORE SEAGULLS. Counter shows 6.',
-      lines: [{ who: 'sam', text: 'Six shots left. Saving them for when we finally see the lighthouse.' }]
+      title: 'Sam’s instant camera', art: 'camera',
+      alt: 'Masking tape on the back reads: SAM — NO MORE SEAGULLS.',
+      lines: [{ who: 'sam', text: 'I want to keep one for the day we reach Northlight Research Station.' }]
     },
     peach_label: {
       title: 'Peach can label', art: 'peach',
@@ -358,7 +358,6 @@ window.VOYAGE_CONTENT = {
       committedFlag: 'd11_replay_committed',
       // [V2] One assignment action: Marek. Sam is already on the task (fixed, locked) before the player acts.
       replaySteps: [{ crew: 'MAREK', task: 'PROTECT_CARGO' }],
-      persistent: { sam_film_remaining: 6 },   // moved from the parked Day 22 evening (days.d22); locked at 6 [Day 22 SPEC]
       // Only the two crew members the Day 11 scenes show at work in the forward hold. Role lines as on Day 23.
       crew: [
         { id: 'MAREK', name: 'Marek', role: 'Engineering · repairs · carpentry', color: '#d8664e', assignable: true },

@@ -66,7 +66,7 @@ with sync_playwright() as p:
     NJ = lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False)
     def same(k, n):
         n = without_bridge(n)   # [V3.3 bridge] the new chalk-reference record is not part of the recorded settlement (_helpers.py)
-        want = base.get(k)
+        want = recorded(base.get(k)) if base.get(k) is not None else None   # [11-30] without the retired six-film field (_helpers.py recorded)
         if want is None: return ck(f'{k} has a recorded baseline to compare with', False, 'missing')
         diff = [f for f in set(KEEP(n)) | set(want) if NJ(n.get(f)) != NJ(want.get(f))]
         ck(f'{k} closed and resumed after the 14:10 decision: identical to the recorded baseline (reports, crew statuses, flags, cards, morale, persistent, quota, decision)', not diff, [(f, n.get(f), want.get(f)) for f in diff][:2])

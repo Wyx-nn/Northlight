@@ -17,6 +17,7 @@
 window.VOYAGE_I18N = window.VOYAGE_I18N || {};
 window.VOYAGE_I18N.zh = {
   prompts: {
+    d23_photo_photo_d23_morning_watch: '清晨的甲板',
     d23_tour: '九点开工前，你可以在船上走动，和船员交谈。',
     'd23_tour:door_deck': '去前甲板和 2 号货舱',
     'd23_tour:stairs_mess': '下到餐厅',
@@ -51,7 +52,7 @@ window.VOYAGE_I18N.zh = {
     d23_deck: {
       day: '第 23 天', place: '前甲板', time: '船时 08:30',
       back: '返回驾驶台',
-      hotspots: { horizon: '眺望海平线', hold2_hatch: '2 号货舱舱口 · 检查记录', hold2_below: '下到 2 号货舱', sam_talk: 'Sam' }
+      hotspots: { horizon: '眺望海平线', hold2_hatch: '2 号货舱舱口 · 检查记录', hold2_below: '下到 2 号货舱', sam_talk: 'Sam', d23_spot_morning_watch: '拍照 · 清晨的甲板' }
     },
     // d24_outer / d24_inner: content/route-outer.zh.js and content/route-inner.zh.js
     d23_hold2: {
@@ -82,6 +83,13 @@ window.VOYAGE_I18N.zh = {
 
   dialogues: {
     obs_horizon: [{ text: '灰色的海一直铺到天边。眼前看不出明天会怎样。' }],
+    d23_photo_morning_watch: [
+      { choice: {
+          take: { text: '拍一张留念（共用相纸余 {{sharedFilmRemaining}} 张）' },
+          no_film: { text: '相纸已用完（静静看一会儿）' },
+          skip: { text: '先不拍，返回甲板' }
+        } }
+    ],
     obs_h2_racks: [{ text: '过道两侧的仪器箱都用绑带固定在货架上。' }],
     obs_h2_supports: [{ text: '支架和固定件都在这儿。牢不牢靠，光看一眼还说不准。' }],
     obs_h2_pouch: [{ text: '放货舱文件的袋子。检查记录挂在上面的舱口。' }],
@@ -122,7 +130,11 @@ window.VOYAGE_I18N.zh = {
           knock: { text: 'Jonas 说的敲击声，你怎么看？', then: [
             { text: '前面、甲板下面？那要么是我的货架，要么是锚链。锚链舱就在 2 号货舱正前方。' },
             { text: '在上面我说不准是哪一个。' }] },
-          camera: { text: '那卷胶卷还留着呢？', then: [{ text: '还剩六张。我要留着拍灯塔。' }] }
+          camera: { text: '说说你的相机……', then: [
+            { text: '船长，我把即时成像相机带来了。剩下的航程我们一共有十张相纸，一起用。' },
+            { text: '要是看到什么值得留念的，就拍张照片吧。每张照片用掉一张相纸。' },
+            { text: '拍好的照片可以贴在餐厅里。等这趟航程结束，也能留下一些回忆。' }] },
+          camera_left: { text: '相纸还剩多少？', then: [{ text: '船长，十张相纸还剩 {{sharedFilmRemaining}} 张。每张照片用掉一张。' }] }
         } }
     ],
     ask_marek: [
@@ -336,7 +348,7 @@ window.VOYAGE_I18N.zh = {
           receipt: { label: '接收时间', note: '这份传真没有写明是什么时候在船上收到的。' }
         }
       } },
-    NOTE_CAMERA: { heading: 'Sam 的相机', text: 'SAM——不许再拍海鸥了。\n计数器上还是 6。' },
+    NOTE_CAMERA: { heading: 'Sam 的相机', text: 'SAM——不许再拍海鸥了。\nSam 的即时成像相机，就放在电台旁边。' },
     NOTE_PEACH: { heading: '黄桃罐头标签', text: '到达北纬 62° 之前禁止开启。不得用于偿还扑克赌债。\n新添的铅笔字：20:00 越过北纬 62°。20:30 罐头已空。 — M.' },
 
     EV_WX_CLAIRE: { heading: '气压记录 · 第 23 天 · Claire',
@@ -822,7 +834,7 @@ window.VOYAGE_I18N.zh = {
       EV_HOLD2_TAG: '2 号货舱检查记录', 'ask_sam:hold2': 'Sam 谈 2 号货舱',
       'ask_marek:strainers': 'Marek 谈主机的活儿', rules: '打开了规则',
       NOTE_CAMERA: 'Sam 的相机', NOTE_PEACH: '黄桃罐头标签',
-      'ask_claire:jonas': 'Claire 谈 Jonas', 'ask_sam:camera': 'Sam 的胶卷', 'ask_marek:peaches': 'Marek 的黄桃',
+      'ask_claire:jonas': 'Claire 谈 Jonas', 'ask_sam:camera': 'Sam 谈共用相机', 'ask_marek:peaches': 'Marek 的黄桃',
 
     },
     itemNotes: { EV_OLD_FAX: '已过期，其他海区' },

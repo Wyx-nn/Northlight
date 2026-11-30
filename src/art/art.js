@@ -156,7 +156,7 @@ window.VOYAGE_ART = (function () {
       s += `<path d="M1100,768 L1100,780 L1088,780 Z" fill="#b9b5a9"/>`;
       s += `<rect x="1040" y="698" width="22" height="10" fill="#d8cfa6" opacity=".85"/></g>`;
     }
-    // Yellow disposable camera, on the console by the radio
+    // Sam's camera, on the console by the radio (provisional prop)
     s += `<ellipse cx="1190" cy="510" rx="48" ry="7" fill="#11181c" opacity=".5"/>`;
     s += `<rect x="1148" y="464" width="86" height="44" rx="6" fill="#f0c02e"/><rect x="1148" y="492" width="86" height="16" rx="3" fill="#2a2a2a"/>`;
     s += `<circle cx="1176" cy="484" r="11" fill="#353535" stroke="#151515" stroke-width="3"/><circle cx="1176" cy="484" r="4" fill="#6f8794"/>`;
@@ -874,7 +874,7 @@ window.VOYAGE_ART = (function () {
   /* ── Close-up views (800 × 500) ──────────────────────────────────────── */
   const inspect = {
     camera() {
-      // Back of a yellow disposable camera
+      // Back of Sam's camera (PROVISIONAL: drawn before it became an instant camera; final art outstanding)
       let s = `<rect width="800" height="500" fill="#2f3d44"/><rect y="400" width="800" height="100" fill="#3b4a51"/>`;
       s += `<ellipse cx="400" cy="402" rx="250" ry="16" fill="#11181c" opacity=".5"/>`;
       s += `<rect x="170" y="120" width="460" height="270" rx="26" fill="#f0c02e"/>`;
@@ -882,7 +882,7 @@ window.VOYAGE_ART = (function () {
       s += `<rect x="232" y="150" width="70" height="48" rx="6" fill="#1b1f21" stroke="#111" stroke-width="4"/><rect x="242" y="160" width="50" height="28" rx="3" fill="#3d4a52"/>`;
       s += `<rect x="520" y="94" width="78" height="30" rx="8" fill="#2a2a2a"/>`;
       for (let i = 0; i < 7; i++) s += `<line x1="${528 + i * 10}" y1="98" x2="${528 + i * 10}" y2="120" stroke="#454545" stroke-width="3"/>`;
-      s += `<circle cx="556" cy="176" r="30" fill="#1b1f21" stroke="#111" stroke-width="4"/><text x="556" y="190" font-family="${MONO}" font-size="38" fill="#f2f2ec" text-anchor="middle">6</text>`;
+      s += `<circle cx="556" cy="176" r="30" fill="#1b1f21" stroke="#111" stroke-width="4"/>`;   // [Schema 5] no number on the prop: the film count is the shared inventory's, never the picture's
       s += `<path d="M584,156 l10,-6" stroke="#f2f2ec" stroke-width="3"/>`;
       s += `<g transform="rotate(-3 400 272)"><rect x="206" y="236" width="388" height="72" fill="#e7dbb0" opacity=".96"/><path d="M206,236 l-6,8 l6,8 l-6,8 l6,8 l-6,8 l6,8 l-6,8 l6,8 M594,236 l6,8 l-6,8 l6,8 l-6,8 l6,8 l-6,8 l6,8 l-6,8" stroke="#e7dbb0" stroke-width="3" fill="none"/>
         <text x="400" y="284" font-family="${hand()}" font-size="${LANG === 'zh' ? 26 : 28}" font-weight="700" fill="#2e2b28" text-anchor="middle">${T('camera_tape', 'SAM — NO MORE SEAGULLS')}</text></g>`;

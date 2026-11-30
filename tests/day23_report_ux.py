@@ -48,7 +48,7 @@ def to_revise(pg):
 def move_marek(pg): pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(300)
 def settle(pg): until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(400); return { 'flags': pg.evaluate(FLAGS), 'cards': pg.evaluate("VoyageCards.snapshot().map(c => c.id)"), 'persistent': pg.evaluate("Voyage.persistent"), 'decision': pg.evaluate(DEC) }
 # [V3.3 bridge] the chalk-reference record is filed after the 14:00 report; it is not part of the recorded settlement (_helpers.py)
-SAME = lambda got0, key: (lambda got: all(json.dumps(got[f], sort_keys=True) == json.dumps(BASE[key][f], sort_keys=True) for f in ('flags', 'cards', 'persistent')) and [{k: v for k, v in d.items() if k != 'lang'} for d in got['decision']] == [{k: v for k, v in d.items() if k != 'lang'} for d in BASE[key]['decision']])(without_bridge(got0))
+SAME = lambda got0, key: (lambda got: all(json.dumps(got[f], sort_keys=True) == json.dumps(recorded(BASE[key])[f], sort_keys=True) for f in ('flags', 'cards', 'persistent')) and [{k: v for k, v in d.items() if k != 'lang'} for d in got['decision']] == [{k: v for k, v in d.items() if k != 'lang'} for d in BASE[key]['decision']])(without_bridge(got0))
 with sync_playwright() as p:
     br = p.chromium.launch()
     # ── A · Sam alone found the loose support; Marek on the sea-chest ─────────────────────────────────
@@ -160,7 +160,7 @@ with sync_playwright() as p:
     to_revise(pg); move_marek(pg); m = snap(pg)
     ck('Z2 [zh] 14:10 page: heading, two columns, allowance line, proposal marks', m['title'] == '重新考虑人员安排' and [c['h'] for c in m['cons']] == ['调 Marek', '保持原计划'] and m['rule'] == '这是第 23–24 天唯一的一次改派机会。' and m['quota'] == 'quota_a' and m['draft'][0][1] == '尚未确认' and m['cards']['SEA_CHEST']['status'] == '确认后：将被中断' and m['cards']['SEA_CHEST']['slots'] == ['确认后空出'] and m['recsH'] == '可查阅的记录', (m['title'], m['cons'], m['rule'], m['draft']))
     pg.click('#cb [data-act="confirm"]'); pg.wait_for_timeout(300); got = settle(pg)
-    ck('Z3 [zh] confirming gives the same settled result as English (flags, cards, persistent)', all(json.dumps(without_bridge(got)[f], sort_keys=True) == json.dumps(BASE['A+'][f], sort_keys=True) for f in ('flags', 'cards', 'persistent')), got['flags'])
+    ck('Z3 [zh] confirming gives the same settled result as English (flags, cards, persistent)', all(json.dumps(without_bridge(got)[f], sort_keys=True) == json.dumps(recorded(BASE['A+'])[f], sort_keys=True) for f in ('flags', 'cards', 'persistent')), got['flags'])
     ck('Z no page errors', not pg.errs, pg.errs); cx.close()
     br.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

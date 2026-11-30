@@ -79,6 +79,14 @@ import re as _re
 BRIDGE_REF = 'EV_D23_H2_CRATE_REFERENCE'
 _REF_LINK = _re.compile(r' (?:Hold 2 crate position mark(?: Evidence card · Hold 2 · Day 23 · Sam)?(?: NEW)?|2 号货舱箱位标记(?: 证据卡 · 2 号货舱 · 第 23 天 · Sam)?(?: 新)?)')
 _REF_COUNT = _re.compile(r'^(Today’s Work Records & Log|今天的工作 记录与日志) (\d+) ')
+# [Shared photography, 11-30] The six-film setting was retired: `persistent.sam_film_remaining: 6` no longer exists
+# in the game. The protected baseline was recorded with it and stays byte-identical on disk; for the comparison the
+# RECORDED side is read without that one retired field (only when it is exactly the recorded 6). The live side is not
+# touched: a build that still produced the field would differ and fail. Every other field is compared as before.
+def recorded(entry):
+    p = (entry or {}).get('persistent')
+    if not isinstance(p, dict) or p.get('sam_film_remaining') != 6: return entry
+    o = dict(entry); o['persistent'] = {k: v for k, v in p.items() if k != 'sam_film_remaining'}; return o
 def without_bridge(n):
     if BRIDGE_REF not in (n.get('cards') or []): return n
     o = dict(n); o['cards'] = [c for c in n['cards'] if c != BRIDGE_REF]; o['flags'] = {f: v for f, v in n['flags'].items() if f != 'seen_' + BRIDGE_REF}

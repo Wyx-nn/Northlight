@@ -53,7 +53,7 @@ with sync_playwright() as p:
         # ── Foredeck
         hs(pg, 'door_deck'); pg.wait_for_timeout(2200); s = idle(pg)
         ck(f'[{L}] Foredeck opens from the wheelhouse door', s['scene'] == 'd23_deck', s)
-        ck(f'[{L}] Foredeck hotspots: horizon, hatch record, go below, Sam (no Marek)', sorted(s['hs']) == ['hold2_below', 'hold2_hatch', 'horizon', 'sam_talk'], s['hs'])
+        ck(f'[{L}] Foredeck hotspots: horizon, hatch record, go below, Sam (no Marek); [photography 11-30] plus the one optional photo spot, "The Morning Watch"', sorted(s['hs']) == ['d23_spot_morning_watch', 'hold2_below', 'hold2_hatch', 'horizon', 'sam_talk'], s['hs'])
         acts = pg.evaluate("[...document.querySelectorAll('#actors .actor:not(.is-hidden) .actor-name')].map(a => a.textContent.toLowerCase())")
         ck(f'[{L}] Sam on the foredeck, Marek absent', any('sam' in a for a in acts) and not any('marek' in a for a in acts), acts)
         print('   labels', s['labels'])

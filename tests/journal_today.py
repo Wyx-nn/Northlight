@@ -1,0 +1,65 @@
+"""The Journal's "Today's Work" tab on Days 24–25 (instruction 2026-11-30: it used to open Day 23's page).
+
+ONE VOYAGE, PLAYED: on Day 23 the tab is Day 23's own (no Campaign page exists yet). After the handoff the tab shows
+the CURRENT day of the Campaign State, for reading only:
+  Day 24 before the dispatch (the work on offer, nobody on it); after the dispatch (the confirmed assignment, in
+  progress; no control, no second dispatch, the ledger untouched); after the settlement (the results actually filed);
+  Day 25 before and after its day (Day 25's tasks, not Day 24's or Day 23's); in Chinese as well.
+  The Records tab keeps the chronological records of all days (newest day first, Day 23 still there).
+Screenshots: tests/.out/journal_today/. Not covered: the inner route (scenic preview only), phones, real screens."""
+import json, pathlib, shutil, tempfile
+from playwright.sync_api import sync_playwright
+HERE = pathlib.Path(__file__).parent
+_p = (HERE / 'photography.py').read_text(encoding='utf-8'); exec(_p[_p.index('_s3 = '):_p.index('\nwith sync_playwright() as p:')])
+R = []
+SHOTS = OUT / 'journal_today'; SHOTS.mkdir(parents=True, exist_ok=True)
+WORK = """(() => { const s = document.getElementById('cb-journal'), tab = s.querySelector('[data-jtab="work"]'); if (!tab.classList.contains('is-on')) tab.click();
+  const p = s.querySelector('.jb-paper'), ph = p.querySelector('[data-jw-phase]');
+  return { on: s.querySelector('.jb-tab.is-on').dataset.jtab, title: (p.querySelector('h1') || {}).innerText, phase: ph ? ph.dataset.jwPhase : null, day: ph ? ph.dataset.jwDay : null, sub: ph ? ph.innerText.trim() : null,
+    tasks: [...p.querySelectorAll('[data-jw-task]')].map(n => [n.dataset.jwTask, n.innerText.replace(/\\s+/g, ' ').trim()]), crew: [...p.querySelectorAll('[data-jw-crew]')].map(n => [n.dataset.jwCrew, n.innerText.replace(/\\s+/g, ' ').trim()]),
+    noon: (p.querySelector('[data-jw-noon]') || { dataset: {} }).dataset.jwNoon || null, controls: p.querySelectorAll('button, input, select, [data-crew], .cb-slot, [data-act]').length, d23page: !!p.querySelector('.cb-crewbar'), text: p.innerText.replace(/\\s+/g, ' ').trim() }; })()"""
+def work(pg): pg.evaluate("VoyageDays.openJournal('hud')"); pg.wait_for_timeout(450); o = pg.evaluate(WORK); pg.wait_for_timeout(300); return o
+def records(pg): pg.click('#cb-journal [data-jtab="records"]'); pg.wait_for_timeout(400); return pg.evaluate("({ groups: [...document.querySelectorAll('#cb-journal .jr-day')].map(n => n.innerText.trim()), rows: [...document.querySelectorAll('#cb-journal .jr-row')].map(b => b.dataset.jrec) })")
+def jclose(pg): pg.keyboard.press('Escape'); pg.wait_for_function("document.getElementById('cb-journal').hidden", timeout=8000); pg.wait_for_timeout(300)
+LED = f"{K}.active().ledger.map(e => e.id)"
+T = lambda o: [x[0] for x in o['tasks']]
+def row(o, task): return next((x[1] for x in o['tasks'] if x[0] == task), '')
+def who(o, crew): return next((x[1] for x in o['crew'] if x[0] == crew), '')
+
+with sync_playwright() as p:
+    prof = tempfile.mkdtemp(prefix='northlight-jt-')
+    cx = p.chromium.launch_persistent_context(prof, viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); cx.add_init_script(FAULT)
+    put(cx, {}, {'voyage.d23.world': json.dumps({'mode': 'fixed', 'seed': '12345', 'hold2': 'LATENT_SLACK'})})
+    pg = page(cx); prologue_to_day23(pg)
+    ck('1 Day 23: there is no Campaign page before the handoff (the tab stays Day 23’s own, as before)', pg.evaluate("VoyageJournalExt.work()") is None)
+    day23(pg, 'C', False, 'OUTER_PELAGIC'); saved_cp(pg, 'd24_outer_open'); at_rest(pg, 'outer_d24_walk_bridge'); led0 = pg.evaluate(LED)
+    a = work(pg); shot(pg, '01_d24_before_dispatch'); r0 = records(pg); jclose(pg)
+    ck('2 Day 24, before the dispatch: the tab is "Today’s Work · Day 24", not Day 23’s page. It lists the work on offer today, nobody on it, and says the plan is made at the chart table',
+       a['on'] == 'work' and a['title'] == 'Today’s Work · Day 24' and a['phase'] == 'pre' and a['day'] == '24' and not a['d23page'] and T(a) == ['HOLD2', 'SEA_CHEST', 'O24-ETA', 'D24-SWELL'] and all('not planned yet' in x[1] for x in a['tasks']) and 'chart table' in a['sub'] and 'Weather' not in a['text'], a)
+    ck('2 it is for reading only: no button, slot or crew card in the page; the board did not open; nothing was dispatched (ledger unchanged)', a['controls'] == 0 and pg.evaluate(DB) is None and pg.evaluate(LED) == led0 and pg.evaluate(SCENE) == 'outer_d24_walk_bridge', (a['controls'], pg.evaluate(DB)))
+    ck('2 the Records tab is unchanged: Day 23’s records are all there, newest day first (Day 24 has filed nothing yet)', r0['groups'][0].startswith('Day 23') and len(r0['rows']) > 3, r0['groups'])
+    pg.click('.hs[data-id="outer_board_d24"]'); board(pg); assign(pg, 'MAREK', 'HOLD2'); pg.click('#db [data-act="confirm"]'); pg.wait_for_function(f"{K}.active().ledger.some(e => e.id === 'd24:dispatch:morning')", timeout=20000)
+    pg.wait_for_function("document.getElementById('db').hidden", timeout=20000); pg.wait_for_timeout(600); led1 = pg.evaluate(LED)
+    b = work(pg); shot(pg, '02_d24_after_dispatch'); rb = records(pg); again = pg.evaluate(f"(() => {{ const r = {K}.commitDispatch('morning', {{ assignments: [{{ crew: 'SAM', task: 'HOLD2' }}] }}); return [r.status, r.reason]; }})()"); jclose(pg)
+    ck('3 Day 24, after the dispatch: the confirmed assignment is shown (Marek on Hold 2, in progress; the others in Reserve); the tasks nobody took say so',
+       b['phase'] == 'sent' and b['day'] == '24' and 'Marek' in row(b, 'HOLD2') and 'in progress' in row(b, 'HOLD2') and 'not assigned today' in row(b, 'SEA_CHEST') and 'Hold 2' in who(b, 'MAREK') and 'Reserve' in who(b, 'SAM') and 'Dispatched at 09:00' in b['sub'], b)
+    ck('3 after the dispatch the Journal does not reopen the board or offer a second dispatch: no control in the page, the board stays closed, the ledger is the same, and a second dispatch is ALREADY_APPLIED',
+       b['controls'] == 0 and pg.evaluate(DB) is None and pg.evaluate(LED) == led1 and again == ['no_change', 'ALREADY_APPLIED'] and led1[-1] == 'd24:dispatch:morning' or (b['controls'] == 0 and again == ['no_change', 'ALREADY_APPLIED'] and 'd24:dispatch:morning' in led1), (b['controls'], again, led1))
+    ck('3 Records after the dispatch: Day 24 comes first with its confirmed dispatch, Day 23 follows', rb['groups'][0].startswith('Day 24') and rb['groups'][1].startswith('Day 23') and 'c24:dispatch' in rb['rows'], rb['groups'])
+    scene(pg, 'outer_d24_results'); board(pg, 'report_end'); pg.click('#db [data-act="go"]'); at_rest(pg, 'outer_d24_dusk'); res = camp(pg)['daylog']['24']['results']
+    c = work(pg); shot(pg, '03_d24_after_settlement'); jclose(pg)
+    ck('4 Day 24, after the settlement: the page shows the results actually filed for each task worked (outcome and time from the day log), nothing else',
+       c['phase'] == 'done' and len(res) >= 1 and all((('completed' if r['outcome'] == 'RESOLVED' else 'still open' if r['outcome'] == 'OPEN' else 'done') in row(c, r['task'])) and r['time'] in row(c, r['task']) for r in res) and 'in progress' not in row(c, 'HOLD2') and c['controls'] == 0, (c, res))
+    pg.click('.hs-back'); scene(pg, 'outer_d25_morning'); saved_cp(pg, 'outer_d25_open'); at_rest(pg, 'outer_d25_walk_bridge')
+    d = work(pg); shot(pg, '04_d25_before_dispatch'); r1 = records(pg); jclose(pg); view = pg.evaluate(f"VoyageTasks.planningView({K}.active()).work.map(w => w.task_id)")
+    ck('5 Day 25, before the dispatch: "Today’s Work · Day 25" lists Day 25’s work (what the board offers today), nobody on it; yesterday’s assignment and results are not shown as today’s',
+       d['title'] == 'Today’s Work · Day 25' and d['phase'] == 'pre' and d['day'] == '25' and T(d) == view and 'O25-RECV' in T(d) and 'D24-SWELL' not in T(d) and all('not planned yet' in x[1] for x in d['tasks']) and 'Marek' not in ' '.join(x[1] for x in d['tasks']) and d['controls'] == 0, (d, view))
+    ck('5 Records on the Day 25 morning: Day 24 with its dispatch and results, then Day 23 (Day 25 has filed nothing yet)', [g[:6] for g in r1['groups']][:2] == ['Day 24', 'Day 23'] and len([x for x in r1['rows'] if x.startswith('c24:')]) >= 2, r1['groups'])
+    pg.click('.hs[data-id="outer_board_d25"]'); board(pg); pg.click('#db [data-act="confirm"]'); scene(pg, 'outer_d25_results'); board(pg, 'report_end'); pg.click('#db [data-act="go"]'); at_rest(pg, 'outer_d25_evening_bridge')
+    res25 = camp(pg)['daylog']['25']; e = work(pg); shot(pg, '05_d25_after_settlement'); jclose(pg)
+    ck('6 Day 25, after its day: the mandatory assignment that was confirmed and the results filed on Day 25', e['phase'] == 'done' and e['day'] == '25' and all(r['task'] in T(e) and r['time'] in row(e, r['task']) for r in res25['results']) and len(res25['results']) >= 1 and all(crewn in row(e, x['task']) for x in res25['dispatch']['assignments'] for crewn in [x['crew'].title()]) and e['controls'] == 0, (e, res25['dispatch']))
+    pg.evaluate("location.hash = '#zh'"); pg.wait_for_timeout(900); z = work(pg); shot(pg, '06_d25_zh'); jclose(pg)
+    ck('6 in Chinese the same page: "今天的工作 · 第 25 天", the same tasks, no English label left in the fixed texts', z['title'] == '今天的工作 · 第 25 天' and T(z) == T(e) and z['phase'] == 'done' and '已派工' in z['sub'] and 'Dispatched' not in z['text'] and 'Crew today' not in z['text'], z)
+    ck('no page error', not pg.errs, pg.errs)
+    cx.close(); shutil.rmtree(prof, ignore_errors=True)
+print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

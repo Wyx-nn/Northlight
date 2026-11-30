@@ -1976,6 +1976,10 @@
     return `<h2 class="jb-h">${esc(t('crew_h'))}</h2><p class="jb-sub">${esc(t('work_ro'))}</p><section class="cb-crewbar is-ro">${cards}</section>${off.length && UI.off_line ? '' : ''}`;
   }
   function workRoHtml() {
+    // [4.2] After the handoff "Today's Work" is the current day of the Campaign State (dayflow.js builds the page from
+    // the player's view; read-only, no control in it). Day 23's page below is only for Day 23.
+    const x = EXT(), w = x && x.work ? x.work() : null;
+    if (w) return `<section class="jb-left"><div class="jb-headrow"><div><h1 id="cb-journal-title" tabindex="-1">${esc(w.title)}</h1></div></div>${w.left}</section><section class="jb-right">${w.right}</section>`;
     return withDay('d23', () => `<section class="jb-left"><div class="jb-headrow"><div><h1 id="cb-journal-title" tabindex="-1">${esc(t('tab_work'))}</h1></div></div>
       <ul class="jr-work">${openTasks().map(task => `<li><b>${esc(taskF(task.id, 'title'))}</b><span>${D.assign[task.id].length ? esc(nameList(D.assign[task.id])) : esc(t('no_one_yet'))}${D.committed ? ' · ' + esc(taskStatus(task.id, D.status[task.id])) : ''}</span></li>`).join('')}</ul></section><section class="jb-right">${crewRoHtml()}</section>`);
   }

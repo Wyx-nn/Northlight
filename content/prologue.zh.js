@@ -30,7 +30,7 @@ window.VOYAGE_I18N.zh = {
     d22_wheelhouse: {
       day: '第 22 天', place: '驾驶台', time: '早晨',
       title: { kicker: '1998 年 7 月，北方海域。', text: '第 22 天', sub: 'Cormorant 号' },
-      hotspots: { camera: '黄色一次性相机', peach_label: '黄桃罐头标签', logbook: '船长手记' }
+      hotspots: { camera: 'Sam 的即时成像相机', peach_label: '黄桃罐头标签', logbook: '船长手记' }
     },
     d22_logbook: {
       day: '第 22 天', place: '船长日志',
@@ -48,7 +48,7 @@ window.VOYAGE_I18N.zh = {
     d22_wheelhouse_return: {
       day: '第 22 天', place: '驾驶台', time: '早晨',
       title: { text: '回到第 22 天', sub: '驾驶台' },
-      hotspots: { camera: '黄色一次性相机', peach_label: '黄桃罐头标签', sam_checks: 'Sam 的检查记录板 · 4 号货箱', wheelhouse_door: '驾驶台的门 · 走到甲板上' }
+      hotspots: { camera: 'Sam 的即时成像相机', peach_label: '黄桃罐头标签', sam_checks: 'Sam 的检查记录板 · 4 号货箱', wheelhouse_door: '驾驶台的门 · 走到甲板上' }
     },
     d22_deck: {
       day: '第 22 天', place: '驾驶台外', time: '早晨'
@@ -90,9 +90,9 @@ window.VOYAGE_I18N.zh = {
 
   inspects: {
     camera: {
-      title: '黄色一次性相机',
-      alt: '相机背面的胶带上写着：SAM——不许再拍海鸥了。胶卷计数器：6。',
-      lines: [{ text: '只剩六张了。我准备留到终于看见灯塔的时候再拍。' }]
+      title: 'Sam 的即时成像相机',
+      alt: '相机背面的胶带上写着：SAM——不许再拍海鸥了。',
+      lines: [{ text: '我想留一张，等我们到 Northlight 研究站那天再拍。' }]
     },
     peach_label: {
       title: '黄桃罐头标签',

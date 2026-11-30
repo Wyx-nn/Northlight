@@ -51,6 +51,8 @@ window.VOYAGE_CONTENT = {
   /* ── § GUIDANCE PROMPTS (onboarding text, not story) ─────────────────────────────────────────────── */
   /* Contextual guidance (onboarding UI, not story). */
   prompts: {
+    // [Schema 5] photo caption on the Mess wall (dayflow: the prompt ending in `_photo_<opportunity id>`)
+    d23_photo_photo_d23_morning_watch: 'The Morning Watch',
     d23_tour: 'Before work starts at nine, you can move around the ship and talk to the crew.',
     'd23_tour:door_deck': 'Out to the foredeck and Hold 2',
     'd23_tour:stairs_mess': 'Down to the mess',
@@ -195,6 +197,10 @@ window.VOYAGE_CONTENT = {
           onClick: [{ gaze: { id: 'horizon', rect: [300, 300, 1000, 240], dialogue: 'obs_horizon' } }] },
         { id: 'hold2_hatch', label: 'Hold 2 hatch · inspection record', kind: 'optional', rect: [650, 756, 300, 138], shipMotion: true,
           onClick: [{ note: 'EV_HOLD2_TAG' }, { evidence: 'EV_HOLD2_TAG' }] },
+        // [Schema 5 · shared photography] The one Day 23 photo opportunity ("The Morning Watch"), before the routes part.
+        // Optional; the player's own choice in the dialogue is the only thing that uses a sheet. Gone once taken.
+        { id: 'd23_spot_morning_watch', label: 'Photograph · The Morning Watch', kind: 'optional', when: '!state:photo.photo_d23_morning_watch', rect: [1300, 330, 250, 230],
+          onClick: [{ dialogue: 'd23_photo_morning_watch' }] },
         { id: 'hold2_below', label: 'Go below to Hold 2', kind: 'optional', rect: [428, 792, 156, 176], shipMotion: true,
           onClick: [{ goto: 'd23_hold2', transition: 'down' }] },
         { id: 'sam_talk', label: 'Sam', kind: 'optional', actor: 'sam', rect: [-14, -4, 228, 408],
@@ -385,6 +391,12 @@ window.VOYAGE_CONTENT = {
   },
 
   /* ── § DIALOGUES (in story order; each voiced line carries its clip id) ──────────────────────────── */
+  /* [Schema 5] Photography opportunities of the shared days (before the routes part): { day, route: null }. The
+     inventory and the rules are in campaign-state.js; this only declares that the opportunity exists. */
+  photos: {
+    photo_d23_morning_watch: { day: 23, route: null }
+  },
+
   dialogues: {
     /* ── DIALOGUE · 08:00 briefing ─────────────────────────────────────────────────────────────────── */
     /* 08:00 briefing [CONFIRMED: six topics, mandatory; wording PROVISIONAL].
@@ -437,6 +449,14 @@ window.VOYAGE_CONTENT = {
     /* Sam's and Marek's answers about the knocking keep both sources open. */
     // [V2.3 environments] One-line observations (ambient, narration). No knowledge beyond what the eye gets from the spot.
     obs_horizon: [{ text: 'Grey water all the way to the horizon. Nothing out there says what tomorrow will bring.' }],
+    // [Schema 5] Day 23 photo spot: "Take a Photo" is the only thing that uses a sheet (one, once).
+    d23_photo_morning_watch: [
+      { id: 'd23_photo_morning_watch_choice', kind: 'required', choice: [
+          { id: 'take', when: ['state:canphoto.photo_d23_morning_watch'], text: 'Take a Photo (Shared film left: {{sharedFilmRemaining}})', do: [{ dayPhoto: 'photo_d23_morning_watch' }] },
+          { id: 'no_film', when: ['state:film=0', '!state:photo.photo_d23_morning_watch'], text: 'Out of Film (Take a moment to look)' },
+          { id: 'skip', text: 'Skip Photo, Return to Deck' }
+        ] }
+    ],
     obs_h2_racks: [{ text: 'Instrument crates are strapped to racks on both sides of the aisle.' }],
     obs_h2_supports: [{ text: 'The supports and fittings are all here. A glance won’t tell you how secure they are.' }],
     obs_h2_pouch: [{ text: 'A pouch for the hold’s paperwork. The inspection record hangs up at the hatch.' }],
@@ -452,8 +472,15 @@ window.VOYAGE_CONTENT = {
             then: [
               { who: 'sam', text: 'Forward and below deck? That’s either my racks or the anchor chain. The chain locker is right in front of Hold 2.' },
               { who: 'sam', text: 'I can’t tell you which from up here.' }] },
-          { id: 'camera', text: 'Still saving that film?',
-            then: [{ who: 'sam', text: 'Six shots left. I’m saving them for the lighthouse.' }] }
+          // [Schema 5] Sam introduces the shared camera (approved wording 11-30). Optional. It uses no film. The
+          // ten-sheet statement is true only before any capture; after one, the live count is read instead.
+          { id: 'camera', when: ['!state:photoday.23'], text: 'About your camera…',
+            then: [
+              { who: 'sam', text: 'I’ve brought the instant camera along, Captain. We’ve got ten sheets for the rest of the voyage, and we’re sharing them.' },
+              { who: 'sam', text: 'If you see something worth keeping, look for a chance to take a photograph. One picture, one sheet.' },
+              { who: 'sam', text: 'We can put the photographs up in the mess. It’ll be nice to have something to remember this voyage by.' }] },
+          { id: 'camera_left', when: ['state:photoday.23'], text: 'How much film is left?',
+            then: [{ who: 'sam', text: '{{sharedFilmRemaining}} of the ten sheets left, Captain. One picture, one sheet.' }] }
         ] }
     ],
     ask_marek: [
@@ -705,7 +732,7 @@ window.VOYAGE_CONTENT = {
         ]
       } },
     NOTE_CAMERA: { style: 'pencil', heading: 'Sam’s camera',
-      text: 'SAM — NO MORE SEAGULLS.\nThe counter still shows 6.' },
+      text: 'SAM — NO MORE SEAGULLS.\nSam’s instant camera, kept by the radio.' },
     NOTE_PEACH: { style: 'pencil', heading: 'Peach can label',
       text: 'LOCKED UNTIL 62° NORTH. NO POKER DEBTS.\nNew, in pencil: CROSSED 62° N AT 20:00. CAN EMPTY BY 20:30. — M.' },
 
@@ -848,7 +875,7 @@ window.VOYAGE_CONTENT = {
     ],
     // Character and atmosphere details, not instrumental to the decision (facilitator view only).
     atmosphere: [{ doc: 'NOTE_CAMERA', label: 'Sam’s camera' }, { doc: 'NOTE_PEACH', label: 'Peach can label' },
-      { talk: 'ask_claire:jonas', label: 'Claire on Jonas' }, { talk: 'ask_sam:camera', label: 'Sam’s film' }, { talk: 'ask_marek:peaches', label: 'Marek’s peaches' }],
+      { talk: 'ask_claire:jonas', label: 'Claire on Jonas' }, { talk: 'ask_sam:camera', label: 'Sam on the shared camera' }, { talk: 'ask_marek:peaches', label: 'Marek’s peaches' }],
 
 
     /* ── BOARD · evidence cards (ids, titles, where found) ─────────────────────────────────────────── */

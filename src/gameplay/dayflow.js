@@ -107,18 +107,22 @@
     saw: (v, a) => !!(result(v, a[0]) && (result(v, a[0]).observed || []).length),
     commit: (v, a) => (v.commitments || []).some(c => c.id === a[0]),
     // [Schema 5] shared photography: the one inventory and the photographs actually taken
+    // (these five also answer on Day 23, before a Campaign State exists: the inventory is one, whoever holds it)
     film: v => String((v.photography || {}).remaining), filmband: v => { const n = (v.photography || {}).remaining; return n >= 6 ? 'SIX_PLUS' : n >= 2 ? 'TWO_TO_FIVE' : n === 1 ? 'ONE' : 'NONE'; },
     photo: (v, a) => ((v.photography || {}).photos || []).some(x => x.id === a[0]),
     photoday: (v, a) => ((v.photography || {}).photos || []).some(x => String(x.day) === a[0]),
-    canphoto: (v, a) => K.photoOffer(K.active(), a[0]).available === true
+    canphoto: (v, a) => K.photoOfferNow(a[0]).available === true
   };
   /* `playable`: a Campaign State is active (the handoff succeeded: nobody jumped straight into Day 24) and it is a normal
      game: a legacy-excluded Core (the facilitator-only "nothing loose" world) is outside the Day 24–25 rules, so such a
      voyage keeps the scenic preview and its honest end card. */
+  const PHOTO_SEL = ['film', 'filmband', 'photo', 'photoday', 'canphoto'];
   const playable = () => { const a = K.active(); return !!a && !Object.values(a.cores).some(c => c.lifecycle === 'LEGACY_EXCLUDED'); };
   function select(expr) {
     if (expr === 'playable') return playable();
-    const v = K.playerView(); if (!v || typeof expr !== 'string') return false;
+    if (typeof expr !== 'string') return false;
+    // Before the handoff only the photography selectors have anything to read (Day 23's own inventory).
+    const v = K.playerView() || (PHOTO_SEL.includes(expr.split(/[.=]/)[0]) && K.photography() ? { photography: K.photography() } : null); if (!v) return false;
     const eq = expr.indexOf('='), name = eq < 0 ? expr : expr.slice(0, eq), want = eq < 0 ? null : expr.slice(eq + 1), parts = name.split('.');
     if (!own(SEL, parts[0])) { console.warn('[dayflow] unknown selector', expr); return false; }
     let got; try { got = SEL[parts[0]](v, parts.slice(1)); } catch (x) { return false; }
@@ -131,6 +135,8 @@
     en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'asleep after the night watch', take_off: 'Take {name} off this task',
       at_task: '→ {task}', no_one: 'No one on this yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
       sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.', records_h: 'Records', wall_h: 'Photo wall', wall_left: 'Film left: {n} of {of}', wall_sheet: 'Sheet {n}', wall_close: 'Back',
+      jw_h: 'Today’s Work · Day {n}', jw_pre: 'Not dispatched yet. The day’s plan is made at the chart table.', jw_sent: 'Dispatched at {time}. The assignments are confirmed.', jw_done: 'Dispatched at {time}. The day’s results are filed.',
+      jw_prog: 'in progress', jw_none: 'not assigned today', jw_open: 'not planned yet', jw_crew: 'Crew today', jw_ro: 'For reading only: the plan is not changed from the Journal.', jw_no_task: 'no primary task',
       jr_day: 'Day {n}', jr_dispatch: 'Today’s work confirmed', jr_reserve: 'Reserve', jr_nobody: 'Nobody', jr_arr_SAM_RESERVE_PASSAGE: 'Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)',
       jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2',
       jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest. The reassignment is not used.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}). This uses the one reassignment.', jr_noon_basis: 'Decided on',
@@ -141,6 +147,8 @@
     zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '值完夜班在睡觉', take_off: '把 {name} 从这项任务撤下',
       at_task: '→ {task}', no_one: '还没有人去。', room: '还可以再去一个人。', locked: '今天必须安排', choose: '请选一项',
       sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。', records_h: '记录', wall_h: '照片墙', wall_left: '相纸还剩 {n} 张（共 {of} 张）', wall_sheet: '第 {n} 张', wall_close: '返回',
+      jw_h: '今天的工作 · 第 {n} 天', jw_pre: '还没有派工。当天的安排在海图桌上做。', jw_sent: '{time} 已派工。安排已确认。', jw_done: '{time} 已派工。当天的结果已归档。',
+      jw_prog: '进行中', jw_none: '今天没有安排人', jw_open: '尚未安排', jw_crew: '今天的船员', jw_ro: '仅供查看：在航海日志里不能改动安排。', jw_no_task: '没有主要任务',
       jr_day: '第 {n} 天', jr_dispatch: '当天工作已确认', jr_reserve: '预备', jr_nobody: '无人', jr_arr_SAM_RESERVE_PASSAGE: '留作预备时受托：上午经过一趟 2 号货舱通道（不是派工）',
       jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到',
       jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。没有使用改派。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。用掉了唯一一次改派。', jr_noon_basis: '依据',
@@ -304,7 +312,7 @@
   const PX = key => { const k = Object.keys(V.content.prompts || {}).find(x => x.endsWith('_' + key)); return k ? P(k) : ''; };
   function openWall(cfg) {
     return new Promise(resolve => {
-      const el = mount(), v = K.playerView(), ph = v.photography || { photos: [], remaining: 0, initial: 0 };
+      const el = mount(), v = K.playerView() || { day: 23 }, ph = K.photography() || { photos: [], remaining: 0, initial: 0 };
       const prints = ph.photos.map(x => `<article class="cb-task db-print" data-photo="${esc(x.id)}"><div class="cb-task-top"><div><span class="cb-code">${esc(tx('jr_day', { n: x.day }))}</span><h3>${esc(PX('photo_' + x.id) || x.id)}</h3></div><span class="cb-status s-completed">${esc(tx('wall_sheet', { n: x.sheet }))}</span></div></article>`).join('');
       el.dataset.mode = 'wall';
       el.innerHTML = `<div class="jb"><nav class="jb-tabs"><button type="button" class="jb-tab is-on" aria-current="page">${esc(tx('wall_h'))}</button></nav>
@@ -358,7 +366,29 @@
     });
     return out;
   }
-  window.VoyageJournalExt = { groups: journalGroups, records: journalRecords,
+  /* The Journal's "Today's Work" page after the handoff: the CURRENT day of the Campaign State, for reading only. Before
+     the dispatch: the work on offer, nobody on it. After it: the confirmed assignments (and the noon decision); once
+     settled: the results actually filed. It is built from the player's view and the planning view the board itself
+     shows; it has no control in it, so it cannot open, repeat or change a dispatch. null before the handoff. */
+  function journalWork() {
+    const v = K.playerView(), a = K.active(); if (!v || !a) return null;
+    const n = v.day, L = (v.daylog || {})[String(n)] || {}, d = L.dispatch || null, res = L.results || [], settled = !!d && res.length > 0 || (!!d && (v.ledger || []).includes('d' + n + ':settle:afternoon'));
+    let offered = []; try { offered = T.planningView(a).work.map(w => w.task_id); } catch (x) {}
+    const ids = []; offered.concat(d ? d.assignments.map(x => x.task) : [], res.map(r => r.task)).forEach(id => { if (!ids.includes(id)) ids.push(id); });
+    const phase = !d ? 'pre' : settled ? 'done' : 'sent', title = id => PJ('task_' + id) || id;
+    const rows = ids.map(id => { const on = d ? d.assignments.filter(x => x.task === id).map(x => x.crew) : [], rs = res.filter(r => r.task === id);
+      const who = on.length ? names(on) : tx(d ? 'jw_none' : 'jw_open');
+      const st = rs.length ? rs.map(r => tx('jr_out_' + r.outcome) + (r.time ? ' (' + r.time + ')' : '')).join(' · ') : on.length ? tx('jw_prog') : '';
+      const lines = rs.map(r => PJ('res_' + r.task + '_' + r.outcome + '_d' + n) || PJ('res_' + r.task + '_' + r.outcome)).filter(Boolean);
+      return `<li data-jw-task="${esc(id)}"><b>${esc(title(id))}</b><span>${esc(who)}${st ? ' · ' + esc(st) : ''}</span>${lines.map(l => `<span class="jr-small">${esc(l)}</span>`).join('')}</li>`; }).join('');
+    const crew = Object.keys(v.crew || {}).filter(id => v.crew[id].assignable).map(id => ({ id })).map(c => { const mine = d ? d.assignments.filter(x => x.crew === c.id).map(x => title(x.task)) : [], arr = d ? (d.arrangements || []).filter(x => x.crew === c.id).map(x => tx('jr_arr_' + x.id)) : [];
+      return `<li data-jw-crew="${esc(c.id)}"><b>${esc(crewName(c.id))}</b> ${esc(!d ? tx('jw_open') : mine.length ? mine.join(' · ') : tx('jr_reserve'))}${arr.map(t => `<br><span class="jr-small">${esc(t)}</span>`).join('')}</li>`; }).join('');
+    const noon = L.noon ? `<p class="jb-sub" data-jw-noon="${esc(L.noon.choice)}">${esc(tx('jr_noon_' + L.noon.choice))}</p>` : '';
+    return { day: n, phase, title: tx('jw_h', { n }),
+      left: `<p class="jb-sub" data-jw-phase="${phase}" data-jw-day="${n}">${esc(tx('jw_' + phase, { time: d ? d.time : '' }))}</p><ul class="jr-work">${rows}</ul>${noon}`,
+      right: `<h2 class="jb-h">${esc(tx('jw_crew'))}</h2><p class="jb-sub">${esc(tx('jw_ro'))}</p><ul class="jr-plain">${crew}</ul>` };
+  }
+  window.VoyageJournalExt = { groups: journalGroups, records: journalRecords, work: journalWork,
     // opening a filed record in the Journal is the player's act (flag + log); being shown by default is not
     opened(id, via, auto) { const v = K.playerView(); if (!v || auto || !(v.knowledge.evidence || []).some(e => e.id === id)) return; const key = 'opened_' + id, first = !V.state.flags[key]; V.state.flags[key] = true; V.log.log('day_evidence_opened', { id, where: via || 'journal', first, day: v.day }); } };
 
@@ -391,11 +421,11 @@
     else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); });
   V.registerAction('dayCard', async o => { await openCard(o || {}); });
   // [Schema 5] The confirmed capture. Only a player's own choice carries this action; the command decides everything.
-  V.registerAction('dayPhoto', async id => { if (!K.active()) return; const r = K.commitPhoto(id), ph = (K.playerView() || {}).photography || {};
-    if (r.status === 'applied') V.log.log('photo_captured', { id, day: K.active().voyage.day, txn: r.txn, sheet: (ph.photos || []).length, remaining: ph.remaining });
+  V.registerAction('dayPhoto', async id => { const r = K.commitPhoto(id), ph = K.photography() || {}, a = K.active();
+    if (r.status === 'applied') V.log.log('photo_captured', { id, day: a ? a.voyage.day : 23, txn: r.txn, sheet: (ph.photos || []).length, remaining: ph.remaining });
     else if (r.status === 'refused') V.log.log('photo_refused', { id, reason: r.reason }); });
-  V.registerAction('dayWall', async cfg => { if (K.active()) await openWall(cfg || {}); });
-  V.values.sharedFilmRemaining = () => { const v = K.playerView(); return v && v.photography ? v.photography.remaining : ''; };
+  V.registerAction('dayWall', async cfg => { await openWall(cfg || {}); });
+  V.values.sharedFilmRemaining = () => { const ph = K.photography(); return ph ? ph.remaining : ''; };
 
   window.VoyageDayFlow = { select, selectors: Object.keys(SEL), isOpen: () => !!host && !host.hidden };
 })();

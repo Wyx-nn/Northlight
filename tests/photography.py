@@ -10,7 +10,7 @@ PART II · IN PLAY WITH REAL SAVES: Day 24 morning (the fulmars: skipped, then t
   saved, closed and continued (the photograph and the count persist, nothing can be taken twice); dusk (Sam's line with
   the live count, the sunset, the wall); Day 25 (Sam on yesterday's photograph, the morning mist left alone, the
   evening line by the count). Screenshots: tests/.out/photography/.
-Not covered: Day 23 (no approved photo spot or introduction wording exists), the inner route, photo illustrations
+Day 23 (Sam's introduction, "The Morning Watch", the handoff) is tests/photography_day23.py. Not covered: the inner route, photo illustrations
 (none exist: a print is a framed caption), sound, real screens."""
 import json, pathlib, shutil, tempfile
 from playwright.sync_api import sync_playwright
@@ -69,8 +69,8 @@ def back(pg, sid): pg.click('.hs-back'); at_rest(pg, sid)
 with sync_playwright() as p:
     br = p.chromium.launch(); cx = context(br); pg = start(cx); to_bridge(pg); day23(pg, 'C', False, 'OUTER_PELAGIC'); pg.wait_for_timeout(300)
     o = pg.evaluate(RULES); FRESH = {'initial': 10, 'remaining': 10, 'photos': []}; AP = lambda t: [True, 'applied', None, t]
-    ck('I Schema 5: the handoff gives one inventory of ten sheets and no photograph; the content declares the three Outer Pelagic spots and nothing else; the player’s view shows the same inventory',
-       o['base'] == {'version': 5, 'ph': FRESH, 'sheets': 10, 'defs': [F, SUN, MIST], 'view': FRESH, 'valid': True} and o['offer0'] == {'known': True, 'captured': False, 'available': True, 'reason': None, 'remaining': 10}, o['base'])
+    ck('I Schema 5: the handoff gives one inventory of ten sheets and no photograph; the content declares the three Outer Pelagic spots and, since 11-30, the one shared Day 23 spot (photo_d23_morning_watch), and nothing else; the player’s view shows the same inventory',
+       o['base'] == {'version': 5, 'ph': FRESH, 'sheets': 10, 'defs': [F, SUN, MIST, 'photo_d23_morning_watch'], 'view': FRESH, 'valid': True} and o['offer0'] == {'known': True, 'captured': False, 'available': True, 'reason': None, 'remaining': 10}, o['base'])
     one = o['one']
     ck('I one capture: one transaction photo:<id>, one sheet, one record with its provenance (opportunity, day, route, sheet 1); nothing else in the state changes; no assignment is used; the answer carries no state',
        one['r'] == AP('photo:' + F) and one['ph'] == {'initial': 10, 'remaining': 9, 'photos': [{'id': F, 'day': 24, 'route': 'OUTER_PELAGIC', 'sheet': 1}]} and one['ledger'] == ['handoff:24', 'photo:' + F] and one['restSame'] and one['sam'] is False and one['captain'] is False and one['valid'] and 'state' not in one['keys'], one)

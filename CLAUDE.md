@@ -65,7 +65,13 @@ only if the Captain asked for it with the 09:00 plan (`ARRANGEMENTS.SAM_RESERVE_
 dispatch record; no assignment, no credit, no morale, no allowance). Shared photography (schema 5): ONE inventory, `shared.photography` (10 sheets, never replenished), changed only by
 `commitPhoto(<opportunity id>)` (ledger `photo:<id>`; one opportunity, one photograph, one sheet, once a voyage; no
 assignment, no morale). Opportunities are content (`photos: { <id>: { day, route } }` in the owning route's file);
-route files never touch the inventory. Day 23 has no approved photo spot yet. Changes are announced by the window event `voyage:campaign`
+route files never touch the inventory; the shared days declare theirs in `content/day23.js` (`route: null`). The supply
+starts on Day 23: before the handoff the same inventory is Day 23's, in `Voyage.persistent.photography` (written only by
+a capture; absent = ten sheets), and the handoff copies it ONCE (photographs keep their `photo:<id>` ledger id; an
+unreadable record refuses the handoff, it is never refilled). `VoyageCampaign.photography()` / `photoOfferNow(id)` /
+`commitPhoto(id)` answer for whichever holds it. The old six-film setting is gone (`sam_film_remaining` no longer
+exists; the baseline file still records it and `tests/_helpers.py recorded()` reads the recorded side without it).
+No picture or prop may show a film count: the count is the inventory's (`{{sharedFilmRemaining}}`). Changes are announced by the window event `voyage:campaign`
 (`{ type, day, morale_changed }` only). `isolatedController()` is the test seam and cannot reach the live state.
 `src/gameplay/task-lifecycle.js` (after `campaign-state.js`; `VoyageTasks`) is the shared, route-independent planning
 layer for Day 24 onward: what work a Campaign State offers on its day (open Cores with their unfinished stages), who may
@@ -87,6 +93,8 @@ is picked): that is how a choice commits its answer, so a list run again after a
 It also gives the Journal its records for the days after the handoff (`window.VoyageJournalExt`, drawn by `chart.js`
 with the Journal's own parts): built from the player's view only, texts from the route's prompts ending in
 `_jr_<key>` and its notes that name an `evidence` id; whether a filed record was opened is the flag `opened_<id>`.
+After the handoff the Journal's "Today's Work" tab is `VoyageJournalExt.work()`: the current day of the Campaign State,
+read-only (no control in it: it can never open or repeat a dispatch); Day 23's own page is only for Day 23.
 Its header holds the approved rules: HOLD2 and SEA_CHEST are three-day Cores
 (C23-H2 is resolved only by Marek's tool securing; mandatory day = first day + 2), MF_RADIO and WX_LOG are Daily Tasks,
 and the facilitator-only "nothing loose" world is a legacy outcome kept out of the Core lifecycle.
