@@ -85,7 +85,7 @@ story, scenery or recordings into a shared file, and never make one route's file
 needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
 around it in a route file.
 `content/route-outer.js` and `.zh.js` are GENERATED from the V3.3 string catalogue (lines carry `src: '<string id>'`):
-do not reword a catalogue line by hand. Outer Pelagic's Day 24 is playable from `d24_outer` to Day 25's 09:00 dispatch;
+do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`; the catalogue itself is not in the repository). Outer Pelagic's Day 24 is playable from `d24_outer` to Day 25's 09:00 dispatch;
 Sherrard Sound keeps the scenic preview. `d24_outer` enters the day only if `state:playable` (a real handoff, no
 legacy-excluded Core); otherwise it shows the preview end card.
 
