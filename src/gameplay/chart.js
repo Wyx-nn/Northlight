@@ -197,7 +197,7 @@
       midStatus: null, lines: {}, results: {}, cargo: 'UNCHANGED', commitments: [], changes: [],
       evidence: [], opened: {}, committed: false, revision: { available: false }, revisionDecision: null,
       areas: [], talk: [], docs: [], briefingTopics: [], briefingDone: !!x.noBriefing, rulesT: null,
-      wxUse: { opens: 0, sources: [], terms: [], compared: false, ms: 0 },
+      wxUse: { opens: 0, sources: [], terms: [], compared: false, ms: 0, asked: [] },   // [12-01] asked: which of Claire's notes were opened
       plan: { openedAt: null, committedAt: null, visits: 0, visitStart: null, chartMs: 0, changes: 0, invalid: 0, chartOpened: [], order: [], lastAssign: {}, snapshot: null, attempts: [] },
       barks: {}, mid: null, end: null, ended: false, saved: false, dispatched: [], reads: []
     };

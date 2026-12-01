@@ -44,8 +44,26 @@ with sync_playwright() as p:
             pg.wait_for_timeout(120)
         pg.wait_for_timeout(500); wx = pg.evaluate(TXT_OF, 'cb-wx'); pts = pg.evaluate("document.querySelectorAll('#cb-wx [data-wxpt]').length"); terms = pg.evaluate("document.querySelectorAll('#cb-wx [data-wxterm]').length")
         ck(f'[{L}] 17:45 weather picture opens by itself with the pressure readings the Captain logged', bool(wx) and pts >= 2, [wx and wx[:120], pts, terms])
-        if terms: pg.click('#cb-wx [data-wxterm] >> nth=0'); pg.wait_for_timeout(200)
-        wx2 = pg.evaluate(TXT_OF, 'cb-wx'); ck(f'[{L}] a term in the weather picture can be opened', (not terms) or wx2 != wx)
+        # [12-01, Xi Hu] three layers: the papers alone; Claire's note when asked; word notes and details inside her answer
+        WX = """(() => { const w = document.getElementById('cb-wx'), n = s => w.querySelectorAll(s).length, c = w.querySelector('.cb-sheet-card');
+          return { asks: [...w.querySelectorAll('[data-wxask]')].map(b => [b.dataset.wxask, b.getAttribute('aria-expanded')]), says: n('.wx-aside .wx-say'), mean: n('.wx-mean'), terms: n('[data-wxterm]'), more: n('[data-wxmore]'), cmp: n('[data-wxcmp]'), unk: n('[data-wxunk]'), docs: n('.wx-doc'), keys: n('.wx-key'),
+            words: w.innerText.trim().split(/\\s+/).length, fits: c.scrollHeight <= c.clientHeight + 12, go: !!w.querySelector('[data-wxgo]:not([disabled])'), focus: (document.activeElement && document.activeElement.dataset.wxask) || null }; })()"""
+        w0 = pg.evaluate(WX); ids = [a[0] for a in w0['asks']]
+        ck(f'[{L}] layer 1, as it opens: both papers with their one line each, three questions to Claire (closed), and nothing of hers: no remark, no "why it may matter", no word note, no "Look closer", no comparison, no list of open questions; it fits the window without scrolling; Continue is there',
+           w0['docs'] == 2 and w0['keys'] == 2 and len(ids) == 3 and ids[2] == 'unknown' and all(a[1] == 'false' for a in w0['asks']) and [w0['says'], w0['mean'], w0['terms'], w0['more'], w0['cmp'], w0['unk']] == [0] * 6 and w0['fits'] and w0['go'], w0)
+        pg.click(f'#cb-wx [data-wxask="{ids[0]}"]'); pg.wait_for_timeout(250); w1 = pg.evaluate(WX)
+        ck(f'[{L}] layer 2, asked about the first paper: Claire\'s remark with why it may matter and what it does not tell us, for that paper only; layer 3 is offered inside her answer (word notes, "Look closer", the comparison); focus stays on the question',
+           w1['asks'][0][1] == 'true' and w1['asks'][1][1] == 'false' and w1['says'] == 1 and w1['mean'] == 1 and w1['terms'] >= 1 and w1['more'] == 1 and w1['cmp'] == 1 and w1['unk'] == 0 and w1['focus'] == ids[0] and w1['words'] > w0['words'], w1)
+        terms = w1['terms']; wx = pg.evaluate(TXT_OF, 'cb-wx')
+        pg.click('#cb-wx [data-wxterm] >> nth=0'); pg.wait_for_timeout(200)
+        wx2 = pg.evaluate(TXT_OF, 'cb-wx'); ck(f'[{L}] layer 3: a word note in the weather picture can be opened', wx2 != wx)
+        pg.click('#cb-wx [data-wxask="unknown"]'); pg.wait_for_timeout(250); w2 = pg.evaluate(WX)
+        ck(f'[{L}] the open questions are listed when Claire is asked for them, with her one remark', w2['unk'] >= 3 and w2['says'] == 2 and w2['asks'][2][1] == 'true', w2)
+        for _ in range(6): pg.keyboard.press('Escape'); pg.wait_for_timeout(120)
+        w3 = pg.evaluate(WX); asked = pg.evaluate("[Voyage.log.events.filter(e => e.type === 'wx_ask').map(e => [e.source, e.open, e.how || null]), VoyageDays.S.d23.wxUse.asked, Voyage.log.events.filter(e => e.type === 'wx_detail').length]")
+        ck(f'[{L}] Escape closes what was opened, last first, back to the papers alone; each question asked and closed is logged (wx_ask) and remembered for the day; nothing was granted or decided by asking',
+           all(a[1] == 'false' for a in w3['asks']) and w3['says'] == 0 and w3['terms'] == 0 and w3['words'] == w0['words'] and asked[0] == [[ids[0], True, None], ['unknown', True, None], ['unknown', False, 'escape'], [ids[0], False, 'escape']] and asked[1] == [ids[0], 'unknown'] and asked[2] >= 2, (w3, asked))
+        pg.click(f'#cb-wx [data-wxask="{ids[0]}"]'); pg.wait_for_timeout(200); pg.click('#cb-wx [data-wxterm] >> nth=0'); pg.wait_for_timeout(200); wx2 = pg.evaluate(TXT_OF, 'cb-wx')
         dump[f'{L}/wx'] = [wx, wx2, pts, terms]
         # ── facilitator's Decision trace
         pg.evaluate("Day23.openTrace()"); pg.wait_for_timeout(500); tr = pg.evaluate(TXT_OF, 'cb-trace')

@@ -559,7 +559,8 @@ window.VOYAGE_I18N.zh = {
     },
     wxboard: {
       title: '今天的天气', kicker: '海图桌 · Claire 摊开的资料', claire: 'Claire',
-      intro: '船员今天测到的和听到的，每一样旁边都有 Claire 的说明。想看哪个就点开，不点也可以。',
+      intro: '船员今天测到的和听到的。想了解哪一样，就问 Claire；不问也可以。',
+      ask_log: 'Claire，这说明什么？', ask_radio: 'Claire，这和我们有多大关系？', ask_unknown: 'Claire，我们还不清楚什么？',
       s1: '我们观察到的', s2: '别人报告的', s3: '还不确定的',
       why: '可能有什么影响', limit: '它说明不了的',
       more: '细看', less: '收起',
