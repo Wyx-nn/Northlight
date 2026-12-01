@@ -865,7 +865,7 @@ window.VOYAGE_I18N.zh = {
       tag_role: '{name}：{role}', tag_cant: '做不了', tag_lead: '先要有 Sam 或 Marek', tag_replaces: '替下 {occupant}', tag_moves: '从{short}调过来', drop_here: '把 {name} 放到这里',
       rg_open: '14:00 还没做完的工作', rg_done: '上午已经完成的工作',
       rs_found: '发现了什么', rs_done: '做了什么', rs_open: '还没做完', rs_crew: '每个人做的',
-      ev_card: '证据卡', ev_opened: '已看过', draft_tag: '尚未确认', st_moving: '改去{short} · 尚未确认',
+      ev_card: '证据卡', ev_opened: '已看过', draft_tag: '尚未确认', grab_move: '拖动 {name} 来调动', grab_back: '把 {name} 拖回去即维持原计划', put_back: '把 {name} 放回{task}', rev_back_hint: '尚未确认。把 {name} 拖回{short}即可维持原计划。', st_moving: '改去{short} · 尚未确认',
       recs_h: '可查阅的记录', recs_note: '打开记录不会改动这里的安排。在下面做出选择之前，什么都不会确认。',
       cons_h: '两种选择的结果',
       quota_a: '这是第 23–24 天唯一的一次改派机会。',

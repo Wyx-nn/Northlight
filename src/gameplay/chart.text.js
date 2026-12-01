@@ -60,7 +60,7 @@ window.VOYAGE_CHART_TEXT = {
   // [UX 11-23] Work report layout (14:00 report and 14:10 board) and the two-column decision footer.
   rg_open: 'Still open at 14:00', rg_done: 'Finished this morning',
   rs_found: 'What was found', rs_done: 'What was done', rs_open: 'Still open', rs_crew: 'Crew',
-  ev_card: 'Evidence card', ev_opened: 'opened', draft_tag: 'not confirmed', st_moving: 'Moving to {short} · not confirmed',
+  ev_card: 'Evidence card', ev_opened: 'opened', draft_tag: 'not confirmed', grab_move: 'Drag {name} to move them', grab_back: 'Drag {name} back to keep the plan', put_back: 'Put {name} back on {task}', rev_back_hint: 'Not confirmed yet. Drag {name} back to {short} to keep the plan.', st_moving: 'Moving to {short} · not confirmed',
   recs_h: 'Available records', recs_note: 'Opening a record leaves this board as it is. Nothing is confirmed until you choose below.',
   cons_h: 'Decision consequences',
   quota_a: 'This is your only reassignment for Days 23–24.',

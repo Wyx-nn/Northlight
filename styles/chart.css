@@ -712,6 +712,11 @@ button.cb-slot.is-open:hover { border-color: var(--signal); color: var(--ink); }
 .rp-mini .rp-ic { width: 18px; height: 14px; }
 .rp-mini .rp-mark { font-size: 9.5px; padding: 3px 5px; }
 /* reassignment page: a placed card that is not confirmed, the crew as name tags, records and consequences */
+/* [12-01] 14:00 board: the card that may be moved is picked up where it sits in its task, and dropped back where it left */
+.cb-slot.is-grab { cursor: grab; touch-action: none; }
+.cb-slot.is-grab:hover, .cb-slot.is-grab.is-sel { border-color: #1d3b53; box-shadow: 0 0 0 2px rgba(29, 59, 83, .18); }
+.cb-slot.is-return { cursor: pointer; border-style: dashed; }
+.cb-slot.is-return:hover { border-color: #1d3b53; }
 .cb-slot.is-draft { position: relative; }
 .cb-slot.is-draft::after { content: attr(data-draft); position: absolute; right: 6px; top: -9px; padding: 3px 6px; background: #1d3b53; color: #f4ead2; border-radius: 3px; font: 700 9.5px/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
 .cb[data-mode="revise"] .jb-right .cb-crewbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-top: 8px; }

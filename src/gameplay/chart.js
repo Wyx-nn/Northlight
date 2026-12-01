@@ -670,7 +670,12 @@
       const swap = open && !plan && who === 'CAPTAIN';
       const fixedTag = rp && (task.fixed || []).includes(who) ? `<span class="cb-donewhen cb-fixed">${esc(t('rp_fixed_tag'))}</span>` : '';
       const draft = revise && target && B.move && B.move.crew === who;   // placed on the board, not confirmed yet
-      if (who) slots += `<div class="cb-slot is-filled${open ? ' is-open' : ''}${swap ? ' is-swap' : ''}${fixedTag ? ' is-locked' : ''}${draft ? ' is-draft' : ''}"${draft ? ` data-draft="${esc(t('draft_tag'))}"` : ''} data-task="${task.id}" data-slot="${i}">${chip(who, plan && !rp, rp)}${task.roles[who] ? `<span class="cb-roletag">${esc(roleLabel(task.id, who))}</span>` : ''}${fixedTag}${swap ? `<span class="cb-swap">${esc(t('swap_hint'))}</span>` : ''}${open && !plan ? `<button type="button" class="cb-slot-hit" data-task="${task.id}" data-slot="${i}" aria-label="${esc(swap ? t('swap_aria') : label)}"></button>` : ''}</div>`;
+      // [12-01, Xi Hu] On the 14:00 board the person who may be moved is picked up from the card in the task itself: from
+      // the task they are on, and, once placed and not yet confirmed, from where they were put (to bring them back).
+      const grab = revise && !!who && (D.revision.movable || []).includes(who) && (B.move ? draft : true);
+      const back = revise && !who && source && B.move && i === list.length;   // the place they left: putting them back needs no Undo button
+      if (who) slots += `<div class="cb-slot is-filled${open ? ' is-open' : ''}${swap ? ' is-swap' : ''}${fixedTag ? ' is-locked' : ''}${draft ? ' is-draft' : ''}${grab ? ' is-grab' : ''}${grab && B.sel === who ? ' is-sel' : ''}"${draft ? ` data-draft="${esc(t('draft_tag'))}"` : ''}${grab ? ` data-who="${who}" title="${esc(t(draft ? 'grab_back' : 'grab_move', { name: crewName(who) }))}"` : ''} data-task="${task.id}" data-slot="${i}">${chip(who, plan && !rp, rp)}${task.roles[who] ? `<span class="cb-roletag">${esc(roleLabel(task.id, who))}</span>` : ''}${fixedTag}${swap ? `<span class="cb-swap">${esc(t('swap_hint'))}</span>` : ''}${open && !plan ? `<button type="button" class="cb-slot-hit" data-task="${task.id}" data-slot="${i}" aria-label="${esc(swap ? t('swap_aria') : label)}"></button>` : ''}</div>`;
+      else if (back) slots += `<button type="button" class="cb-slot is-return" data-task="${task.id}" data-slot="${i}" data-return="${B.move.crew}" aria-label="${esc(t('put_back', { name: crewName(B.move.crew), task: title }))}"><span>${esc(t('empty_if'))}</span></button>`;
       else slots += `<button type="button" class="cb-slot${open ? ' is-open' : ''}${rpOpen ? ' cb-guide' : ''}" data-task="${task.id}" data-slot="${i}" ${open ? '' : 'disabled'} aria-label="${esc(label)}"><span>${esc(plan || open ? t('add') : revise && source && B.move ? t('empty_if') : t('empty'))}</span></button>`;
     }
     const roles = Object.keys(task.roles).map(id => `<li><b>${esc(crewName(id))}</b> ${esc(roleLabel(task.id, id))}</li>`).join('');
@@ -835,8 +840,8 @@
       const needs = !extra || capt, pk = needs ? (quotaUsed() ? 'quota_used' : extra ? 'quota_d' : capt ? 'quota_b' : 'quota_a') : null, rk = qk || pk;
       const moveTxt = revText('cons', extra ? (capt ? 'extra_capt_move' : 'extra_move') : 'move'), keepTxt2 = revText('cons', extra ? 'extra_keep' : 'keep');
       const moveH = extra ? revText('extra', 'confirm') : revText('cons', 'move_h'), keepH = extra ? revText('extra', 'not') : revText('cons', 'keep_h');
-      const guide = B.move ? '' : (B.msg ? msgText(B.msg) : how);
-      return `<div class="cb-msgs"><p class="cb-msg rp-how" aria-live="polite">${esc(guide)}</p><div class="rp-cons"><h3>${esc(t('cons_h'))}</h3><div class="rp-cons-2"><div data-con="move"><b>${esc(moveH)}</b><p>${esc(moveTxt)}</p></div><div data-con="keep"><b>${esc(keepH)}</b><p class="cb-msg-keep">${esc(keepTxt2)}</p></div></div>${rk ? `<p class="cb-msg cb-msg-quota rp-rule"${qk ? ` data-quota="${qk}"` : ''}>${esc(t(rk))}</p>` : ''}</div></div><div class="cb-foot-btns">${B.move ? `<button type="button" class="cb-btn ghost" data-act="undo">${esc(t('undo'))}</button>` : ''}<button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move && !blocked ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
+      const guide = B.move ? t('rev_back_hint', { name: crewName(B.move.crew), short: shortTask(B.move.from) }) : (B.msg ? msgText(B.msg) : how);
+      return `<div class="cb-msgs"><p class="cb-msg rp-how" aria-live="polite">${esc(guide)}</p><div class="rp-cons"><h3>${esc(t('cons_h'))}</h3><div class="rp-cons-2"><div data-con="move"><b>${esc(moveH)}</b><p>${esc(moveTxt)}</p></div><div data-con="keep"><b>${esc(keepH)}</b><p class="cb-msg-keep">${esc(keepTxt2)}</p></div></div>${rk ? `<p class="cb-msg cb-msg-quota rp-rule"${qk ? ` data-quota="${qk}"` : ''}>${esc(t(rk))}</p>` : ''}</div></div><div class="cb-foot-btns"><button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move && !blocked ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
     }
     return `<p class="cb-msg">${m === 'report_end' && D.commitments.length ? esc(t('commitment', { text: D.commitments.map(say).join(' ') })) : ''}</p><button type="button" class="cb-btn primary" data-act="continue">${esc(t('continue'))}</button>`;
   }
@@ -1005,6 +1010,14 @@
     render();
   }
 
+  // The unconfirmed move is taken back: the card is dragged (or tapped) back to the task it came from. Nothing was committed,
+  // so nothing is undone in the rules: the draft simply equals the confirmed plan again.
+  function reviseBack(via) {
+    if (B.mode !== 'revise' || !B.move) return;
+    log('revision_undo', Object.assign({}, B.move, { back_via: via }));
+    B.draft = JSON.parse(JSON.stringify(D.assign)); B.move = null; B.sel = null; B.msg = null; render();
+  }
+
   /* ── One-time assignment tutorial (Day 22 board) ───────────────────────
      Shown the first time the player picks up a crew card on a board whose day defines `tutorial` (Day 22 only).
      Onboarding UI state (V.state.onboarding), not a story flag: it changes no rule, assignment or outcome.
@@ -1065,9 +1078,9 @@
   }, true);
   board.addEventListener('pointerdown', e => {
     if (!['plan', 'revise'].includes(B.mode) || e.target.closest('.cb-x')) return;
-    const src = B.mode === 'plan' && !replay() ? e.target.closest('.cb-crew, .cb-chip[data-chip]') : e.target.closest('.cb-crew.is-movable');
+    const src = B.mode === 'plan' && !replay() ? e.target.closest('.cb-crew, .cb-chip[data-chip]') : (e.target.closest('.cb-crew.is-movable') || (B.mode === 'revise' && !e.target.closest('.cb-slot-hit') ? e.target.closest('.cb-slot.is-grab') : null));
     if (!src) return;
-    const crewId = src.dataset.crew || src.dataset.chip;
+    const crewId = src.dataset.crew || src.dataset.chip || src.dataset.who;
     B.drag = { crewId, x: e.clientX, y: e.clientY, active: false, src, id: e.pointerId };
   });
   window.addEventListener('pointermove', e => {
@@ -1093,6 +1106,13 @@
     d.ghost.remove(); clearTargets();
     B.suppress = true; setTimeout(() => { B.suppress = false; }, 0);
     const over = document.elementFromPoint(e.clientX, e.clientY);
+    // [12-01] the unconfirmed card dragged back: onto the task it came from (anywhere on that card) or onto the crew list
+    if (B.mode === 'revise' && B.move && B.move.crew === d.crewId) {
+      const home = over && over.closest(`[data-task-card="${B.move.from}"], .cb-crewbar, .cb-crewlist, .cb-side`);
+      if (home) return reviseBack('drag');
+      if (!(over && over.closest(`[data-task-card="${B.move.to}"]`))) { B.msg = null; }
+      return render();
+    }
     const slot = over && over.closest('.cb-slot, .cb-slot-hit');
     if (slot && slot.dataset.task) {
       // First pick-up on a board with a tutorial: hold the card as a selection (nothing is placed yet) and explain first.
@@ -1121,7 +1141,7 @@
         else if (ok) tag = chk.occupant ? t('tag_replaces', { occupant: crewName(chk.occupant) }) : chk.from ? t('tag_moves', { short: UI['short_' + chk.from] ? shortTask(chk.from) : taskF(chk.from, 'title') }) : t('tag_role', { name: crewName(crewId), role: roleLabel(task.id, crewId) });
         else if (/_CAPTAIN_ALONE$/.test(chk.code)) tag = t('tag_lead');
         else if (chk.code === task.id) tag = t('tag_cant');
-      } else ok = s.dataset.task === D.revision.target && s.classList.contains('is-open');
+      } else ok = B.move ? s.classList.contains('is-return') : (s.dataset.task === D.revision.target && s.classList.contains('is-open'));
       s.classList.add(ok ? 'can-drop' : 'no-drop');
       if (tag) s.dataset.tag = tag; else delete s.dataset.tag;
       if (ok && !s.classList.contains('is-filled')) { const sp = s.querySelector('span'); if (sp && B.mode === 'plan' && !replay()) sp.textContent = t('drop_here', { name: crewName(crewId) }); }
@@ -1160,6 +1180,12 @@
       showTutorial(card.dataset.crew, 'tap');
       return;
     }
+    // [12-01] 14:00 board without dragging: the place the card left puts it back; the card in its task selects it (then tap Hold 2)
+    const ret = B.mode === 'revise' ? e.target.closest('.cb-slot.is-return') : null;
+    if (ret) return reviseBack('tap');
+    const grabEl = B.mode === 'revise' && !e.target.closest('.cb-slot-hit') ? e.target.closest('.cb-slot.is-grab') : null;
+    if (grabEl && !B.move) { B.sel = B.sel === grabEl.dataset.who ? null : grabEl.dataset.who; B.msg = null; if (B.sel) log('crew_selected', { crew: B.sel, mode: B.mode, from: 'task' }); return render(); }
+    if (grabEl && B.move) return;
     const slot = e.target.closest('.cb-slot, .cb-slot-hit');
     const chipEl = e.target.closest('.cb-chip[data-chip]');
     if (slot && B.sel && !(chipEl && chipEl.dataset.chip === B.sel)) return drop(B.sel, slot.dataset.task, +slot.dataset.slot, 'tap');
@@ -1175,7 +1201,7 @@
     if (a === 'run') return planReady() ? (replay() ? commit() : confirmRun()) : null;
     if (a === 'back') return leavePlan();
     if (a === 'continue') { log('chart_continue', { mode: B.mode }); return closeBoard(); }
-    if (a === 'undo') { log('revision_undo', B.move); B.draft = JSON.parse(JSON.stringify(D.assign)); B.move = null; return render(); }
+    if (a === 'undo') return reviseBack('button');   // (no button draws this any more; kept for an older test hook)
     if (a === 'keep') return decideRevision(false);
     if (a === 'confirm') return decideRevision(true);
     if (a === 'route_commit') return B.route ? confirmRoute() : null;

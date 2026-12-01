@@ -46,6 +46,16 @@ def to_revise(pg):
     s = until(pg, lambda s: s['board'] in ('revise', 'report_end') or (s['scene'] in ('d23_1730', 'd23_1800') and not s['busy'] and not s['dlg']))
     pg.wait_for_timeout(550); return s['board'] == 'revise'
 def move_marek(pg): pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(120); pg.click('.cb-slot[data-task="HOLD2"].can-drop >> nth=0'); pg.wait_for_timeout(300)
+def drag(pg, src, dst, shot_as=None):
+    """A real mouse drag from the middle of `src` to the middle of `dst` (two selectors), in steps, as a hand does it."""
+    a = pg.locator(src).first.bounding_box(); b = pg.locator(dst).first.bounding_box()
+    pg.mouse.move(a['x'] + a['width'] / 2, a['y'] + a['height'] / 2); pg.mouse.down(); pg.mouse.move(a['x'] + a['width'] / 2 + 12, a['y'] + a['height'] / 2 + 8, steps=3)
+    pg.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2, steps=10); pg.wait_for_timeout(120)
+    if shot_as: pg.screenshot(path=str(OUT / 'day23_report_ux' / shot_as))
+    mid = pg.evaluate("({ ghost: !!document.querySelector('.cb-ghost'), can: [...document.querySelectorAll('#cb .cb-slot.can-drop')].map(s => [s.dataset.task, s.classList.contains('is-return')]) })")
+    pg.mouse.up(); pg.wait_for_timeout(350); return mid
+events = lambda pg, t: pg.evaluate("t => Voyage.log.events.filter(e => e.type === t)", t)
+MAREK_IN = lambda task: f'#cb [data-task-card="{task}"] .cb-slot.is-grab[data-who="MAREK"]'
 def settle(pg): until(pg, lambda s: s['board'] == 'report_end'); pg.wait_for_timeout(400); return { 'flags': pg.evaluate(FLAGS), 'cards': pg.evaluate("VoyageCards.snapshot().map(c => c.id)"), 'persistent': pg.evaluate("Voyage.persistent"), 'decision': pg.evaluate(DEC) }
 # [V3.3 bridge] the chalk-reference record is filed after the 14:00 report; it is not part of the recorded settlement (_helpers.py)
 SAME = lambda got0, key: (lambda got: all(json.dumps(got[f], sort_keys=True) == json.dumps(recorded(BASE[key])[f], sort_keys=True) for f in ('flags', 'cards', 'persistent')) and [{k: v for k, v in d.items() if k != 'lang'} for d in got['decision']] == [{k: v for k, v in d.items() if k != 'lang'} for d in BASE[key]['decision']])(without_bridge(got0))
@@ -90,7 +100,7 @@ with sync_playwright() as p:
     ck('A22 the allowance is a separate line, visible before anything is placed, and not yet a commitment', r['rule'] == 'This is your only reassignment for Days 23–24.' and r['quota'] is None and r['btns'] == ['keep', 'confirm'], (r['rule'], r['quota'], r['btns']))
     move_marek(pg); m = snap(pg)
     ck('A23 a placed card is shown as a proposal: "not confirmed" on the place and on Marek\'s tag; the sea-chest says "If confirmed: interrupted" and "Empty if confirmed"; stage 1 still listed as done', m['draft'] == [['HOLD2', 'not confirmed', 'Marek heavy work']] and m['crewWhere']['MAREK'] == 'Moving to Hold 2 · not confirmed' and m['cards']['SEA_CHEST']['status'].lower() == 'if confirmed: interrupted' and m['cards']['SEA_CHEST']['slots'] == ['Empty if confirmed'] and m['cards']['SEA_CHEST']['done'] == ['Stage 1 · seawater filter: cleaned and refitted.'], (m['draft'], m['crewWhere'], m['cards']['SEA_CHEST']))
-    ck('A24 nothing is committed by placing: plan unchanged, no decision, allowance unused; the allowance line now carries the existing quota notice (quota_a)', m['assign'] == a['assign'] and m['decision'] is None and not m['quotaUsed'] and m['quota'] == 'quota_a' and m['btns'] == ['undo', 'keep', 'confirm'], (m['assign'], m['decision'], m['quota']))
+    ck('A24 nothing is committed by placing: plan unchanged, no decision, allowance unused; the allowance line now carries the existing quota notice (quota_a)', m['assign'] == a['assign'] and m['decision'] is None and not m['quotaUsed'] and m['quota'] == 'quota_a' and m['btns'] == ['keep', 'confirm'], (m['assign'], m['decision'], m['quota'], m['btns']))   # [12-01, Xi Hu] the Undo button is gone: the card is dragged back (A27b–A28c)
     pg.evaluate("document.querySelector('#cb').scrollTop = 40"); s0 = pg.evaluate("document.querySelector('#cb').scrollTop")
     pg.click('#cb .rp-recs [data-ev="EV_HOLD2_FOUND"]'); pg.wait_for_timeout(450); op = pg.evaluate("!document.getElementById('cb-doc').hidden"); pg.click('#cb-doc [data-close]'); pg.wait_for_timeout(400); n = snap(pg)
     foc = pg.evaluate("(() => { const a = document.activeElement; return a ? [!!a.closest('.rp-recs'), a.dataset.ev || null] : null; })()")
@@ -100,8 +110,24 @@ with sync_playwright() as p:
     if pg.evaluate("!document.getElementById('cb-journal').hidden"): pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
     j = snap(pg)
     ck('A27 Records & Log can be consulted from the 14:10 page and the proposal is still there afterwards', jo and j['mode'] == 'revise' and j['draft'] == m['draft'] and j['decision'] is None, (jo, j['mode'], j['draft']))
-    pg.click('#cb [data-act="undo"]'); pg.wait_for_timeout(300); u = snap(pg)
+    # [12-01, Xi Hu] no Undo button: the unconfirmed card is dragged back to the task it came from
+    (OUT / 'day23_report_ux').mkdir(parents=True, exist_ok=True)
+    nb = pg.evaluate("({ undo: !!document.querySelector('#cb [data-act=\"undo\"]'), hint: document.querySelector('#cb .rp-how').innerText, grab: [...document.querySelectorAll('#cb .cb-slot.is-grab')].map(s => [s.dataset.task, s.dataset.who]), ret: [...document.querySelectorAll('#cb .cb-slot.is-return')].map(s => [s.dataset.task, s.getAttribute('aria-label')]) })")
+    ck('A27b with the card placed and not confirmed there is no Undo button; the line under the crew says how to take it back; the card that can be picked up is Marek where he was put (Hold 2), and the place he left on the sea-chest is where he goes back',
+       nb['undo'] is False and nb['hint'] == 'Not confirmed yet. Drag Marek back to Sea chest to keep the plan.' and nb['grab'] == [['HOLD2', 'MAREK']] and nb['ret'] == [['SEA_CHEST', 'Put Marek back on Sea-chest maintenance']], nb)
+    n_undo = len(events(pg, 'revision_undo')); mid = drag(pg, MAREK_IN('HOLD2'), '#cb [data-task-card="SEA_CHEST"] .cb-slot.is-return', 'drag_back.png'); u = snap(pg); ub = events(pg, 'revision_undo')
+    ck('A28a dragging him back: while the card is in the hand the only place offered is the one he left; dropped there, one revision_undo is logged (back_via drag) and nothing was decided or spent', mid['ghost'] and mid['can'] == [['SEA_CHEST', True]] and len(ub) == n_undo + 1 and ub[-1]['back_via'] == 'drag' and ub[-1]['crew'] == 'MAREK' and u['decision'] is None and not u['quotaUsed'] and u['assign'] == a['assign'], (mid, ub[-1:]))
     ck('A28 Undo puts the plan back: no proposal, Marek on the sea-chest, plain "Empty" gone, status back to "Stage 1 done"', u['draft'] == [] and u['crewWhere']['MAREK'] == 'Assigned · Sea chest' and u['cards']['SEA_CHEST']['status'].lower() == 'stage 1 done' and u['cards']['SEA_CHEST']['slots'] == ['Marek specialist'] and u['quota'] is None, (u['draft'], u['cards']['SEA_CHEST']))
+    # the card in the TASK is what is picked up (not only the one in the crew list), there and back, as often as wanted
+    g0 = pg.evaluate("[...document.querySelectorAll('#cb .cb-slot.is-grab')].map(s => [s.dataset.task, s.dataset.who])"); n_mv = len(events(pg, 'revision_move'))
+    mid1 = drag(pg, MAREK_IN('SEA_CHEST'), '#cb .cb-slot[data-task="HOLD2"].is-open', 'drag_from_task.png'); d1 = snap(pg); mv = events(pg, 'revision_move')
+    ck('A28b Marek is picked up from his card ON the sea-chest task and dropped on Hold 2: the only place offered is the open Hold 2 place; the same proposal as before (not confirmed), one revision_move logged (via drag); nothing committed',
+       g0 == [['SEA_CHEST', 'MAREK']] and mid1['ghost'] and mid1['can'] == [['HOLD2', False]] and d1['draft'] == m['draft'] and len(mv) == n_mv + 1 and mv[-1]['via'] == 'drag' and (mv[-1]['crew'], mv[-1]['from'], mv[-1]['to']) == ('MAREK', 'SEA_CHEST', 'HOLD2') and d1['decision'] is None and not d1['quotaUsed'] and d1['assign'] == a['assign'], (g0, mid1, d1['draft']))
+    drag(pg, MAREK_IN('HOLD2'), '#cb [data-task-card="SEA_CHEST"] h3'); d2 = snap(pg)
+    drag(pg, MAREK_IN('SEA_CHEST'), '#cb .cb-slot[data-task="HOLD2"].is-open'); d3 = snap(pg); pg.click('#cb .cb-slot.is-return'); pg.wait_for_timeout(300); d4 = snap(pg); ub2 = events(pg, 'revision_undo')
+    drag(pg, MAREK_IN('SEA_CHEST'), '#cb [data-task-card="WX_LOG"]' if pg.query_selector('#cb [data-task-card="WX_LOG"]') else '#cb h1'); d5 = snap(pg)
+    ck('A28c freely there and back: dropped anywhere on the sea-chest card he is back (plan as it was); moved again; a tap on the place he left also brings him back (back_via tap); dropped somewhere that is not Hold 2 nothing happens. Through all of it no decision, the allowance unused, the confirmed plan unchanged',
+       d2['draft'] == [] and d2['crewWhere']['MAREK'] == 'Assigned · Sea chest' and d3['draft'] == m['draft'] and d4['draft'] == [] and ub2[-1]['back_via'] == 'tap' and d5['draft'] == [] and all(x['decision'] is None and not x['quotaUsed'] and x['assign'] == a['assign'] for x in (d2, d3, d4, d5)) and not pg.evaluate("VoyageDays.S.d23.persistent ? false : !!Voyage.persistent.reassignment_used"), (d2['draft'], d3['draft'], d4['draft'], d5['draft']))
     move_marek(pg); pg.click('#cb [data-act="confirm"]'); pg.wait_for_timeout(300); got = settle(pg)
     ck('A29 Confirm settles exactly as the recorded baseline (A+): flags, cards, persistent, the one decision record', SAME(got, 'A+') and len(got['decision']) == 1, got['flags'])
     ck('A30 the 17:30 report keeps its own layout (not part of this change)', pg.evaluate("!document.querySelector('#cb .rp-report') && document.getElementById('cb').dataset.mode === 'report_end'"))
