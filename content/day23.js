@@ -1328,7 +1328,7 @@ window.VOYAGE_CONTENT = {
         extra_keep: 'Marek stays on routine duties. The Hold 2 support remains not fully secured today.'
       },
       prompt: 'One reassignment is possible. You can also keep the current plan.',
-      // [11-20] Shown once on the 14:10 page, in the crew column, in place of `prompt` (chart.js revNow). Only while the allowance is unused.
+      // [11-20] Shown once on the 14:10 page, in the crew column, in place of `prompt` (chart.js revNow).
       now: 'You can make one reassignment or keep the current plan. Work already completed will be kept.',
       // Extra-work kind: Marek had no primary task, so nothing is interrupted and the sea-chest stays not started. [v0.8 A3]
       extra: {

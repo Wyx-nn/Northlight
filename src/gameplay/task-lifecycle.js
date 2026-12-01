@@ -43,9 +43,13 @@
  *                        the later mandatory processing; nothing is completed, failed or abandoned here.
  *   Commitments          listed with their due day and status, apart from tasks. Whether keeping one uses a primary
  *                        assignment has NOT been specified: `assignment_rule: 'NOT_SPECIFIED'`, and none is used.
- *   Reassignment         the one allowance across Days 23–24 as the state records it; never reset. Moving someone who
- *                        has not been dispatched today is ordinary scheduling, not a reassignment. checkReassignment()
- *                        only says whether a move would be legal and would use the allowance. The Day 23 14:10 flow
+ *   Reassignment         [12-01] the answer to an approved event, never a resource: no allowance, no quota. Moving
+ *                        someone who has not been dispatched today is ordinary scheduling, not a reassignment.
+ *                        checkReassignment() answers two separate things about a move: `ok`, whether it would be
+ *                        operationally legal (qualification, the target team, as for a plan), and `permitted`,
+ *                        whether it may be made NOW: `ok` and offered by the day's open approved decision (Day 24
+ *                        noon, branch 1B: VoyageCampaign.noonOptions; only the move that event offers). No open
+ *                        event, nothing is permitted; Day 25 has none. It commits nothing: the event's own command does. The Day 23 14:10 flow
  *                        (late assignment, displacement) stays in chart.js and is not re-modelled.
  *   Visibility           planningView() is the player-facing projection: no hidden world, and for a Hold 2 nobody has
  *                        inspected it offers the inspection only (as VoyageCampaign.playerViewOf). `optional_stages`
@@ -57,7 +61,7 @@
  *   eligibility(state, crewId, taskId, ctx?) -> { ok, reason, detail, role }
  *   validatePlan(state, plan, ctx?)      -> { ok, reason, errors[], day, assignments[], teams{}, free[] }      plan = { day, assignments: [{ crew, task }] }
  *   draftState(state, plan, ctx?)        -> { ok, reason, errors[], state }   a COPY with the plan as today's draft
- *   checkReassignment(state, move, ctx?) -> { ok, reason, from, to, uses_allowance }                           move = { crew, to }
+ *   checkReassignment(state, move, ctx?) -> { ok, reason, from, to, offered, permitted, decision, uses_allowance: false }   move = { crew, to }
  *   planningView(state, ctx?)            -> player-facing projection
  *   ctx = { definitions }   optional day-task definitions { id: { id, day, requirements: { capacity, qualified, needs_one_of } } }
  */
@@ -163,7 +167,8 @@
       unavailable: Object.keys(cat.unavailable).map(id => ({ task_id: id, reason: cat.unavailable[id] })),
       commitments: state.commitments.map(c => ({ id: c.id, kind: c.kind, day: c.day, time: c.time, time_basis: c.time_basis, with: c.with, status: c.status,
         due: c.status !== 'PENDING' ? 'CLOSED' : c.day === day ? 'DUE_TODAY' : c.day < day ? 'PAST_DUE_DAY' : 'LATER', assignment_rule: 'NOT_SPECIFIED', uses_primary_assignment: null })),
-      reassignment: { allowance: r.allowance, used: r.used, used_on_day: r.used_on_day == null ? null : r.used_on_day, first_day: r.first_day, last_day: r.last_day, available: r.used === false && day >= r.first_day && day <= r.last_day },
+      // [12-01] no allowance: whether the day's approved decision is open, and Day 23's own record (history, gates nothing)
+      reassignment: { open_decision: openDecision(state), recorded: { used: r.used, used_on_day: r.used_on_day == null ? null : r.used_on_day } },
       rejected_definitions: cat.rejected };
   }
   function eligibilityIn(state, cat, crewId, taskId) {
@@ -244,27 +249,31 @@
     return { state: !due.length ? 'FREE' : due.length === 1 ? 'LOCKED_SINGLE' : 'LOCKED_DUAL_CHOOSE', due, crew: K.TOOL_SPECIALIST };
   }
   function lockState(state, ctx) { const bad = entry(state); if (bad) return { state: 'FREE', due: [], crew: K.TOOL_SPECIALIST, reason: bad.reason }; return lockIn(state, catalog(state, ctx)); }
-  // Would moving this person, already dispatched today, to another task be legal, and would it use the allowance?
+  // [12-01] The approved reassignment event open right now, or null. One exists: Day 24 noon, branch 1B (the rule is the
+  // Campaign module's: Sam's filed report, the tool specialist on the sea-chest, Hold 2 inspected and unresolved, not yet answered).
+  const openDecision = state => { const o = K.noonOptions(state); return o.branch && o.choice ? { id: 'd24:noon:decision', branch: o.branch, crew: K.TOOL_SPECIALIST, to: 'HOLD2' } : null; };
+  // Would moving this person, already dispatched today, to another task be operationally legal (`ok`), and is it the move
+  // an open approved event offers (`offered`; `permitted` = both)? `uses_allowance` is always false: kept for callers
+  // written before 12-01, there is no allowance.
   function checkReassignment(state, move, ctx) {
-    const no = (reason, detail) => ({ ok: false, reason, detail: detail || null, from: null, to: null, uses_allowance: false });
+    const no = (reason, detail) => ({ ok: false, reason, detail: detail || null, from: null, to: null, uses_allowance: false, offered: false, permitted: false, decision: null });
     const bad = entry(state); if (bad) return no(bad.reason);
     if (!isObj(move) || !str(move.crew) || !str(move.to)) return no('INVALID_MOVE');
-    const cat = catalog(state, ctx), day = cat.day, r = state.shared.reassignment;
+    const cat = catalog(state, ctx);
     if (!own(state.crew, move.crew)) return no('UNKNOWN_CREW');
     if (!state.crew[move.crew].assignable) return no('NOT_ASSIGNABLE');
     if (!own(cat.work, move.to)) return no(own(cat.unavailable, move.to) ? 'TASK_NOT_AVAILABLE' : 'UNKNOWN_TASK', cat.unavailable[move.to]);
     const x = today(state, move.crew), from = x.current_task;
     if (!x.primary_used || !from) return no('NOT_A_REASSIGNMENT', 'not dispatched today: changing a draft or assigning a free person is ordinary scheduling');
     if (from === move.to) return no('SAME_TASK');
-    if (r.used !== false) return no('REASSIGNMENT_USED', r.used_on_day == null ? null : 'day ' + r.used_on_day);
-    if (day < r.first_day || day > r.last_day) return no('REASSIGNMENT_WINDOW_CLOSED');
     const task = cat.work[move.to];
     if (!own(task.requirements.qualified || {}, move.crew)) return no('NOT_QUALIFIED');
     // The team the target task would have today must be feasible by the same rules as a plan. The task being left may
     // stay short-handed or unfinished: an interrupted task is a legitimate outcome.
     const team = onTaskToday(state, move.to).filter(c => c !== move.crew).concat([move.crew]), p = teamProblem(task, team);
     if (p) return no(p.code, p.detail);
-    return { ok: true, reason: null, detail: null, from, to: move.to, uses_allowance: true, target_team: team, stages_team_can_do: stagesFor(task, team).can };
+    const open = openDecision(state), offered = !!open && move.crew === open.crew && move.to === open.to && from === 'SEA_CHEST';
+    return { ok: true, reason: null, detail: null, from, to: move.to, uses_allowance: false, offered, permitted: offered, decision: offered ? open.id : null, target_team: team, stages_team_can_do: stagesFor(task, team).can };
   }
   // Player-facing: what the Captain can see from the records. No hidden world; an uninspected Hold 2 offers the inspection only.
   function planningView(state, ctx) {

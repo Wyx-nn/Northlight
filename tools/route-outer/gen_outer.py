@@ -11,7 +11,11 @@ ZH_AS = {'captain': '船长', 'northlight_ops': 'Northlight 研究站'}
 CUT = {'NL_D24_04_004': (' If current records still allow', '若当前记录还允许')}
 # a prompt may use only the part of a catalogue string before a marker: (string id, English marker, Chinese marker)
 PART = lambda sid, a, b: ('PART', sid, a, b)
-OVR = {'NL_D24_03_016': ('Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the grey-blue horizon lifts and falls outside the porthole.',
+# [12-01, amendment: reassignment without a shared quota] NL_D24_06_021: the English spoke of a switch "left"; it now says
+# what the Chinese always said (the decision is not taken back today). NL_D24_02_010, NL_D24_06_030 and NL_D24_06_031
+# (the used-up allowance) are no longer generated at all.
+OVR = {'NL_D24_06_021': ('If we pull Marek off now, there’s no changing it back today. Whatever stays unfinished will have to come first tomorrow morning.', '现在调走 Marek，今天就没法再改主意了。今天留下的活，明早得先处理。'),
+       'NL_D24_03_016': ('Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the grey-blue horizon lifts and falls outside the porthole.',
                          '滴滤咖啡机的玻璃壶里还剩半壶早起煮的浓咖啡，杯子稳稳挂在挂钩上，窗外灰蓝海平线正缓缓起伏。')}
 def who_of(sid):
     sp = cat[sid]['speaker'].split('(')[0].strip()
@@ -85,7 +89,7 @@ DLG = [
    L('NL_D24_02_003'),
    L('NL_D24_02_004', S('h2=NOT_INSPECTED', 'sc=RESOLVED')), L('NL_D24_02_005', S('h2=NOT_INSPECTED', 'sc=RESOLVED')),
    L('NL_D24_02_006', S('h2=INSPECTED_UNRESOLVED', 'sc=RESOLVED')), L('NL_D24_02_007', S('h2=INSPECTED_UNRESOLVED', 'sc=RESOLVED')),
-   L('NL_D24_02_008', S('h2=TOOL_SECURED_RESOLVED', 'sc=OPEN', 'sc1')), L('NL_D24_02_009', S('h2=TOOL_SECURED_RESOLVED', 'sc=OPEN', '!sc1')), L('NL_D24_02_010', S('h2=TOOL_SECURED_RESOLVED', 'sc=OPEN', '!reassign')),
+   L('NL_D24_02_008', S('h2=TOOL_SECURED_RESOLVED', 'sc=OPEN', 'sc1')), L('NL_D24_02_009', S('h2=TOOL_SECURED_RESOLVED', 'sc=OPEN', '!sc1')),
    L('NL_D24_02_011', S('h2=NOT_INSPECTED', 'sc=OPEN')), L('NL_D24_02_012', S('h2=NOT_INSPECTED', 'sc=OPEN')), L('NL_D24_02_013', S('h2=NOT_INSPECTED', 'sc=OPEN')),
    L('NL_D24_02_015', S('h2=INSPECTED_UNRESOLVED', 'sc=OPEN')), L('NL_D24_02_016', S('h2=INSPECTED_UNRESOLVED', 'sc=OPEN')), L('NL_D24_02_017', S('h2=INSPECTED_UNRESOLVED', 'sc=OPEN')),
    L('NL_D24_02_014', S('!h2=TOOL_SECURED_RESOLVED', 'sc=OPEN')),
@@ -108,9 +112,8 @@ DLG = [
  ('D24-05 · 10:30 · Sam’s report, only when he really saw it (the scene is entered only with his filed report). The card can be opened or left: it is filed either way', 'outer_d24_05_report', [
    L('NL_D24_05_001'), L('NL_D24_05_002', S('obs=SWELL_NEAR_H2')), L('NL_D24_05_009', S('obs=RESERVE_PASSAGE')), L('NL_D24_05_003'),
    CH('outer_d24_05_card', [OPT('view', 'NL_D24_05_004', do="[{ dayCard: { evidence: 'EV_D24_SAM_CARGO_NOTE', note: 'outer_d24_sam_cargo_note', where: 'call' } }]"), OPT('dismiss', 'NL_D24_05_005')])]),
- ('D24-06 · 12:00 · branch 1B: gated by Sam’s filed report, Marek sent to the sea-chest, Hold 2 inspected and unresolved. With the allowance: the one decision (the answer is committed when it is picked). Without it: Claire says so. Lines 018–020 describe a filter stage still open this morning', 'outer_d24_06_1b', [
+ ('D24-06 · 12:00 · branch 1B: gated by Sam’s filed report, Marek sent to the sea-chest, Hold 2 inspected and unresolved. The one decision of this event (the answer is committed when it is picked, once). Lines 018–020 describe a filter stage still open this morning', 'outer_d24_06_1b', [
    L('NL_D24_06_016'), L('NL_D24_06_017'), L('NL_D24_06_018', S('!sc1e')), L('NL_D24_06_019', S('!sc1e')), L('NL_D24_06_020', S('!sc1e')),
-   L('NL_D24_06_030', S('!reassign')), L('NL_D24_06_031', S('!reassign')),
    L('NL_D24_06_021', S('noonchoice')),
    CH('outer_d24_06_decision', [
      OPT('keep', 'NL_D24_06_022', S('noonchoice'), "[{ dayNoon: 'KEEP' }]", [L('NL_D24_06_023'), L('NL_D24_06_024'), L('NL_D24_06_025')]),

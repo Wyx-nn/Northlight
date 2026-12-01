@@ -29,7 +29,7 @@
  *     Access             active() returns a deep copy of the whole state, hidden world included: for systems, tests and
  *                        facilitators. playerView() returns a copy without the hidden world, in which open Core work is
  *                        limited to what the crew has established. Changing a returned object changes nothing here.
- *   The handoff adds no rules: nobody is dispatched or locked, no Day 24 task exists, the reassignment allowance and
+ *   The handoff adds no rules: nobody is dispatched or locked, no Day 24 task exists, the legacy reassignment record and
  *   morale are carried as they stand, no incident is created, no evidence is filed.
  *
  * What it is NOT:
@@ -203,7 +203,12 @@
   // Commitments the content states in words (content/day23.js text.commit_radio: "Day 24, 06:30 ST: scheduled radio
   // check-in with F/V Northern Star."). Restated as data; a test checks the two stay in step.
   const COMMITMENTS = { commit_radio: { day: 24, time: '06:30', time_basis: 'ST', kind: 'RADIO_CHECK_IN', with: 'F/V Northern Star', text_key: 'commit_radio', source_task: 'MF_RADIO' } };
-  const REASSIGNMENT = { allowance: 1, first_day: 23, last_day: 24 };   // "your one reassignment across Days 23–24" (chart.text.js quota_*)
+  /* [12-01, design amendment] LEGACY RECORD, NOT A RULE. Until 12-01 there was one reassignment across Days 23–24 and
+     `shared.reassignment` was its counter. A reassignment is now the answer to an approved event (Day 23 14:10 in
+     chart.js, Day 24 noon 1B here), each committed once, none limiting another. The object keeps its stored shape
+     (Schema 5 is unchanged, older saves stay valid) and holds what Day 23 recorded; a state saved by an older build
+     may also hold a Day 24 use. Nothing reads it to decide anything, and nothing writes it after the handoff. */
+  const REASSIGNMENT = { allowance: 1, first_day: 23, last_day: 24 };
   // [V3.3 contract §1] The floor-position reference Sam chalks for crate H2-01 on Day 23. A reference, not a measurement:
   // the 6 mm of the Day 23 record is the rack 3 support's movement and has nothing to do with this line.
   const H2_REFERENCE = { evidence: 'EV_D23_H2_CRATE_REFERENCE', marked_by: 'SAM', marked_day: 23, object: 'H2-01', kind: 'CRATE_FLOOR_POSITION' };
@@ -967,7 +972,7 @@
               O24-ETA: DEC-02 (concrete arrival windows) is NOT approved, so a finished reconciliation records
               `window: null`: the work is logged, no arrival window exists, and nothing may call it a verified estimate.
      DAYLOG   state.daylog[day] = { entry, dispatch, settled, results, closed }.
-              entry     what the day opened with (Hold 2 three-state, sea-chest stage 1 / resolved, allowance): lines
+              entry     what the day opened with (Hold 2 three-state, sea-chest stage 1 / resolved): lines
                         such as "before this morning's dispatch" read this, never the live state after the work.
               dispatch  the confirmed 09:00 plan (written by the dispatch transaction), with the Day 25 lock it met.
               results   what the afternoon settlement recorded, in ship-time order (15:30 swell, 15:45 Cores, 16:15
@@ -978,7 +983,7 @@
                        Sam without Marek: the inspection (if not done) and the temporary securing (if offered); the
                        Core stays open. Dispatched is not done, done is not resolved: three separate facts.
               Sea-chest (Marek): the stages that remain, in order, in one shift.
-              Nothing here moves morale, makes an Incident, uses the allowance or decides anything by chance.
+              Nothing here moves morale, makes an Incident or decides anything by chance.
               TIMES     15:45 by default. After a noon reassignment (branch 1B): the filter stage at 14:00, Hold 2 at
                         17:30. After the decision to keep the plan: the sea-chest at 16:15.
      WATCH / NOON_DECISION / RADIO   the day's fixed moments (10:30 and 12:00 on Day 24, 11:30 on Day 25): below, each
@@ -1007,7 +1012,7 @@
        SAM_RESERVE_PASSAGE  Sam passes the Hold 2 companionway during the morning. It is kept in the day's dispatch
          record, and at 10:30 his passage is written to the watch record (whether or not anything happened there).
          It is no assignment: his primary assignment stays unused, no task or stage is done, nothing is repaired, and
-         morale and the reassignment allowance are untouched. If the plan sends him to a task, it cannot be asked. */
+         morale is untouched. If the plan sends him to a task, it cannot be asked. */
   const ARRANGEMENTS = { SAM_RESERVE_PASSAGE: { day: 24, crew: 'SAM', place: 'HOLD2_COMPANIONWAY', window: 'MORNING' } };
   const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const arrangementsOn = day => Object.keys(ARRANGEMENTS).filter(a => ARRANGEMENTS[a].day === day).map(a => Object.assign({ id: a }, ARRANGEMENTS[a]));
@@ -1019,10 +1024,9 @@
   const stageOf = (core, id) => core.stages.find(x => x.id === id);
   const h2State = st => (st.cores.HOLD2 && st.cores.HOLD2.resolved === true ? 'TOOL_SECURED_RESOLVED' : st.knowledge.hold2.inspected === true ? 'INSPECTED_UNRESOLVED' : 'NOT_INSPECTED');
   function entrySnapshot(st) {
-    const H = st.cores.HOLD2, S = st.cores.SEA_CHEST, r = st.shared.reassignment, day = st.voyage.day;
+    const H = st.cores.HOLD2, S = st.cores.SEA_CHEST;
     return { h2: H ? h2State(st) : null, h2_legacy: !!(H && H.lifecycle === 'LEGACY_EXCLUDED'), h2_inspected_by_sam: !!(H && (stageOf(H, 'INSPECT_SUPPORTS') || { performers: [] }).performers.includes('SAM')),
       sc_stage1: !!(S && (stageOf(S, 'CLEAN_FILTER') || {}).state === 'DONE'), sc_resolved: !!(S && S.resolved === true),
-      reassignment_available: r.used === false && day >= r.first_day && day <= r.last_day,
       eta_done: !!(st.ops && st.ops['O24-ETA'] && st.ops['O24-ETA'].status === 'DONE') };
   }
   // Opens a day in the state handed in (a copy): the tasks approved to start that day, and its log with the entry snapshot.
@@ -1060,9 +1064,10 @@
           || !isObj(st.knowledge.hold2.reference) || r.reference !== st.knowledge.hold2.reference.evidence || !(st.world.events || []).length)) e.push('daylog ' + d + ': Sam’s 10:30 report without a real observation');
         if (isObj(r) && r.source === 'RESERVE_PASSAGE' && !((L.dispatch || {}).arrangements || []).some(a => a.id === 'SAM_RESERVE_PASSAGE')) e.push('daylog ' + d + ': a Reserve passage nobody arranged');
         if ((r != null) !== (kev(SAM_NOTE) === 1)) e.push('daylog ' + d + ': Sam’s cargo note is filed exactly once, and only with his report'); }
-      if (isObj(L.noon)) { const rr = st.shared.reassignment;
+      if (isObj(L.noon)) {
         if (L.noon.branch !== '1B' || !NOON_CHOICES.includes(L.noon.choice) || !isObj(L.watch) || !L.watch.report) e.push('daylog ' + d + ': a noon decision without Sam’s report');
-        if (L.noon.choice === 'REASSIGN' && (rr.used !== true || rr.used_on_day !== n || !isObj(L.noon.handover))) e.push('daylog ' + d + ': a reassignment that did not use the allowance'); }
+        // [12-01] the decision's own record is the handover; the legacy allowance fields are not part of it any more
+        if (L.noon.choice === 'REASSIGN' && !isObj(L.noon.handover)) e.push('daylog ' + d + ': a reassignment without its handover'); }
       if (isObj(L.radio) && (L.radio.actor == null) !== (L.radio.outcome === 'NOT_CONTACTED')) e.push('daylog ' + d + ': radio outcome and operator disagree'); });
     if (((st.knowledge && st.knowledge.evidence) || []).filter(x => x.id === DELAYED_NOTE).length > 1) e.push('the delayed Hold 2 observation is filed at most once');
     { const jn = (isObj(st.knowledge) && Array.isArray(st.knowledge.evidence) ? st.knowledge.evidence : []).filter(x => isObj(x) && x.id === JONAS_NOTE), led = (Array.isArray(st.ledger) ? st.ledger : []).some(x => isObj(x) && x.id === 'd24:briefing:0745');
@@ -1203,7 +1208,7 @@
   }
   /* [final review R2] 14:00 on Day 24 after a noon REASSIGN: Marek signs the sea-chest filter stage before he goes to
      Hold 2 (the handover the noon decision recorded: stage_signed_at). Only that stage; the cooling-flow check stays
-     NOT_DONE and the Core stays open. It decides nothing: the noon decision and the one reassignment are as they were. */
+     NOT_DONE and the Core stays open. It decides nothing: the noon decision is as it was. */
   function stageHandoverTransaction(cur) {
     const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'STAGE_HANDOVER', id: null, txn: null, scope: { day }, transition: null };
     if (!isObj(cur)) return t;
@@ -1222,8 +1227,9 @@
   }
   /* [4.2 dynamic loop] Noon on Day 24, branch 1B (contract §2). The branch is gated by INFORMATION: Sam's filed 10:30
      report, Marek sent to the sea-chest at 09:00, Hold 2 still inspected and unresolved. Never by the event itself.
-     A choice exists only while the one reassignment is unused and the filter stage was still open this morning (the
-     handover closes it at 14:00). Marek in Reserve is not this branch: no first assignment is granted at noon. */
+     A choice exists while the filter stage was still open this morning (the handover closes it at 14:00) and the
+     event has not been answered: once, like every decision. [12-01] A Day 23 reassignment does not close it: there
+     is no shared allowance (see REASSIGNMENT). Marek in Reserve is not this branch: no first assignment is granted at noon. */
   function noonOptions(st) {
     const none = { branch: null, choice: false, decided: null };
     if (!isObj(st) || !isObj(st.voyage) || st.voyage.day !== 24 || !isObj(st.daylog)) return none;
@@ -1231,8 +1237,7 @@
     const marek = (L.dispatch.assignments.find(a => a.crew === TOOL_SPECIALIST) || {}).task;
     const is1B = !!(isObj(L.watch) && L.watch.report) && marek === 'SEA_CHEST' && L.entry.h2 === 'INSPECTED_UNRESOLVED';
     if (!is1B) return none;
-    const r = st.shared.reassignment, free = r.used === false && 24 >= r.first_day && 24 <= r.last_day;
-    return { branch: '1B', choice: free && !L.entry.sc_stage1 && !L.noon && !L.settled, decided: isObj(L.noon) ? L.noon.choice : null };
+    return { branch: '1B', choice: !L.entry.sc_stage1 && !L.noon && !L.settled, decided: isObj(L.noon) ? L.noon.choice : null };
   }
   function noonTransaction(cur, choice) {
     const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'NOON_DECISION', id: null, txn: null, scope: { day, crew: TOOL_SPECIALIST }, transition: null };
@@ -1248,7 +1253,6 @@
         if (m.current_task !== 'SEA_CHEST' || !m.qualified_for.includes('HOLD2')) return { ok: false, reason: 'NOT_REASSIGNABLE' };
         Object.assign(m, { current_task: 'HOLD2', interrupted_from: 'SEA_CHEST' });
         L.noon.handover = { crew: TOOL_SPECIALIST, from: 'SEA_CHEST', to: 'HOLD2', stage_signed_at: '14:00', transfer_at: '14:10' };
-        Object.assign(st.shared.reassignment, { used: true, used_on_day: 24, used_source: { day: 24, at: '12:00', event: 'noon_reassignment', kind: 'INTERRUPT', moved: TOOL_SPECIALIST, from: 'SEA_CHEST', to: 'HOLD2', displaced: null } });
       }
       return { ok: true, changed: true, always: true, reason: null, state: st };
     };
@@ -1365,8 +1369,9 @@
     // [4.2 dynamic loop] the 10:30 watch: the day's watch record, a filed report, and the one thing in `world` any
     // transaction may touch: the list of world events (world.hidden is never in any scope).
     WATCH:             (s, x) => { delete s.world.events; s.knowledge.evidence = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].watch = null; },
-    // the noon decision: its record, the allowance, and Marek's entry for today. No stage, no result, nobody else.
-    NOON_DECISION:     (s, x) => { s.shared.reassignment = null; if (s.crew[x.crew] && s.crew[x.crew].days) s.crew[x.crew].days[String(x.day)] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].noon = null; },
+    // the noon decision: its record and Marek's entry for today. No stage, no result, nobody else. [12-01] not the
+    // legacy allowance record either
+    NOON_DECISION:     (s, x) => { if (s.crew[x.crew] && s.crew[x.crew].days) s.crew[x.crew].days[String(x.day)] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].noon = null; },
     // the 11:30 call: its record, the commitments it makes, and the radio task's own record
     RADIO:             (s, x) => { s.commitments = null; if (isObj(s.ops)) s.ops['O25-RECV'] = null; if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].radio = null; },
     // [final review] the 07:45 report: the filed records and the commitments (the 06:30 appointment's closing). Nothing else.

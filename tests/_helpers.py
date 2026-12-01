@@ -83,10 +83,24 @@ _REF_COUNT = _re.compile(r'^(Today’s Work Records & Log|今天的工作 记录
 # in the game. The protected baseline was recorded with it and stays byte-identical on disk; for the comparison the
 # RECORDED side is read without that one retired field (only when it is exactly the recorded 6). The live side is not
 # touched: a build that still produced the field would differ and fail. Every other field is compared as before.
+# [12-01, design amendment: reassignment without a shared quota] Two more things on the RECORDED side are obsolete and
+# are read without, by the same method; the file stays byte-identical:
+#   - the sentence of the 14:10 page that announced the allowance ("This is your only reassignment for Days 23–24." and
+#     its Chinese), inside the recorded screen texts `revise_open` / `revise_moved`;
+#   - `quota_notice`, which named that sentence's variant (quota_a / quota_b / quota_d): read as "no notice".
+# Nothing else of those texts is touched, and every PROTECTED outcome is compared as before: reports, crew statuses,
+# flags (reassignment_used among them: it is now a record of an interruption, not a counter), cards, morale,
+# persistent, the decision with its crew changes. A build that still showed the sentence would differ and fail.
+_QUOTA_LINES = (' This is your only reassignment for Days 23–24.', ' 这是第 23–24 天唯一的一次改派机会。')
 def recorded(entry):
-    p = (entry or {}).get('persistent')
-    if not isinstance(p, dict) or p.get('sam_film_remaining') != 6: return entry
-    o = dict(entry); o['persistent'] = {k: v for k, v in p.items() if k != 'sam_film_remaining'}; return o
+    if not isinstance(entry, dict): return entry
+    o = dict(entry); p = o.get('persistent')
+    if isinstance(p, dict) and p.get('sam_film_remaining') == 6: o['persistent'] = {k: v for k, v in p.items() if k != 'sam_film_remaining'}
+    for f in ('revise_open', 'revise_moved'):
+        if isinstance(o.get(f), str):
+            for q in _QUOTA_LINES: o[f] = o[f].replace(q, '')
+    if o.get('quota_notice') in ('quota_a', 'quota_b', 'quota_d'): o['quota_notice'] = None
+    return o
 def without_bridge(n):
     if BRIDGE_REF not in (n.get('cards') or []): return n
     o = dict(n); o['cards'] = [c for c in n['cards'] if c != BRIDGE_REF]; o['flags'] = {f: v for f, v in n['flags'].items() if f != 'seen_' + BRIDGE_REF}

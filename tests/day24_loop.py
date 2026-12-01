@@ -64,9 +64,9 @@ with sync_playwright() as p:
     cx = launch(); put(cx, {}, {'voyage.d23.world': json.dumps({'mode': 'fixed', 'seed': '12345', 'hold2': 'LATENT_SLACK'})})
     pg = page(cx); prologue_to_day23(pg); day23(pg, 'C', False, 'OUTER_PELAGIC')
     saved_cp(pg, 'd24_outer_open'); k24 = prod(pg); e24 = env_of(k24)
-    ck('A the Day 24 marker is published as before: authority CAMPAIGN, Campaign Schema 4, ledger [handoff:24]; the day opens with its approved tasks (O24-ETA, D24-SWELL open; O25-RECV not yet) and an entry snapshot: Hold 2 inspected and unresolved (by Sam), sea-chest untouched, the reassignment still available',
+    ck('A the Day 24 marker is published as before: authority CAMPAIGN, Campaign Schema 4, ledger [handoff:24]; the day opens with its approved tasks (O24-ETA, D24-SWELL open; O25-RECV not yet) and an entry snapshot: Hold 2 inspected and unresolved (by Sam), sea-chest untouched, [12-01] no allowance field',
        e24['authority'] == 'CAMPAIGN' and e24['campaign']['version'] == 5 and LEDGER(e24['campaign']) == ['handoff:24'] and sorted(e24['campaign']['ops']) == ['D24-SWELL', 'O24-ETA'] and all(o['status'] == 'OPEN' for o in e24['campaign']['ops'].values())
-       and e24['campaign']['daylog']['24']['entry'] == {'h2': 'INSPECTED_UNRESOLVED', 'h2_legacy': False, 'h2_inspected_by_sam': True, 'sc_stage1': False, 'sc_resolved': False, 'reassignment_available': True, 'eta_done': False}, e24['campaign']['daylog'])
+       and e24['campaign']['daylog']['24']['entry'] == {'h2': 'INSPECTED_UNRESOLVED', 'h2_legacy': False, 'h2_inspected_by_sam': True, 'sc_stage1': False, 'sc_resolved': False, 'eta_done': False}, e24['campaign']['daylog'])
     scene(pg, 'outer_d24_handover'); shot(pg, 'A01_d24_handover')
     scene(pg, 'outer_d24_walk_bridge', rest=True); shot(pg, 'A02_d24_free_look')
     ck('A the game goes on after the Day 23 end card: Day 24 is played, not previewed (no end card; the wheelhouse is at rest with its hotspots: board, door, stairs)',
@@ -132,7 +132,7 @@ with sync_playwright() as p:
        spoken(pg, 'outer_d24_09_summary') == ['NL_D24_09_004'] and spoken(pg, 'outer_d24_10_sunset') == ['NL_D24_10_001', 'NL_D24_10_002', 'NL_D24_10_003'] and spoken(pg, 'outer_d24_11_jonas') == ['NL_D24_11_001', 'NL_D24_11_002'], spoken(pg, 'outer_d24_09_summary'))
     ck('A the step into Day 25 is one transaction (advance:25): the day is 25, Day 24\'s log is closed and unchanged, everyone has a new empty day, the swell task is history, O25-RECV opens, the finished reconciliation is not offered again; Day 25\'s entry snapshot: Hold 2 resolved, sea-chest open; the reassignment window is over',
        LEDGER(c4) == ['handoff:24', 'd24:briefing:0745', 'd24:dispatch:morning', 'd24:watch:1030', 'd24:settle:afternoon', 'advance:25'] and c4['voyage']['day'] == 25 and c4['daylog']['24'] == dict(c3['daylog']['24'], closed=True) and all(c4['crew'][k]['days']['25'] == FREE for k in c4['crew'])
-       and {k: v['status'] for k, v in c4['ops'].items()} == {'D24-SWELL': 'DONE', 'O24-ETA': 'DONE', 'O25-RECV': 'OPEN'} and c4['daylog']['25']['entry']['h2'] == 'TOOL_SECURED_RESOLVED' and c4['daylog']['25']['entry']['sc_resolved'] is False and c4['daylog']['25']['entry']['reassignment_available'] is False
+       and {k: v['status'] for k, v in c4['ops'].items()} == {'D24-SWELL': 'DONE', 'O24-ETA': 'DONE', 'O25-RECV': 'OPEN'} and c4['daylog']['25']['entry']['h2'] == 'TOOL_SECURED_RESOLVED' and c4['daylog']['25']['entry']['sc_resolved'] is False and 'reassignment_available' not in c4['daylog']['25']['entry']
        and c4['cores'] == c3['cores'] and c4['shared'] == c3['shared'] and pg.evaluate("document.getElementById('hud').innerText").find('Day 25') >= 0, (LEDGER(c4), c4['daylog']['25']))
     board(pg); shot(pg, 'A14_d25_board_locked'); t2 = db_text(pg)
     ck('A D25-01: the opening, Jonas, then Marek\'s line for ONE Core due (the sea-chest, by name; no placeholder) and Claire\'s radio-window line; no arrival-estimate line is said, because neither "reconciled with a window" nor "not reconciled" is true',

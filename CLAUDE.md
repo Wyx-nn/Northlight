@@ -129,8 +129,8 @@ legacy-excluded Core); otherwise it shows the preview end card.
 
 ## Do not change without an explicit request
 
-- **Settlement**: `resolveMid` / `resolveEnd` in `content/day23.js`, assignment eligibility, the one-reassignment rule,
-  morale events, hidden world generation. `tests/day23_settlement` compares nine plans with a recorded baseline; update
+- **Settlement**: `resolveMid` / `resolveEnd` in `content/day23.js`, assignment eligibility, the reassignment rule
+  (below), morale events, hidden world generation. `tests/day23_settlement` compares nine plans with a recorded baseline; update
   the baseline only when the change is intended, and say so.
 - **Evidence and log texts**: what a record says is what the crew actually observed. Do not add facts, sharpen a
   finding, or let a card, label or picture state more than the record does.
@@ -139,6 +139,14 @@ legacy-excluded Core); otherwise it shows the preview end card.
 - **Hidden state**: nothing shown to the player may reveal the hidden world or a result not yet reported.
 
 ## Standing design decisions
+
+- Reassignment is the answer to an approved event, never a resource (amendment 12-01): no allowance per voyage, day or
+  across days. The approved events are Day 23 14:10 (`chart.js`) and Day 24 noon, branch 1B (`noonOptions` in
+  `campaign-state.js`); each is answered and committed once and limits no other. Day 25 has none. Do not add an
+  opportunity, a counter, or text about an only / remaining / used-up reassignment. `shared.reassignment`,
+  `persistent.reassignment_used` and the log field `reassignment_quota_used` are kept as records (older saves,
+  playtest analysis): nothing may read them to decide anything. `VoyageTasks.checkReassignment` answers `ok`
+  (operationally legal) and `permitted` (offered by an open event) separately. `tests/reassignment_events.py`.
 
 - No extra mandatory clicks, as little interruption as possible. Spoken opening lines are subtitles that play by
   themselves and can be skipped line by line; the evidence reveal files itself.

@@ -609,8 +609,8 @@
     if (!onboarding()['assign_hint:shown']) { onboarding()['assign_hint:shown'] = true; log('assign_hint_shown', { day: curDay }); }
     return `<p class="jb-hint" role="note">${esc(t('assign_hint'))}</p>`;
   }
-  // 14:10: what can be done now, in one line. Says a reassignment is possible only while the allowance is unused.
-  const revNow = () => (extraKind() ? t('only_marek') : quotaUsed() ? t('quota_used') : revText('now'));
+  // 14:10: what can be done now, in one line.
+  const revNow = () => (extraKind() ? t('only_marek') : revText('now'));
   const extraKind = () => !!(D.revision && D.revision.kind === 'EXTRA_WORK');
   /* ── [opening redesign] Guided Replay (a day with `replay: true`, the Prologue) ──────────────────
      Same board, same drag and tap-then-tap. The day lists fixed steps (crew → task); only the current step's crew card
@@ -832,16 +832,14 @@
       const extra = extraKind();
       const capt = (D.assign[D.revision.target] || []).includes('CAPTAIN') && D.assign[D.revision.target].length >= taskById[D.revision.target].cap;
       const how = extra ? revText('extra', capt ? 'how_capt' : 'how') : t(capt ? 'how_capt' : 'how_free');
-      const qk = B.move ? quotaKey(moveEffects(D.assign, B.draft)) : null, blocked = qk === 'quota_used';
       // [UX 11-23] Both choices side by side, with the same weight, before and after a card is placed. What each one
-      // leaves done and undone (content: revision.cons); the allowance is a rule cost and stands on its own line, where
-      // it also says when the Captain is replaced. The earlier texts (consequence.*, keep, extra.consequence, extra.keep)
+      // leaves done and undone (content: revision.cons). [12-01] No allowance line: a reassignment answers this
+      // event and is not a resource. The earlier texts (consequence.*, keep, extra.consequence, extra.keep)
       // were removed from content [11-23, Xi Hu].
-      const needs = !extra || capt, pk = needs ? (quotaUsed() ? 'quota_used' : extra ? 'quota_d' : capt ? 'quota_b' : 'quota_a') : null, rk = qk || pk;
       const moveTxt = revText('cons', extra ? (capt ? 'extra_capt_move' : 'extra_move') : 'move'), keepTxt2 = revText('cons', extra ? 'extra_keep' : 'keep');
       const moveH = extra ? revText('extra', 'confirm') : revText('cons', 'move_h'), keepH = extra ? revText('extra', 'not') : revText('cons', 'keep_h');
       const guide = B.move ? t('rev_back_hint', { name: crewName(B.move.crew), short: shortTask(B.move.from) }) : (B.msg ? msgText(B.msg) : how);
-      return `<div class="cb-msgs"><p class="cb-msg rp-how" aria-live="polite">${esc(guide)}</p><div class="rp-cons"><h3>${esc(t('cons_h'))}</h3><div class="rp-cons-2"><div data-con="move"><b>${esc(moveH)}</b><p>${esc(moveTxt)}</p></div><div data-con="keep"><b>${esc(keepH)}</b><p class="cb-msg-keep">${esc(keepTxt2)}</p></div></div>${rk ? `<p class="cb-msg cb-msg-quota rp-rule"${qk ? ` data-quota="${qk}"` : ''}>${esc(t(rk))}</p>` : ''}</div></div><div class="cb-foot-btns"><button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move && !blocked ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
+      return `<div class="cb-msgs"><p class="cb-msg rp-how" aria-live="polite">${esc(guide)}</p><div class="rp-cons"><h3>${esc(t('cons_h'))}</h3><div class="rp-cons-2"><div data-con="move"><b>${esc(moveH)}</b><p>${esc(moveTxt)}</p></div><div data-con="keep"><b>${esc(keepH)}</b><p class="cb-msg-keep">${esc(keepTxt2)}</p></div></div></div></div><div class="cb-foot-btns"><button type="button" class="cb-btn ghost" data-act="keep">${esc(extra ? revText('extra', 'not') : t('keep'))}</button><button type="button" class="cb-btn primary" data-act="confirm" ${B.move ? '' : 'disabled'}>${esc(extra ? revText('extra', 'confirm') : t('confirm'))}</button></div>`;
     }
     return `<p class="cb-msg">${m === 'report_end' && D.commitments.length ? esc(t('commitment', { text: D.commitments.map(say).join(' ') })) : ''}</p><button type="button" class="cb-btn primary" data-act="continue">${esc(t('continue'))}</button>`;
   }
@@ -1490,21 +1488,17 @@
     return { ok: true, reason: null, txn };
   }
 
-  // [V2.3 · confirmed 2026-11-16] One Reassignment across Days 23–24. An action uses it when anyone leaves, interrupts or
-  // swaps work that was already confirmed (variants A, B and D). A first assignment that changes nobody else's work is a
-  // Late Assignment and does not (variant C). One decision uses it once, however many crew it moves.
+  // [12-01, design amendment] There is no reassignment allowance. The 14:10 decision is the answer to this day's event:
+  // offered by the reports, committed once (the transaction below), limiting nothing on a later day. What is still
+  // RECORDED, exactly as before, is whether the decision took anyone off work that was already confirmed (variants A, B
+  // and D) or was a first assignment that changed nobody else's work (variant C): `reassignment_quota_used` in the
+  // decision and its log event, `persistent.reassignment_used` and its flag. The names are kept for older saves and
+  // for the playtest analysis; they are a record of what happened, read by no rule.
   function moveEffects(before, after) {
     return X.crew.map(c => c.id).map(id => { const a = taskOf(id, before), b = taskOf(id, after);
       return a === b ? null : { crew: id, from: a || null, to: b || null, change: a ? 'left_confirmed_work' : 'first_assignment', dispatch_used_today: true }; }).filter(Boolean);
   }
   const needsQuota = fx => fx.some(e => e.from);
-  const quotaUsed = () => !!V.persistent.reassignment_used;
-  function quotaKey(fx) {
-    if (!needsQuota(fx)) return null;
-    if (quotaUsed()) return 'quota_used';
-    const marek = fx.some(e => e.crew === 'MAREK' && e.from), other = fx.some(e => e.crew !== 'MAREK' && e.from);
-    return marek ? (other ? 'quota_b' : 'quota_a') : 'quota_d';
-  }
   function decideRevision(changed) {
     const txn = TXN.revision(curDay), g = gate(txn); if (g) return g;
     if (B.mode !== 'revise' || !D.revision || D.revision.available !== true) return txnRefused(txn, 'NO_OPEN_DECISION');
@@ -1515,7 +1509,6 @@
     const rkind = R.kind || 'INTERRUPT';
     if (changed && B.move) {
       const fx = moveEffects(D.assign, B.draft), need = needsQuota(fx);
-      if (need && quotaUsed()) { log('reassignment_blocked', { kind: rkind, crew_changes: fx }); return render(); }
       D.assign = B.draft;
       D.revisionDecision = { kept: false, moved: B.move.crew, from: B.move.from, to: B.move.to, displaced: B.move.displaced, kind: rkind };
       if (rkind === 'EXTRA_WORK') D.revisionDecision.extra_work_requested = true;
@@ -1969,7 +1962,7 @@
       }
       if (r.change) {
         const c = r.change, fx = c.fx || [];
-        return `${head('')}<ul class="jr-plain"><li>${esc(changeText(c))}</li>${fx.map(e => `<li>${esc(t('fx_line', { name: crewName(e.crew), from: e.from ? taskF(e.from, 'title') : t('routine'), to: e.to ? taskF(e.to, 'title') : t('routine') }))}</li>`).join('')}${c.quota ? `<li><b>${esc(t('rec_quota'))}</b></li>` : ''}</ul>${inkRead(c.read)}`;
+        return `${head('')}<ul class="jr-plain"><li>${esc(changeText(c))}</li>${fx.map(e => `<li>${esc(t('fx_line', { name: crewName(e.crew), from: e.from ? taskF(e.from, 'title') : t('routine'), to: e.to ? taskF(e.to, 'title') : t('routine') }))}</li>`).join('')}</ul>${inkRead(c.read)}`;
       }
       return `${head('')}<ul class="jr-plain"><li>${esc(r.title)}</li></ul>${inkRead(D.route && D.route.read)}`;
     });

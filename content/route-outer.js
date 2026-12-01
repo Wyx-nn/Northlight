@@ -482,7 +482,6 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_D24_02_007', if: ['state:h2=INSPECTED_UNRESOLVED', 'state:sc=RESOLVED'], who: 'marek', text: 'Sea-chest was signed off yesterday. I’m clear today—I can take wedges down and brace Hold 2 properly.' },
       { src: 'NL_D24_02_008', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', 'state:sc1'], who: 'marek', text: 'Hold 2 was wrapped up yesterday. The sea-chest filter’s already clean—just the cooling-flow check left today.' },
       { src: 'NL_D24_02_009', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', '!state:sc1'], who: 'marek', text: 'Hold 2 was wrapped up yesterday. The sea-chest hasn’t been touched yet—I can clear the filter and run the cooling-flow check together today.' },
-      { src: 'NL_D24_02_010', if: ['state:h2=TOOL_SECURED_RESOLVED', 'state:sc=OPEN', '!state:reassign'], who: 'claire', text: 'Quick reminder—yesterday’s mid-shift move used our only reassignment. Whatever goes on the board today stays put.' },
       { src: 'NL_D24_02_011', if: ['state:h2=NOT_INSPECTED', 'state:sc=OPEN'], who: 'marek', text: 'I can take the sea-chest, or I can go down and inspect and secure Hold 2. In one shift, I can’t finish both.' },
       { src: 'NL_D24_02_012', if: ['state:h2=NOT_INSPECTED', 'state:sc=OPEN'], who: 'sam', text: 'Hold 2 still hasn’t had a proper inspection. Out in open water, I’d rather not find out there’s a problem after the fact.' },
       { src: 'NL_D24_02_013', if: ['state:h2=NOT_INSPECTED', 'state:sc=OPEN'], who: 'marek', text: 'I hear you, Sam. Leave the cooling intake another day, though, and we’re still paying for it tomorrow.' },
@@ -570,16 +569,14 @@ window.VOYAGE_CONTENT = {
           { id: 'dismiss', src: 'NL_D24_05_005', text: 'Dismiss & Continue' }
         ] }
     ],
-    /* D24-06 · 12:00 · branch 1B: gated by Sam’s filed report, Marek sent to the sea-chest, Hold 2 inspected and unresolved. With the allowance: the one decision (the answer is committed when it is picked). Without it: Claire says so. Lines 018–020 describe a filter stage still open this morning */
+    /* D24-06 · 12:00 · branch 1B: gated by Sam’s filed report, Marek sent to the sea-chest, Hold 2 inspected and unresolved. The one decision of this event (the answer is committed when it is picked, once). Lines 018–020 describe a filter stage still open this morning */
     outer_d24_06_1b: [
       { src: 'NL_D24_06_016', text: 'The Cormorant heels further to starboard, holds for a long second, and rolls back. Spray rattles against the glass. The bulkhead radio handset crackles. Sam is calling from the passage outside Hold 2.' },
       { src: 'NL_D24_06_017', who: 'sam', text: 'Captain, since I logged H2-01 past the chalk line at ten-thirty, the roll’s gotten heavier. The crate’s still upright and looks undamaged outside, but the frame’s still loose—that’s what worries me.' },
       { src: 'NL_D24_06_018', if: ['!state:sc1e'], who: 'marek', text: 'I heard, Captain. Filter cleaning just needs final reassembly—I can sign off stage one around fourteen hundred. Cooling-flow check hasn’t started yet.' },
       { src: 'NL_D24_06_019', if: ['!state:sc1e'], who: 'captain', text: 'If I send you to Hold 2?' },
       { src: 'NL_D24_06_020', if: ['!state:sc1e'], who: 'marek', text: 'Then the flow check waits for tomorrow. I can bring my tools over around fourteen-ten to brace that frame, but I can’t finish both today.' },
-      { src: 'NL_D24_06_030', if: ['!state:reassign'], who: 'claire', text: 'We already used our one mid-shift reassignment yesterday—we can’t pull him off today. We’ll have to finish the sea-chest and put Hold 2 first thing tomorrow morning.' },
-      { src: 'NL_D24_06_031', if: ['!state:reassign'], who: 'captain', text: 'Understood. Marek, finish the cooling-flow check. Sam, keep a clean record on the hold and stay safe.' },
-      { src: 'NL_D24_06_021', if: ['state:noonchoice'], who: 'claire', text: 'If we pull Marek off now, we won’t have another switch left today. Whatever stays unfinished will have to come first tomorrow morning.' },
+      { src: 'NL_D24_06_021', if: ['state:noonchoice'], who: 'claire', text: 'If we pull Marek off now, there’s no changing it back today. Whatever stays unfinished will have to come first tomorrow morning.' },
       { id: 'outer_d24_06_decision', kind: 'required', choice: [
           { id: 'keep', src: 'NL_D24_06_022', when: ['state:noonchoice'], text: 'Stay on the sea-chest, Marek. Finish the cooling-flow check.', do: [{ dayNoon: 'KEEP' }],
             then: [

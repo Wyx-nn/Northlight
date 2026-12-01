@@ -16,7 +16,6 @@
  *      sc / sce            sea-chest now / when today began: RESOLVED | OPEN
  *      sc1 / sc1e          the filter stage is done now / was done when today began (true when asked without a value)
  *      h2sam               Sam is a recorded performer of the Hold 2 inspection
- *      reassign            the one reassignment is still available today
  *      maint               CLEARED (both inherited Cores resolved) | BACKLOG
  *      eta                 RECONCILED (work done AND an approved window: never today, DEC-02) | LOGGED | OPEN
  *      lock                FREE | LOCKED_SINGLE | LOCKED_DUAL_CHOOSE          lockdue.<TASK>   that Core is due today
@@ -84,7 +83,6 @@
     sc: v => (scRes(v) ? 'RESOLVED' : 'OPEN'), sce: v => (entry(v).sc_resolved ? 'RESOLVED' : 'OPEN'),
     sc1, sc1e: v => !!entry(v).sc_stage1,
     h2sam: v => { const c = core(v, 'HOLD2'); return !!(c && c.done.some(s => s.id === 'INSPECT_SUPPORTS' && s.performers.includes('SAM'))); },
-    reassign: v => { const r = v.reassignment; return r.used === false && v.day >= r.first_day && v.day <= r.last_day; },
     maint: v => (h2(v) === 'TOOL_SECURED_RESOLVED' && scRes(v) ? 'CLEARED' : 'BACKLOG'),
     eta: v => { const o = (v.ops || {})['O24-ETA']; return !o || o.status !== 'DONE' ? 'OPEN' : o.result && o.result.window != null ? 'RECONCILED' : 'LOGGED'; },
     lock: () => lockNow().state,
@@ -139,7 +137,7 @@
       jw_prog: 'in progress', jw_none: 'not assigned today', jw_open: 'not planned yet', jw_crew: 'Crew today', jw_ro: 'For reading only: the plan is not changed from the Journal.', jw_no_task: 'no primary task',
       jr_day: 'Day {n}', jr_dispatch: 'Today’s work confirmed', jr_reserve: 'Reserve', jr_nobody: 'Nobody', jr_arr_SAM_RESERVE_PASSAGE: 'Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)',
       jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2', jr_passage_NIGHT_WATCH: 'reported at the morning handover; seen from the wheelhouse on the night watch, about {at}',
-      jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest. The reassignment is not used.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}). This uses the one reassignment.', jr_noon_basis: 'Decided on',
+      jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}).', jr_noon_basis: 'Decided on',
       jr_out_RESOLVED: 'completed', jr_out_OPEN: 'still open', jr_out_DONE: 'done', jr_by: 'Done by', jr_radio: 'Northlight Station · 11:30 radio window', jr_operator: 'On the radio', jr_eta_at: 'Arrival estimate at the call',
       jr_eta_STARTED_0900: 'Review started at 09:00, not finished at the call', jr_eta_NOT_STARTED: 'Passage not reviewed', jr_made_by: 'Promised by', jr_pending: 'Open', jr_lock: 'Mandatory assignment',
       NOT_QUALIFIED: '{name} is not qualified for this work.', CAPACITY_EXCEEDED: 'This task has no place left.', NEEDS_ONE_OF_UNMET: 'This team cannot start the work: it needs {who}.', SPECIALIST_REQUIRED: 'The work that is left here needs {who}.',
@@ -151,7 +149,7 @@
       jw_prog: '进行中', jw_none: '今天没有安排人', jw_open: '尚未安排', jw_crew: '今天的船员', jw_ro: '仅供查看：在航海日志里不能改动安排。', jw_no_task: '没有主要任务',
       jr_day: '第 {n} 天', jr_dispatch: '当天工作已确认', jr_reserve: '预备', jr_nobody: '无人', jr_arr_SAM_RESERVE_PASSAGE: '留作预备时受托：上午经过一趟 2 号货舱通道（不是派工）',
       jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到', jr_passage_NIGHT_WATCH: '早晨交班时报告；夜间值班时在驾驶台看到，约 {at}',
-      jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。没有使用改派。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。用掉了唯一一次改派。', jr_noon_basis: '依据',
+      jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。', jr_noon_basis: '依据',
       jr_out_RESOLVED: '已完成', jr_out_OPEN: '仍未完成', jr_out_DONE: '已做', jr_by: '执行', jr_radio: 'Northlight 研究站 · 11:30 通联窗口', jr_operator: '通话人', jr_eta_at: '通话时的到港估算',
       jr_eta_STARTED_0900: '09:00 开始核对，通话时还没做完', jr_eta_NOT_STARTED: '航程尚未核对', jr_made_by: '承诺人', jr_pending: '未了', jr_lock: '强制派工',
       NOT_QUALIFIED: '{name} 做不了这项工作。', CAPACITY_EXCEEDED: '这项任务没有空位了。', NEEDS_ONE_OF_UNMET: '这几个人开不了工：需要 {who}。', SPECIALIST_REQUIRED: '剩下的工作需要 {who}。',

@@ -27,6 +27,11 @@ python tools/route-outer/gen_outer.py <catalogue.json> . tools/route-outer/route
 | `outer_d24_results_when`, `outer_d25_results_when`, the results title | the results page | the times are live (`{{dayResultsFrom}}`, `{{dayResultsTo}}`): the first and last result actually shown |
 | `EV_D23_H2_CRATE_REFERENCE` card text and title (`content/day23.js`, `.zh.js`; not generated here) | Sam's Day 23 chalk reference | the catalogue has his spoken line only |
 
+Changed against the catalogue by the design amendment of 2026-12-01 (reassignment without a shared quota; `OVR` and
+`DLG` in `gen_outer.py`): NL_D24_02_010, NL_D24_06_030 and NL_D24_06_031 (the used-up allowance) are not generated; the
+English of NL_D24_06_021 reads "there’s no changing it back today" instead of "we won’t have another switch left
+today" (its Chinese is the catalogue's, unchanged). The English sentence is provisional wording.
+
 Taken from inside a catalogue string rather than written: `outer_d24_res_sc_stage1` (the red-ink line in NL_D24_07_001),
 `outer_d25_res_h2_done` (NL_D24_UI_CORE_001 without its Day 25 clause).
 
