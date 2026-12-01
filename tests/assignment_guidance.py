@@ -77,7 +77,7 @@ with sync_playwright() as p:
         ck(f'[{L}] 14:10: one merged line says what can be done now; the old sentence is not shown as well', T['now'] in v['sub'] and 'One reassignment is possible' not in v['all'] and '可以改派一次。也可以保持原计划。' not in v['all'], v['sub'])
         pg.evaluate("Voyage.persistent.reassignment_used = true"); pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(200)
         v2 = pg.evaluate("document.querySelector('#cb .jb-right .jb-sub').innerText")
-        ck(f'[{L}] with the allowance already used the line does not offer a reassignment', T['now'] not in v2 and T['used'] in v2, v2)
+        ck(f'[{L}] [12-01 amendment] the legacy used flag (set by hand, as an older save might carry it) changes nothing: the line still says what can be done now, and no "already used" text exists', T['now'] in v2 and T['used'] not in v2 and '改派机会' not in v2, v2)
         pg.evaluate("Voyage.persistent.reassignment_used = false"); pg.click('.cb-crew[data-crew="MAREK"]'); pg.wait_for_timeout(200)
         ck(f'[{L}] no JavaScript errors (Day 23 board)', not errs, errs); pg.close()
         # ── a player who did the Day 11 replay never sees the hint
