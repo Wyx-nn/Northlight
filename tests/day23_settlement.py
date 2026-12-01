@@ -15,11 +15,15 @@ with sync_playwright() as p:
     NJ = lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False)
     # [V3.3 bridge, 11-30] The new chalk-reference record is left out of the comparison (_helpers.py without_bridge): the
     # baseline records the settlement, and the baseline file is unchanged.
+    FIELD = os.environ.get('NORTHLIGHT_UPDATE_BASELINE_FIELD') or None; TOUCHED = []
     def same(k, n):
         n = without_bridge(n)
         if UPDATE or k not in base: base[k] = KEEP(n); return ck(f'{k} baseline ' + ('recorded' if UPDATE else 'was missing: recorded now, nothing compared'), UPDATE, '')
         want = recorded(base[k])   # [11-30] the retired six-film field is not compared (_helpers.py recorded); the file is unchanged
         diff = [f for f in KEEP(n) if NJ(n[f]) != NJ(want.get(f))]
+        # A narrow, deliberate update of ONE recorded field (NORTHLIGHT_UPDATE_BASELINE_FIELD=<field>): only where that field is
+        # the only difference of the plan; every other recorded value stays as it is and is still compared.
+        if FIELD and diff == [FIELD]: base[k][FIELD] = n[FIELD]; TOUCHED.append(k); return ck(f'{k} baseline: the one field "{FIELD}" re-recorded on purpose; everything else identical', True, '')
         ck(f'{k} identical to the recorded baseline (reports, crew statuses, flags, cards, morale, quota, decision)', not diff, [(f, n[f], want.get(f)) for f in diff][:2])
     for plan, acc in cases:
         k = plan + ('+' if acc else '-')
@@ -30,6 +34,7 @@ with sync_playwright() as p:
     nom = scenario(br, 'A', False, world='NOMINAL_TENSION'); res['A/nominal'] = nom; same('A/nominal', nom)
     zhA = scenario(br, 'A', True, lang='zh'); same('A+ [zh]', zhA)
     if UPDATE: BASE.parent.mkdir(exist_ok=True); BASE.write_text(json.dumps(base, sort_keys=True, ensure_ascii=False, indent=1) + '\n')
+    if FIELD and TOUCHED and not UPDATE: BASE.write_text(json.dumps(base, sort_keys=True, ensure_ascii=False, indent=1) + '\n'); print(f'   baseline field {FIELD} re-recorded for: {TOUCHED}')
     START = 6   # meta.morale.start (provisional scale, unchanged in Phase 3A)
     F = lambda k: res[k]['flags']; D = lambda k: (res[k]['decision'] or [{}])[0]; M = lambda k: json.dumps(res[k]['morale'])
     # 1 · Marek already committed to a morning primary task (sea-chest): INTERRUPT

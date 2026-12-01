@@ -40,9 +40,12 @@
   function status() {
     const id = V.state.scene, sc = V.content.scenes[id] || {}, committed = V.persistent && V.persistent.route_id ? V.persistent.route_id : null;
     const dayTxt = (() => { const zt = zh() && V.i18n && V.i18n[V.settings.lang], z = zt && zt.scenes && zt.scenes[id]; return (z && z.day) || sc.day || ''; })();
+    // [12-01] Days 24–25 are played in the route's own scenes (outer_d24_…, outer_d25_…): the ship is on the route on any
+    // scene dated after Day 23, not only on the two d24_ opening scenes (it was drawn back at Point Meridian there).
+    const dayNo = parseInt((String(sc.day || '').match(/\d+/) || [])[0], 10) || 0;
     let ship;
     if (sc.period === 'memory') ship = { at: 'terskel', label: tx('at_terskel') };
-    else if (/^d24_/.test(id || '') && committed) ship = { at: committed, label: tx('on_route', { day: dayTxt, route: TX.routeOpt(committed, 'title') }) };
+    else if (committed && (/^d24_/.test(id || '') || dayNo >= 24)) ship = { at: committed, label: tx('on_route', { day: dayTxt, route: TX.routeOpt(committed, 'title') }) };
     else if (id === 'd23_1800' || committed) ship = { at: 'pm', label: tx('at_pm') };
     else ship = { at: 'leg', label: tx('leg', { day: dayTxt }), note: tx('leg_note') };
     return { committed, briefed: has('EV_BRIEFING'), terskelKnown: has('EV_P_LOG_1130'), ship, deciding: (() => { const b = document.getElementById('cb'); return !!(b && !b.hidden && b.dataset.mode === 'route'); })() };
@@ -56,10 +59,11 @@
     const lab = (id, x, y, anchor) => `<text class="nm-rname nm-on-${id === O ? 'outer' : 'inner'}${st.committed && st.committed !== id ? ' is-other' : ''}" x="${x}" y="${y}" text-anchor="${anchor}">${esc(TX.routeOpt(id, 'title'))}</text><text class="nm-rsub" x="${x}" y="${y + 20}" text-anchor="${anchor}">${esc(TX.routeOpt(id, 'sub'))}</text>`;
     const rt = id => { const c = st.committed === id, other = st.committed && !c, on = sel === id;
       return `<g class="nm-route${c ? ' is-committed' : ''}${other ? ' is-other' : ''}${on ? ' is-sel' : ''} nm-${id === O ? 'outer' : 'inner'}" data-nm-route="${id}" tabindex="0" role="button" aria-pressed="${on}" aria-label="${esc(TX.routeOpt(id, 'title'))}">
-        <path class="nm-hit" d="${PATH[id]}"/>${id === I ? `<path class="nm-chan" d="${PATH[id]}"/>` : ''}<path class="nm-line" d="${PATH[id]}"/>${id === O ? lab(O, 500, 108, 'start') : lab(I, 700, 440, 'middle')}</g>`; };
+        <path class="nm-hit" d="${PATH[id]}"/>${id === I ? `<path class="nm-chan" d="${PATH[id]}"/>` : ''}<path class="nm-line" d="${PATH[id]}"/>${id === O ? lab(O, 470, 62, 'start') : lab(I, 700, 440, 'middle')}</g>`; };
     const place = (k, name, dx, dy, anchor) => `<g class="nm-place${sel === k ? ' is-sel' : ''}" data-nm-place="${k}" tabindex="0" role="button" aria-pressed="${sel === k}" aria-label="${esc(name)}">
       <circle class="nm-hit" cx="${P[k][0]}" cy="${P[k][1]}" r="26"/>${k === 'ns' ? `<rect class="nm-dot nm-dest" x="${P[k][0] - 8}" y="${P[k][1] - 8}" width="16" height="16"/>` : `<circle class="nm-dot" cx="${P[k][0]}" cy="${P[k][1]}" r="${k === 'pm' ? 8 : 6}"/>`}
       <text class="nm-name" x="${P[k][0] + dx}" y="${P[k][1] + dy}" text-anchor="${anchor}">${esc(name)}</text></g>`;
+    const onRoute = st.ship.at === O || st.ship.at === I || st.ship.at === 'leg';      // [12-01] under way the label sits under the ship, clear of the line it is on
     const sp = st.ship.at === 'terskel' ? P.terskel : st.ship.at === 'pm' ? P.pm : MID[st.ship.at];
     const grid = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<line x1="${i * 100}" y1="0" x2="${i * 100}" y2="620"/>`).join('') + [1, 2, 3, 4, 5].map(i => `<line x1="0" y1="${i * 103}" x2="1000" y2="${i * 103}"/>`).join('');
     return `<svg class="nm-svg" viewBox="0 0 1000 620" role="group" aria-label="${esc(tx('title'))}">
@@ -68,10 +72,10 @@
       <path class="nm-track" d="M40,560 C80,520 110,490 150,470"/><text class="nm-small" x="46" y="586">${esc(tx('from'))}</text>
       <path class="nm-track nm-sailed" d="M150,470 C250,440 350,400 440,340"/>
       ${rt(O)}${rt(I)}
-      ${place('terskel', tx('terskel'), 0, 34, 'middle')}${place('pm', TX.say('chart_here'), -18, -16, 'end')}${place('ns', TX.say('chart_dest'), 0, -24, 'middle')}
-      <text class="nm-small" x="${P.ns[0] + 22}" y="${P.ns[1] + 6}" text-anchor="start">${esc(TX.say('chart_due'))}</text>
+      ${place('terskel', tx('terskel'), 16, 32, 'start')}${place('pm', TX.say('chart_here'), -18, -16, 'end')}${place('ns', TX.say('chart_dest'), 0, -62, 'middle')}
+      <text class="nm-small nm-due" x="${P.ns[0]}" y="${P.ns[1] - 42}" text-anchor="middle">${esc(TX.say('chart_due'))}</text>
       <g class="nm-ship" transform="translate(${sp[0]},${sp[1]})"><circle r="17"/><path d="M-10,3 h20 l-4,7 h-12 z M-2,3 v-11 l8,6 z"/></g>
-      <text class="nm-shiplab" x="${sp[0] + 24}" y="${sp[1] + 5}">${esc(st.ship.label)}</text>
+      <text class="nm-shiplab" x="${sp[0] + (onRoute ? 14 : 24)}" y="${sp[1] + (onRoute ? 36 : st.ship.at === 'pm' ? -16 : 5)}">${esc(st.ship.label)}</text>
     </svg>`;
   }
   function info(st, sel) {

@@ -62,6 +62,9 @@ with sync_playwright() as p:
         pg.screenshot(path=f'shots/env-deck-{L}.png')
         gh = json.loads(pg.evaluate(GAME)); hs(pg, 'horizon'); pg.wait_for_timeout(900); s = st(pg)
         ck(f'[{L}] horizon: gentle zoom with one line', pg.evaluate("document.getElementById('scene-motion').classList.contains('is-gazing')") and len(s['amb']) > 10, s)
+        # [12-01] playtest: the lean has to be seen. Measured once the move has had time to finish.
+        pg.wait_for_timeout(900); zoom = pg.evaluate("new DOMMatrix(getComputedStyle(document.getElementById('scene-motion')).transform).a")
+        ck(f'[{L}] horizon: the view is pushed in clearly (scale >= 1.4)', zoom >= 1.4, zoom); pg.screenshot(path=f'shots/env-horizon-{L}.png')
         pg.mouse.click(700, 500); pg.wait_for_timeout(1100); s = idle(pg)
         ck(f'[{L}] horizon ends on a click; nothing gained', s['scene'] == 'd23_deck' and json.loads(pg.evaluate(GAME)) == gh and not pg.evaluate("document.getElementById('scene-motion').classList.contains('is-gazing')"), s)
         topics = talk_all(pg, 'ask_sam', 'sam_talk', L); ck(f'[{L}] Sam: all three topics work', topics == ['camera', 'hold2', 'knock'], topics)

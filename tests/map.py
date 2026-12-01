@@ -6,6 +6,14 @@ R = []
 G = "JSON.stringify({ flags: Voyage.state.flags, persistent: Voyage.persistent, cards: VoyageCards.snapshot().map(c => [c.id, c.obtained_ms]), clock: Voyage.shipTime(), scene: Voyage.state.scene, morale: VoyageMorale.value })"
 INFO = "document.querySelector('#navmap .nm-info').innerText.replace(/\\s+/g, ' ')"
 CLS = "Object.fromEntries([...document.querySelectorAll('#navmap .nm-route')].map(g => [g.dataset.nmRoute, g.getAttribute('class')]))"
+# [12-01] chart lettering: every label inside the chart border, no two labels on top of each other, no route line or track
+# running through a label (measured in the chart's own coordinates, so the window size does not matter)
+LAYOUT = r"""(() => { const svg = document.querySelector('#navmap .nm-svg');
+  const T = [...svg.querySelectorAll('text')].filter(t => !t.closest('.nm-rose')).map(t => { const b = t.getBBox(); return { c: t.getAttribute('class'), s: t.textContent, x: b.x, y: b.y, r: b.x + b.width, b: b.y + b.height }; });
+  const out = T.filter(t => t.x < 18 || t.y < 18 || t.r > 982 || t.b > 602).map(t => t.s);
+  const over = []; T.forEach((a, i) => T.slice(i + 1).forEach(b => { if (a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b) over.push(a.s + ' / ' + b.s); }));
+  const struck = new Set(); [...svg.querySelectorAll('path.nm-line, path.nm-track')].forEach(p => { const n = p.getTotalLength(); for (let d = 0; d <= n; d += 3) { const q = p.getPointAtLength(d); T.forEach(t => { if (q.x > t.x && q.x < t.r && q.y > t.y + 2 && q.y < t.b - 2) struck.add(t.s); }); } });
+  return { n: T.length, out, over, struck: [...struck] }; })()"""
 def new(br, q, lang='en'):
     pg = br.new_page(viewport={'width': 1440, 'height': 900}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
@@ -83,5 +91,13 @@ with sync_playwright() as p:
         pg.click('#navmap [data-nm-route="SHERRARD_SOUND"] .nm-rname'); pg.wait_for_timeout(200); ck(f'[{L}] committed route reads "Committed · Day 23, 18:00"', ('Committed' in pg.evaluate(INFO)) if L == 'en' else ('已确定' in pg.evaluate(INFO)), pg.evaluate(INFO))
         pg.screenshot(path=f'shots/map-committed-{L}.png'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         ck(f'[{L}] after commitment: map use changed nothing', pg.evaluate(G) == g1)
+        # [12-01] lettering in every ship position the chart can draw, both routes; the scene and route are set for the drawing
+        # only, on a page that is closed straight after (nothing is played from here)
+        for R_, sc_ in [(None, 'd22_wheelhouse'), (None, 'd23_deck'), ('OUTER_PELAGIC', 'd23_1800'), ('SHERRARD_SOUND', 'd24_inner'), ('OUTER_PELAGIC', 'outer_d24_dawn'), ('OUTER_PELAGIC', 'outer_d25_morning')]:
+            pg.evaluate("([r, sc]) => { if (r) Voyage.persistent.route_id = r; else delete Voyage.persistent.route_id; Voyage.state.scene = sc; VoyageMap.close('test'); VoyageMap.open('hud'); }", [R_, sc_]); pg.wait_for_timeout(250)
+            lay = pg.evaluate(LAYOUT); ck(f'[{L}] chart lettering, {sc_} / {R_}: nothing outside the border, overlapping or struck through', lay['n'] >= 10 and not lay['out'] and not lay['over'] and not lay['struck'], lay)
+            if sc_.startswith('outer_d2'):
+                at = pg.evaluate("VoyageMap.status().ship"); ck(f'[{L}] {sc_}: the ship is drawn on the committed route, dated that day (it was drawn back at Point Meridian)', at['at'] == 'OUTER_PELAGIC' and sc_[7:9] in at['label'], at)
+                pg.locator('#navmap').screenshot(path=f'shots/map-{sc_}-{L}.png')
         ck(f'[{L}] no errors (Day 23)', not errs, errs); pg.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

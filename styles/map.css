@@ -45,3 +45,6 @@
 .navmap button:focus-visible, .nm-route:focus-visible .nm-hit, .nm-place:focus-visible .nm-hit { outline: 2px solid #f0b64a; outline-offset: 2px; }
 @media (max-width: 900px) { .nm-body { grid-template-columns: 1fr; } }
 .nm-route text { pointer-events: all; }
+
+/* [12-01] small chart lettering keeps a paper halo, so a route line passing near it never strikes through it */
+.nm-small, .nm-rsub, .nm-rname, .nm-name { paint-order: stroke; stroke: #efe3c4; stroke-width: 4px; stroke-linejoin: round; }

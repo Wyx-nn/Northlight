@@ -609,7 +609,8 @@ html, body { max-width: 100%; }
 /* [V2.3 environments] ladder transitions and the horizon gaze */
 .scene-motion.is-descending { transform: translateY(-7%) scale(1.08); transition: transform .46s ease-in; }
 .scene-motion.is-ascending { transform: translateY(7%) scale(1.08); transition: transform .46s ease-in; }
-.scene-motion.is-gazing { transform: scale(1.16); transition: transform 1.8s ease; }
+/* [12-01] playtest: 1.16 read as no movement at all; the lean is now a plain push toward the horizon */
+.scene-motion.is-gazing { transform: scale(1.5); transition: transform 1.5s cubic-bezier(.2, .7, .2, 1); }
 
 /* [V2.3 · Day 24 opening] caption that stays with the view */
 .linger { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); z-index: 19; max-width: min(84%, 900px); display: flex; align-items: center; gap: 16px;

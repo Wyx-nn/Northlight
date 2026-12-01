@@ -437,7 +437,9 @@ window.VOYAGE_CONTENT = {
               { who: 'claire', text: 'That one’s for Haldor South. It isn’t the sea area we’re in, and the warning ran out on Day 21.' },
               { who: 'claire', text: 'Old forecasts still show you how a system was moving. Just don’t read it as today’s weather.' }] },
           { id: 'jonas', text: 'How is Jonas getting on?',
-            then: [{ who: 'claire', text: 'Fine. He says the night watch is the only time anyone lets him finish a sentence.' }] }
+            then: [{ who: 'claire', text: 'Fine. He says the night watch is the only time anyone lets him finish a sentence.' }] },
+          // [12-01, Xi Hu] a way out: ends the conversation, says nothing, records nothing but the choice itself
+          { id: 'leave', type: 'leave', text: 'Leave it for now' }
         ] }
     ],
 
@@ -485,7 +487,9 @@ window.VOYAGE_CONTENT = {
               { who: 'sam', text: 'If you see something worth keeping, look for a chance to take a photograph. One picture, one sheet.' },
               { who: 'sam', text: 'We can put the photographs up in the mess. It’ll be nice to have something to remember this voyage by.' }] },
           { id: 'camera_left', when: ['state:photoday.23'], text: 'How much film is left?',
-            then: [{ who: 'sam', text: '{{sharedFilmRemaining}} of the ten sheets left, Captain. One picture, one sheet.' }] }
+            then: [{ who: 'sam', text: '{{sharedFilmRemaining}} of the ten sheets left, Captain. One picture, one sheet.' }] },
+          // [12-01, Xi Hu] a way out: ends the conversation, says nothing, records nothing but the choice itself
+          { id: 'leave', type: 'leave', text: 'Leave it for now' }
         ] }
     ],
     ask_marek: [
@@ -501,7 +505,9 @@ window.VOYAGE_CONTENT = {
               { who: 'marek', text: 'On a long swell the anchor chain does that in its locker. Has done since Day 3.' },
               { who: 'marek', text: 'Could be something else. Jonas isn’t one to make things up.' }] },
           { id: 'peaches', text: 'I see the peach can is empty.',
-            then: [{ who: 'marek', text: 'Sixty-two north at twenty hundred. Empty by twenty thirty. Some traditions you keep.' }] }
+            then: [{ who: 'marek', text: 'Sixty-two north at twenty hundred. Empty by twenty thirty. Some traditions you keep.' }] },
+          // [12-01, Xi Hu] a way out: ends the conversation, says nothing, records nothing but the choice itself
+          { id: 'leave', type: 'leave', text: 'Leave it for now' }
         ] }
     ],
 
