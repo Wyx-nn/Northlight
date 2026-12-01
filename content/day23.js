@@ -1023,7 +1023,9 @@ window.VOYAGE_CONTENT = {
        route or turns a forecast into an outcome. The old fax is not a source here. */
     wxboard: {
       title: 'Today’s weather', when: '17:45', kicker: 'Chart table · Claire’s working papers', claire: 'Claire',
-      intro: 'What the crew measured and heard today, with Claire’s note beside each one. Open anything you like; nothing has to be opened.',
+      intro: 'What the crew measured and heard today. Ask Claire about anything you like; nothing has to be opened.',
+      // [12-01, Xi Hu] Claire's note on a paper is shown when the Captain asks for it (chart.weather.js, layer 2)
+      ask_log: 'Claire, what does this mean?', ask_radio: 'Claire, how relevant is this to us?', ask_unknown: 'Claire, what don’t we know yet?',
       s1: 'What we’ve observed', s2: 'What others are reporting', s3: 'What remains uncertain',
       why: 'Why it may matter', limit: 'What it doesn’t tell us',
       more: 'Look closer', less: 'Hide the details',

@@ -13,8 +13,12 @@
      Claire's working papers on the chart table (content: days.d23.wxboard). It is built only from the cards the Captain
      holds: the pressure log (EV_WX_*) and the radio card (EV_RADIO_*). Readings are the ones printed on that card; a missed
      reading is shown as missed, never filled in (no point, no value, and no line drawn across it).
-     Level 1, always visible: each document with Claire's note beside it (what it shows, why it may matter, what it does
-     not tell us). Level 2, opened in place: the card as written, the readings, where it comes from, the lines sorted into
+     [12-01, Xi Hu] THREE LAYERS, each opened by the player (the page read like a handout when everything was shown):
+     1  always visible: each document as the crew made it, with its one line (what it shows). Nothing of Claire's.
+     2  asked for ("Claire, what does this mean?"): her remark, why it may matter, what it does not tell us. One
+        question per document, and one for the open questions of section 3.
+     3  inside her answer: the word notes, "Look closer" and the side-by-side comparison.
+     No text was removed or reworded; only the three questions are new. Level 3's detail, opened in place: the card as written, the readings, where it comes from, the lines sorted into
      seen / reported / forecast-or-estimate / not known, word notes (hPa, swell, wind force, observation vs forecast) and
      the log and report side by side. Nothing has to be opened. The player leaves with "Continue to Point Meridian";
      Escape closes the last opened detail (or moves focus to Continue) and a click outside does nothing, so the board can
@@ -24,7 +28,11 @@
   const WXROWS = ['where', 'when', 'pressure', 'sea', 'wind', 'visibility', 'ahead'];
   const WM = () => X23.wxboard;
   const WT = (path, en) => L(['wxboard'].concat(path), en, 'd23');
-  const wx = { t0: 0, done: null, via: null, open: [], cmp: false, seen: [], terms: [], stack: [] };
+  const wx = { t0: 0, done: null, via: null, open: [], cmp: false, seen: [], terms: [], stack: [], asked: [] };
+  const wxAsked = k => wx.asked.includes(k);
+  // The question that opens Claire's note: one wording for our own log, one for somebody else's report, one for section 3.
+  const wxAskKey = k => (k === 'unknown' ? 'ask_unknown' : WM().sources[k].logs ? 'ask_log' : 'ask_radio');
+  const wxAskBtn = k => `<button type="button" class="wx-ask" data-wxask="${k}" aria-expanded="${wxAsked(k)}" aria-controls="wxa-${k}">${esc(WT([wxAskKey(k)], WM()[wxAskKey(k)]))}</button>`;
   function wxSources() {
     const Dd = S.d23, has = id => !!(Dd && Dd.evidence.some(e => e.id === id));
     return { log: WXLOG.find(has) || null, radio: WXRADIO.find(has) || null };
@@ -75,15 +83,17 @@
     return `<figure class="wx-doc wx-slip"><figcaption class="wx-doc-h">${esc(wxS(id, 'radio'))}</figcaption>${d.fc_first ? fc + key : key + fc}</figure>`;
   }
   const wxTermOpen = (id, k) => wx.terms.includes(id + ':' + k);
-  // Level 1 note: Claire's remark, why it may matter, what it does not tell us; word notes and "Look closer" open in place.
+  // Layer 2, asked for: Claire's remark, why it may matter, what it does not tell us. Layer 3 inside it: word notes and
+  // "Look closer". Until she is asked, the column holds the question alone.
   function wxNote(id) {
     const d = WM().sources[id], M = WM(), open = wx.open.includes(id);
+    if (!wxAsked(id)) return `<div class="wx-aside is-closed">${wxAskBtn(id)}</div>`;
     const terms = (d.terms || []).map(k => { const on = wxTermOpen(id, k); return `<button type="button" class="wx-term" data-wxterm="${k}" data-wxs="${id}" aria-expanded="${on}" aria-controls="wxt-${id}-${k}">${esc(WT(['terms', k, 'label'], M.terms[k].label))}</button>`; }).join('');
     const defs = (d.terms || []).filter(k => wxTermOpen(id, k)).map(k => `<p class="wx-def" id="wxt-${id}-${k}" data-wxdef="${k}"><b>${esc(WT(['terms', k, 'label'], M.terms[k].label))}</b> ${esc(WT(['terms', k, 'text'], M.terms[k].text))}</p>`).join('');
-    return `<div class="wx-aside"><p class="wx-say"><b class="wx-who">${esc(WT(['claire'], M.claire))}</b>${esc(wxS(id, 'say'))}</p>
+    return `<div class="wx-aside">${wxAskBtn(id)}<div class="wx-answer" id="wxa-${id}"><p class="wx-say"><b class="wx-who">${esc(WT(['claire'], M.claire))}</b>${esc(wxS(id, 'say'))}</p>
       <dl class="wx-mean"><dt>${esc(WT(['why'], M.why))}</dt><dd data-wxwhy>${esc(wxS(id, 'why'))}</dd><dt>${esc(WT(['limit'], M.limit))}</dt><dd data-wxlimit>${esc(wxS(id, 'limit'))}</dd></dl>
       <div class="wx-terms">${terms}</div>${defs}
-      <button type="button" class="wx-more" data-wxmore="${id}" aria-expanded="${open}" aria-controls="wxd-${id}">${esc(open ? WT(['less'], M.less) : WT(['more'], M.more))}</button></div>`;
+      <button type="button" class="wx-more" data-wxmore="${id}" aria-expanded="${open}" aria-controls="wxd-${id}">${esc(open ? WT(['less'], M.less) : WT(['more'], M.more))}</button></div></div>`;
   }
   // Level 2, in place: the card as written, readings, where it comes from, and each line sorted by kind.
   function wxDetail(id) {
@@ -98,7 +108,7 @@
         <h4>${esc(WT(['kinds_h'], M.kinds_h))}</h4><ul class="wx-lines">${lines}</ul></div></div>`;
   }
   function wxRow(id) {
-    return `<div class="wx-row" data-wxsrc="${id}">${wxDoc(id)}${wxNote(id)}${wx.open.includes(id) ? wxDetail(id) : ''}</div>`;
+    return `<div class="wx-row" data-wxsrc="${id}">${wxDoc(id)}${wxNote(id)}${wxAsked(id) && wx.open.includes(id) ? wxDetail(id) : ''}</div>`;
   }
   const wxEmpty = (k, sayK) => `<div class="wx-row is-empty" data-wxempty="${k}"><div class="wx-blank">${esc(WT([k], WM()[k]))}</div><div class="wx-aside"><p class="wx-say"><b class="wx-who">${esc(WT(['claire'], WM().claire))}</b>${esc(WT([sayK], WM()[sayK]))}</p></div></div>`;
   function wxCompare(src) {
@@ -109,15 +119,17 @@
     const src = wxSources(), M = WM();
     const s1 = src.log ? wxRow(src.log) : wxEmpty('no_log', 'no_log_say');
     const s2 = src.radio ? wxRow(src.radio) : wxEmpty('no_radio', 'no_radio_say');
-    const cmp = src.log && src.radio ? `<div class="wx-cmpline"><button type="button" class="wx-more" data-wxcmp aria-expanded="${wx.cmp}" aria-controls="wx-cmpbox">${esc(wx.cmp ? WT(['compare_off'], M.compare_off) : WT(['compare'], M.compare))}</button></div>${wx.cmp ? wxCompare(src) : ''}` : '';
-    const s3 = `<div class="wx-row wx-unknowns"><ul class="wx-unk">${wxUnknown(src).map(k => `<li data-wxunk="${k}">${esc(WT(['unknown', k], M.unknown[k]))}</li>`).join('')}</ul>
-      <div class="wx-aside"><p class="wx-say"><b class="wx-who">${esc(WT(['claire'], M.claire))}</b>${esc(WT(['unknown_say'], M.unknown_say))}</p></div></div>`;
+    // the comparison belongs to layer 3: offered once Claire has been asked about either document
+    const cmp = src.log && src.radio && (wxAsked(src.log) || wxAsked(src.radio)) ? `<div class="wx-cmpline"><button type="button" class="wx-more" data-wxcmp aria-expanded="${wx.cmp}" aria-controls="wx-cmpbox">${esc(wx.cmp ? WT(['compare_off'], M.compare_off) : WT(['compare'], M.compare))}</button></div>${wx.cmp ? wxCompare(src) : ''}` : '';
+    const s3 = wxAsked('unknown') ? `<div class="wx-row wx-unknowns"><ul class="wx-unk" id="wxa-unknown">${wxUnknown(src).map(k => `<li data-wxunk="${k}">${esc(WT(['unknown', k], M.unknown[k]))}</li>`).join('')}</ul>
+      <div class="wx-aside">${wxAskBtn('unknown')}<div class="wx-answer"><p class="wx-say"><b class="wx-who">${esc(WT(['claire'], M.claire))}</b>${esc(WT(['unknown_say'], M.unknown_say))}</p></div></div></div>`
+      : `<div class="wx-row wx-unknowns is-closed">${wxAskBtn('unknown')}</div>`;
     const faxRead = !!(V.state.flags.d23_fax_viewed || S.d23.evidence.some(e => e.id === 'EV_OLD_FAX'));
     return `<header class="wx-head"><div class="wx-kicker">${esc(WT(['kicker'], M.kicker))}</div><h2 id="cb-wx-title" tabindex="-1">${esc(WT(['title'], M.title))} <span class="wx-when">${esc(M.when)}</span></h2>
       <p class="wx-intro">${esc(WT(['intro'], M.intro))}</p></header>
       <section class="wx-sec" data-wxsec="1"><h3><b>1</b> ${esc(WT(['s1'], M.s1))}</h3>${s1}</section>
       <section class="wx-sec" data-wxsec="2"><h3><b>2</b> ${esc(WT(['s2'], M.s2))}</h3>${s2}${cmp}</section>
-      <section class="wx-sec" data-wxsec="3"><h3><b>3</b> ${esc(WT(['s3'], M.s3))}</h3>${s3}</section>
+      <section class="wx-sec${wxAsked('unknown') ? '' : ' is-ask-only'}" data-wxsec="3"><h3><b>3</b> ${esc(WT(['s3'], M.s3))}</h3>${s3}</section>
       ${faxRead ? `<p class="wx-fax">${esc(WT(['fax_note'], M.fax_note))}</p>` : ''}
       <div class="wx-foot"><p class="wx-closing"><b class="wx-who">${esc(WT(['claire'], M.claire))}</b>${esc(WT(['closing'], M.closing))}</p>
         <div class="wx-go"><span class="wx-go-help">${esc(WT(['continue_help'], M.continue_help))}</span><button type="button" class="cb-btn" data-wxgo>${esc(WT(['continue'], M.continue))} →</button></div></div>`;
@@ -127,7 +139,14 @@
     // Redrawing replaces the card: keep the reader's place on the papers.
     const old = el('cb-wx').querySelector('.cb-sheet-card'), top = old ? old.scrollTop : 0, outer = el('cb-wx').scrollTop;
     const s = sheet('cb-wx', wxHtml(), e => {
-      const U = S.d23.wxUse;
+      const U = S.d23.wxUse; if (!Array.isArray(U.asked)) U.asked = [];   // a day saved before 12-01 has no `asked`
+      const ab = e.target.closest('[data-wxask]');
+      if (ab) {
+        const k = ab.dataset.wxask, on = wxToggle(wx.asked, k);
+        if (on) { if (!U.asked.includes(k)) U.asked.push(k); wx.stack.push('a:' + k); }
+        log('wx_ask', { source: k, open: on });
+        return drawWx(true, `[data-wxask="${k}"]`);
+      }
       const tb = e.target.closest('[data-wxterm]');
       if (tb) {
         const id = tb.dataset.wxs, k = tb.dataset.wxterm, on = wxToggle(wx.terms, id + ':' + k);
@@ -159,6 +178,7 @@
       const k = wx.stack.pop();
       if (k === 'c' && wx.cmp) { wx.cmp = false; log('wx_compare', { on: false, how: 'escape' }); return drawWx(true, '[data-wxcmp]'); }
       if (k.startsWith('s:') && wx.open.includes(k.slice(2))) { const id = k.slice(2); wxToggle(wx.open, id); log('wx_detail', { kind: 'source', source: id, open: false, how: 'escape' }); return drawWx(true, `[data-wxmore="${id}"]`); }
+      if (k.startsWith('a:') && wxAsked(k.slice(2))) { const a = k.slice(2); wxToggle(wx.asked, a); log('wx_ask', { source: a, open: false, how: 'escape' }); return drawWx(true, `[data-wxask="${a}"]`); }
       if (k.startsWith('t:')) { const [, id, term] = k.split(':'); if (wxTermOpen(id, term)) { wxToggle(wx.terms, id + ':' + term); log('wx_detail', { kind: 'term', source: id, term, open: false, how: 'escape' }); return drawWx(true, `[data-wxterm="${term}"][data-wxs="${id}"]`); } }
     }
     const g = el('cb-wx').querySelector('[data-wxgo]'); if (g) g.focus({ preventScroll: true });
@@ -166,7 +186,7 @@
   function openWx(via) {
     return new Promise(res => {
       const src = wxSources(), U = S.d23.wxUse;
-      wx.open = []; wx.terms = []; wx.cmp = false; wx.seen = []; wx.stack = []; wx.t0 = now(); wx.done = res; wx.via = via;
+      wx.open = []; wx.terms = []; wx.cmp = false; wx.seen = []; wx.stack = []; wx.asked = []; wx.t0 = now(); wx.done = res; wx.via = via;
       log('wx_board_open', { via, log: src.log, radio: src.radio, unknown: wxUnknown(src), first: !U.opens });
       U.opens++;
       drawWx(false);
@@ -174,7 +194,7 @@
   }
   function wxClosed(how) {
     const ms = now() - wx.t0; S.d23.wxUse.ms += ms;
-    log('wx_board_close', { open_ms: ms, sources: wx.seen.slice(), terms: S.d23.wxUse.terms.slice(), compared: wx.cmp || S.d23.wxUse.compared, how: how || 'continue' });
+    log('wx_board_close', { open_ms: ms, asked: (S.d23.wxUse.asked || []).slice(), sources: wx.seen.slice(), terms: S.d23.wxUse.terms.slice(), compared: wx.cmp || S.d23.wxUse.compared, how: how || 'continue' });
     const r = wx.done; wx.done = null; if (r) r();
   }
   // 17:45: the weather picture opens by itself and the scene waits until the player continues to Point Meridian.
