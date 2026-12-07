@@ -31,8 +31,9 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
-`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 5: 4 = Phase 4.2, 5 = shared
-photography; a schema 3 or 4 record is migrated on load by `migrate()`, 3 → 4 → 5). While Day 23 is played,
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 6: 4 = Phase 4.2, 5 = shared
+photography, 6 = day work owned by its route; a schema 3, 4 or 5 record is migrated on load by `migrate()`, 3 → 4 → 5 → 6).
+Each operational task (`OPS_DEFS`) names its route; a day opens only the committed route's tasks. While Day 23 is played,
 Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
 scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
 module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the

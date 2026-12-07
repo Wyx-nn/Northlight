@@ -71,17 +71,17 @@ MIGRATE = r"""(rec) => { const K = VoyageCampaign, J = JSON.stringify, C = o => 
   return { first: [m1.ok, m1.migrated, m1.from, m1.state.version, m1.state.ledger], same: J(m1.state) === J(m3.state), idempotent: [m2.ok, m2.migrated, J(m2.state) === J(m1.state)], inputSame: J(v3) === t3,
     equalElse: (() => { const x = C(m1.state), y = C(rec.campaign); delete x.ledger; delete y.ledger; return J(Object.keys(x).sort().map(k => [k, x[k]])) === J(Object.keys(y).sort().map(k => [k, y[k]])); })(),
     valid: K.validate(m1.state).ok, sameAsNew: J(K.serialize(m1.state)) === J(K.serialize(rec.campaign)), noHistory: [m1.state.daylog['24'].dispatch, m1.state.daylog['24'].results.length, m1.state.daylog['24'].settled, Object.values(m1.state.ops).map(o => o.status).join()], v3valid: K.validate(v3).ok, incident: mi.state.ledger,
-    refused: [K.migrate(Object.assign(C(v3), { version: 2 })), K.migrate(Object.assign(C(v3), { version: 6 })), K.migrate(led3), K.migrate(null), K.migrate(Object.assign(C(v3), { schema: 'other' }))].map(r => [r.ok, r.errors.length > 0]),
-    record: [K.recordProblem(Object.assign(C(rec), { campaign: v3 })), (K.recordProblem(Object.assign(C(rec), { campaign: Object.assign(C(rec.campaign), { version: 6 }) })) || {}).reason, (K.recordProblem(Object.assign(C(rec), { campaign: led3 })) || {}).reason] }; }"""
+    refused: [K.migrate(Object.assign(C(v3), { version: 2 })), K.migrate(Object.assign(C(v3), { version: 7 })), K.migrate(led3), K.migrate(null), K.migrate(Object.assign(C(v3), { schema: 'other' }))].map(r => [r.ok, r.errors.length > 0]),
+    record: [K.recordProblem(Object.assign(C(rec), { campaign: v3 })), (K.recordProblem(Object.assign(C(rec), { campaign: Object.assign(C(rec.campaign), { version: 7 }) })) || {}).reason, (K.recordProblem(Object.assign(C(rec), { campaign: led3 })) || {}).reason] }; }"""
 
 with sync_playwright() as p:
     br = p.chromium.launch()
     cx = context(br); pg, offered = play_day23(cx, plan='C', accept=False, route='OUTER_PELAGIC')
     rec24 = saved(pg, 'd24_outer_open')
-    ck('0 the real Day 24 state: both Cores open (plan C kept), Outer Pelagic; the record at the Day 24 marker is Schema 4 with the handoff as its only ledger entry', rec24['authority'] == 'CAMPAIGN' and rec24['campaign']['version'] == 5 and rec24['campaign']['ledger'] == LEDGER24
+    ck('0 the real Day 24 state: both Cores open (plan C kept), Outer Pelagic; the record at the Day 24 marker is Schema 4 with the handoff as its only ledger entry', rec24['authority'] == 'CAMPAIGN' and rec24['campaign']['version'] == 6 and rec24['campaign']['ledger'] == LEDGER24
        and pg.evaluate("VoyageCampaign.active().cores.HOLD2.lifecycle === 'OPEN' && VoyageCampaign.active().cores.SEA_CHEST.lifecycle === 'OPEN' && VoyageCampaign.active().voyage.route.id === 'OUTER_PELAGIC'") and not pg.errs, (rec24['campaign'].get('ledger'), pg.errs))
     o = pg.evaluate(LIVE)
-    ck('1 the controller holds the opportunities: one dispatch window a day, `morning`, on Days 24 and 25; the command takes two arguments; the state starts valid with [handoff:24]', o['start']['opps'] == {'24': ['morning'], '25': ['morning']} and o['start']['arity'] == 2 and o['start']['ledger'] == LEDGER24 and o['start']['version'] == 5 and o['start']['valid'], o['start'])
+    ck('1 the controller holds the opportunities: one dispatch window a day, `morning`, on Days 24 and 25; the command takes two arguments; the state starts valid with [handoff:24]', o['start']['opps'] == {'24': ['morning'], '25': ['morning']} and o['start']['arity'] == 2 and o['start']['ledger'] == LEDGER24 and o['start']['version'] == 6 and o['start']['valid'], o['start'])
     ck('D3 an opportunity the controller does not define for the day, an ordinal, an empty or differently written name: refused as UNKNOWN_OPPORTUNITY, no id derived', o['unknown'] == [[False, False, 'refused', 'UNKNOWN_OPPORTUNITY', None]] * 7, o['unknown'])
     il = o['illegal']
     ck('D1 the whole plan is revalidated at commit: one person on two tasks, an unqualified person, Jonas, a task that does not belong to Day 24 (O25-RECV has no record yet), a closed Daily Task, Sam alone on a Hold 2 that needs Marek\'s tool work — each refused as ILLEGAL_PLAN with the planner\'s own reason',
@@ -125,15 +125,15 @@ with sync_playwright() as p:
     pg = newpage(cx, URL + '#en', sink=False)
     mg = pg.evaluate(MIGRATE, rec24); pg.close()
     ck('E1 migrate(): a Schema 3 state becomes the current schema (5: through 4) on a copy, with the ledger its state proves ([handoff:24]), the approved task definitions of the day and its entry snapshot, and nothing else changed (equal to what a Schema 4 build recorded at the same marker); the input is untouched; migrating the result again changes nothing; a Schema 3 state is not valid as it is, the migrated one is',
-       mg['first'] == [True, True, 3, 5, LEDGER24] and mg['same'] and mg['idempotent'] == [True, False, True] and mg['inputSame'] and mg['sameAsNew'] and mg['noHistory'] == [None, 0, False, 'OPEN,OPEN'] and mg['valid'] and mg['v3valid'] is False, mg)
-    ck('E1 a registered Incident in a Schema 3 state gets its incident:<id> entry; a version 2, a newer version 6, a "version 3" that already has a ledger, no state and another schema are refused; recordProblem accepts the Schema 3 record and refuses version 5 (INCOMPATIBLE) and a malformed one (MIGRATION_FAILED)',
+       mg['first'] == [True, True, 3, 6, LEDGER24] and mg['same'] and mg['idempotent'] == [True, False, True] and mg['inputSame'] and mg['sameAsNew'] and mg['noHistory'] == [None, 0, False, 'OPEN,OPEN'] and mg['valid'] and mg['v3valid'] is False, mg)
+    ck('E1 a registered Incident in a Schema 3 state gets its incident:<id> entry; a version 2, a newer version 7, a "version 3" that already has a ledger, no state and another schema are refused; recordProblem accepts the Schema 3 record and refuses version 5 (INCOMPATIBLE) and a malformed one (MIGRATION_FAILED)',
        mg['incident'] == LEDGER24 + [{'id': 'incident:T-MIG-1', 'type': 'INCIDENT_REGISTER', 'day': 24}] and mg['refused'] == [[False, True]] * 5 and mg['record'] == [None, 'INCOMPATIBLE', 'MIGRATION_FAILED'], (mg['incident'], mg['refused'], mg['record']))
     rec3 = copy.deepcopy(rec24); [rec3['campaign'].pop(k) for k in ('ledger', 'ops', 'daylog')]; rec3['campaign']['shared'].pop('photography'); rec3['campaign']['version'] = 3; text3 = json.dumps(rec3)
     pg = resume(cx, rec3, settle=1500)
     e1 = pg.evaluate("""(() => { const K = VoyageCampaign, a = K.active(), r = K.commitDispatch('morning', { assignments: [{ crew: 'MAREK', task: 'SEA_CHEST' }] });
       return { boot: VoyageBoot.mode, active: K.isActive(), version: a.version, ledger: a.ledger, scene: Voyage.state.scene, r: [r.ok, r.status, r.txn], after: K.active().ledger.map(e => e.id), stored: localStorage.getItem('northlight.test.fixture') }; })()""")
     ck('E1 a real reload from the Schema 3 record: the page resumes on the Day 24 opening with a Schema 4 Campaign State whose ledger is [handoff:24]; the stored record is byte-identical after the load; the migrated state can then take the morning dispatch',
-       e1['boot'] == 'resume' and e1['active'] and e1['version'] == 5 and e1['ledger'] == LEDGER24 and e1['scene'] in ('d24_outer', 'outer_d24_dawn') and e1['r'] == [True, 'applied', 'd24:dispatch:morning'] and e1['after'] == ['handoff:24', 'd24:dispatch:morning'] and e1['stored'] == text3 and not pg.errs, ({k: e1[k] for k in e1 if k != 'stored'}, e1['stored'] == text3, pg.errs))
+       e1['boot'] == 'resume' and e1['active'] and e1['version'] == 6 and e1['ledger'] == LEDGER24 and e1['scene'] in ('d24_outer', 'outer_d24_dawn') and e1['r'] == [True, 'applied', 'd24:dispatch:morning'] and e1['after'] == ['handoff:24', 'd24:dispatch:morning'] and e1['stored'] == text3 and not pg.errs, ({k: e1[k] for k in e1 if k != 'stored'}, e1['stored'] == text3, pg.errs))
     pg.close(); cx.close()
     br.close()
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

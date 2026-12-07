@@ -226,7 +226,7 @@ with sync_playwright() as p:
     REC1 = dict(INC1, status='RECOVERED'); REC2 = dict(INC2, status='RECOVERED')
     refused = lambda r, why, val=None: r['ok'] is False and r['changed'] is False and r['reason'] == why and r['same'] in (True, None) and (val is None or r['val'] == val)
     b = o['base']
-    ck('start: a real Day 24 state from a played Day 23 (Marek reassigned, sea-chest left unfinished): day 24, morale 6, no Incident, valid; schema version 4 (Phase 4.2: the ledger; no other change)', b['day'] == 24 and b['val'] == 6 and b['events'] == [] and b['inc'] == [] and b['valid']['ok'] and b['validPlain'] and b['version'] == 5 and b['bounds'] == {'min': 0, 'max': 10}, b)
+    ck('start: a real Day 24 state from a played Day 23 (Marek reassigned, sea-chest left unfinished): day 24, morale 6, no Incident, valid; schema version 4 (Phase 4.2: the ledger; no other change)', b['day'] == 24 and b['val'] == 6 and b['events'] == [] and b['inc'] == [] and b['valid']['ok'] and b['validPlain'] and b['version'] == 6 and b['bounds'] == {'min': 0, 'max': 10}, b)
     ck('6 an ordinary reassignment and an unfinished Core made no Incident in the played game (reassignment used, sea-chest open, Marek interrupted, incidents empty)', b['reassign'] is True and b['seaResolved'] is False and b['sea'] and b['marek']['interrupted_from'] == 'SEA_CHEST' and b['inc'] == [], b)
     ck('the production Incident registry is empty: no Day 23-25 Incident exists in the game', b['registry'] == {})
     # 1

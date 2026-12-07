@@ -45,8 +45,8 @@ RULES = r"""(() => { const K = VoyageCampaign, J = JSON.stringify, C = o => JSON
       more: bad(x => { x.shared.photography.initial = 12; x.shared.photography.remaining = 11; }), future: bad(x => { x.shared.photography.photos[0].day = 26; }), route: bad(x => { x.shared.photography.photos[0].route = 'SHERRARD_SOUND'; }),
       early: bad(x => { x.shared.photography.photos[0].day = 22; }), gone: bad(x => { delete x.shared.photography; }), second: bad(x => { x.shared.film = { remaining: 10 }; x.shared.photography.remaining = 9; }) }; }
   { const v4 = C(S); delete v4.shared.photography; v4.version = 4; const t4 = J(v4), m4 = K.migrate(v4), v3 = C(v4); delete v3.ledger; delete v3.ops; delete v3.daylog; v3.version = 3; const m3 = K.migrate(v3);
-    const has = C(S); has.version = 4; const five = K.migrate(S), six = C(S); six.version = 6;
-    o.mig = { four: [m4.ok, m4.migrated, m4.from, m4.state && m4.state.version, m4.state && m4.state.shared.photography, m4.state && K.validate(m4.state).ok, J(v4) === t4, m4.state && J(Object.assign(C(m4.state), { version: 5 })) === J(S)],
+    const has = C(S); has.version = 4; const five = K.migrate(S), six = C(S); six.version = 7;
+    o.mig = { four: [m4.ok, m4.migrated, m4.from, m4.state && m4.state.version, m4.state && m4.state.shared.photography, m4.state && K.validate(m4.state).ok, J(v4) === t4, m4.state && J(Object.assign(C(m4.state), { version: 6 })) === J(S)],
       three: [m3.ok, m3.from, m3.state && m3.state.version, m3.state && m3.state.shared.photography, m3.state && m3.state.ledger.map(e => e.id), m3.state && K.validate(m3.state).ok],
       fourWith: K.migrate(has).ok, five: [five.ok, five.migrated], six: K.migrate(six).ok }; }
   o.liveUntouched = J(K.active()) === J(S);
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     br = p.chromium.launch(); cx = context(br); pg = start(cx); to_bridge(pg); day23(pg, 'C', False, 'OUTER_PELAGIC'); pg.wait_for_timeout(300)
     o = pg.evaluate(RULES); FRESH = {'initial': 10, 'remaining': 10, 'photos': []}; AP = lambda t: [True, 'applied', None, t]
     ck('I Schema 5: the handoff gives one inventory of ten sheets and no photograph; the content declares the three Outer Pelagic spots and, since 11-30, the one shared Day 23 spot (photo_d23_morning_watch), and nothing else; the player’s view shows the same inventory',
-       o['base'] == {'version': 5, 'ph': FRESH, 'sheets': 10, 'defs': [F, SUN, MIST, 'photo_d23_morning_watch'], 'view': FRESH, 'valid': True} and o['offer0'] == {'known': True, 'captured': False, 'available': True, 'reason': None, 'remaining': 10}, o['base'])
+       o['base'] == {'version': 6, 'ph': FRESH, 'sheets': 10, 'defs': [F, SUN, MIST, 'photo_d23_morning_watch'], 'view': FRESH, 'valid': True} and o['offer0'] == {'known': True, 'captured': False, 'available': True, 'reason': None, 'remaining': 10}, o['base'])
     one = o['one']
     ck('I one capture: one transaction photo:<id>, one sheet, one record with its provenance (opportunity, day, route, sheet 1); nothing else in the state changes; no assignment is used; the answer carries no state',
        one['r'] == AP('photo:' + F) and one['ph'] == {'initial': 10, 'remaining': 9, 'photos': [{'id': F, 'day': 24, 'route': 'OUTER_PELAGIC', 'sheet': 1}]} and one['ledger'] == ['handoff:24', 'photo:' + F] and one['restSame'] and one['sam'] is False and one['captain'] is False and one['valid'] and 'state' not in one['keys'], one)
@@ -87,9 +87,9 @@ with sync_playwright() as p:
     ck('I validate refuses: a count that does not match, a photograph without its transaction, the same one twice, a transaction without its photograph, more than ten sheets, a photograph from the future, from before Day 23 or from the other route, no photography state, a second inventory beside it',
        fg['ok'] and not any(fg[k] for k in ('count', 'free', 'twice', 'noPhoto', 'more', 'future', 'route', 'early', 'gone')), fg)
     mg = o['mig']
-    ck('I MIGRATION 4 → 5: a Schema 4 state gets the inventory of a voyage with no photograph (ten of ten), on a copy, valid, and otherwise identical; a record that calls itself 4 but has photography is refused; Schema 5 is left alone; a newer schema is refused',
-       mg['four'] == [True, True, 4, 5, FRESH, True, True, True] and mg['fourWith'] is False and mg['five'] == [True, False] and mg['six'] is False, mg)
-    ck('I MIGRATION 3 → 4 → 5 in one pass: the ledger its state proves, and the same untouched inventory; no photograph is invented', mg['three'] == [True, 3, 5, FRESH, ['handoff:24'], True], mg['three'])
+    ck('I MIGRATION 4 → 5 → 6: a Schema 4 state gets the inventory of a voyage with no photograph (ten of ten), on a copy, valid, and otherwise identical; a record that calls itself 4 but has photography is refused; the current schema is left alone; a newer schema is refused',
+       mg['four'] == [True, True, 4, 6, FRESH, True, True, True] and mg['fourWith'] is False and mg['five'] == [True, False] and mg['six'] is False, mg)
+    ck('I MIGRATION 3 → 4 → 5 → 6 in one pass: the ledger its state proves, and the same untouched inventory; no photograph is invented', mg['three'] == [True, 3, 6, FRESH, ['handoff:24'], True], mg['three'])
     ck('I all of this ran on copies; no page errors', o['liveUntouched'] and not pg.errs, pg.errs)
     cx.close(); br.close()
 

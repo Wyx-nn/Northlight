@@ -139,7 +139,7 @@
  */
 (function () {
   'use strict';
-  const SCHEMA = 'northlight.campaign', VERSION = 5, MIGRATES_FROM = [3, 4];   // [Schema 5 = shared photography, approved 2026-11-29]
+  const SCHEMA = 'northlight.campaign', VERSION = 6, MIGRATES_FROM = [3, 4, 5];   // [Schema 5 = shared photography, approved 2026-11-29; 6 = route-owned day work, inner route V1.4]
   /* ── Shared photography (Schema 5; rules: claude/northlight-shared-photography-spec.md §1–2) ─────────────────────
      One ship-wide instant camera and ONE inventory: 10 sheets from Day 23, never replenished, kept in
      shared.photography = { initial, remaining, photos: [{ id, day, route, sheet }] }. A photograph exists only through
@@ -912,9 +912,17 @@
       const st = clone(record);
       if (st.version === VERSION) return { ok: true, migrated: false, from: VERSION, errors: [], state: st };
       const from = st.version;
+      /* 5 → 6: day work belongs to its route. A Schema 5 voyage on another route was given Outer Pelagic's operational
+         tasks when its day opened; they are taken away only if nobody was ever sent to them (no performer, no settlement,
+         no result). Anything that was used is a record and is not rewritten: the state is refused instead. */
+      const to6 = x => { if (!isObj(x.ops)) return 'no ops'; const r = routeOf(x);
+        for (const id of Object.keys(x.ops)) { const d = OPS_DEFS[id]; if (!d || d.route === r) continue; if (!opUntouched(x.ops[id])) return id + ' of another route was used'; delete x.ops[id]; }
+        x.version = 6; return null; };
+      const chain6 = (x, f) => { const why = to6(x); return why ? { ok: false, migrated: false, from: f, errors: ['5 → 6: ' + why], state: null } : { ok: true, migrated: true, from: f, errors: [], state: x }; };
+      if (from === 5) return chain6(st, 5);
       // 4 → 5: the photography state as a voyage that has taken no photograph. Nothing is invented: no photo, no used sheet.
       const to5 = x => { if (!isObj(x.shared) || 'photography' in x.shared) return false; x.shared.photography = newPhotography(); x.version = 5; return true; };
-      if (from === 4) return to5(st) ? { ok: true, migrated: true, from: 4, errors: [], state: st } : { ok: false, migrated: false, from: 4, errors: ['a version 4 state has no photography'], state: null };
+      if (from === 4) return to5(st) ? chain6(st, 4) : { ok: false, migrated: false, from: 4, errors: ['a version 4 state has no photography'], state: null };
       if (st.version !== 3) return { ok: false, migrated: false, from: st.version, errors: ['version ' + String(st.version) + ' cannot be migrated'], state: null };
       if ('ledger' in st) return { ok: false, migrated: false, from: 3, errors: ['a version 3 state has no ledger'], state: null };
       const L = [];
@@ -925,8 +933,8 @@
       // What is added is definitions (the tasks approved for the day) and a snapshot of what the state already says.
       st.ops = {}; st.daylog = {};
       if (isObj(st.transition) && Number.isInteger(st.voyage && st.voyage.day) && st.voyage.day >= 24) openDay(st, st.voyage.day);
-      if (!to5(st)) return { ok: false, migrated: false, from: 3, errors: ['a version 3 state has no photography'], state: null };   // 3 → 4 → 5 in one pass
-      return { ok: true, migrated: true, from: 3, errors: [], state: st };
+      if (!to5(st)) return { ok: false, migrated: false, from: 3, errors: ['a version 3 state has no photography'], state: null };   // 3 → 4 → 5 → 6 in one pass
+      return chain6(st, 3);
     } catch (x) { return { ok: false, migrated: false, from: null, errors: [String(x && x.message || x)], state: null }; }
   }
   // The dispatch as a transaction for makeController.commit. Pure: reads the state it is handed, changes only the copy.
@@ -992,11 +1000,17 @@
               nobody did it, O25-RECV opens on Day 25, the new day's entry snapshot. Day 25 is the last playable day. */
   const LAST_PLAYABLE_DAY = 25;
   const OP_REQ = (...who) => ({ capacity: 1, qualified: Object.fromEntries(who.map(c => [c, 'can do'])), needs_one_of: null });
+  /* [Schema 6] Each operational task belongs to the route whose story approved it (`route`). A day opens only the tasks
+     of the voyage's committed route: Sherrard Sound never gets Outer Pelagic's work (inner V1.4 contract §1, route
+     isolation). Before Schema 6 every route was given these three; migrate() takes them away again from a voyage on
+     another route, but only while nobody has touched them. */
   const OPS_DEFS = {
-    'O24-ETA':   { id: 'O24-ETA',   day: 24, last_day: 25, time: '16:15', requirements: OP_REQ('CLAIRE', 'CAPTAIN') },
-    'D24-SWELL': { id: 'D24-SWELL', day: 24, last_day: 24, time: '15:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN', 'SAM') },
-    'O25-RECV':  { id: 'O25-RECV',  day: 25, last_day: 25, time: '11:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN') }
+    'O24-ETA':   { id: 'O24-ETA',   route: 'OUTER_PELAGIC', day: 24, last_day: 25, time: '16:15', requirements: OP_REQ('CLAIRE', 'CAPTAIN') },
+    'D24-SWELL': { id: 'D24-SWELL', route: 'OUTER_PELAGIC', day: 24, last_day: 24, time: '15:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN', 'SAM') },
+    'O25-RECV':  { id: 'O25-RECV',  route: 'OUTER_PELAGIC', day: 25, last_day: 25, time: '11:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN') }
   };
+  const routeOf = st => (isObj(st) && isObj(st.voyage) && isObj(st.voyage.route) && st.voyage.route.committed === true ? st.voyage.route.id : null);
+  const opUntouched = o => isObj(o) && o.status !== 'DONE' && Array.isArray(o.performers) && !o.performers.length && o.settled == null && o.result == null;
   const OP_STATUS = ['OPEN', 'DONE', 'EXPIRED'];
   /* [4.2 dynamic loop · V3.3 contract §2–4] The physical event, and the records of what was seen of it, are different things.
      H2_SHIFT   the world event: crate H2-01 stands a little past Sam's Day 23 chalk line. No measurement, no damage.
@@ -1032,7 +1046,7 @@
   // Opens a day in the state handed in (a copy): the tasks approved to start that day, and its log with the entry snapshot.
   function openDay(st, day) {
     if (!isObj(st.ops)) st.ops = {}; if (!isObj(st.daylog)) st.daylog = {};
-    Object.values(OPS_DEFS).forEach(d => { if (d.day <= day && d.last_day >= day && !st.ops[d.id]) st.ops[d.id] = { id: d.id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
+    Object.values(OPS_DEFS).forEach(d => { if (d.route === routeOf(st) && d.day <= day && d.last_day >= day && !st.ops[d.id]) st.ops[d.id] = { id: d.id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
     st.daylog[String(day)] = { entry: entrySnapshot(st), dispatch: null, settled: false, results: [], closed: false };
   }
   function dayProblems(st) {
@@ -1040,6 +1054,7 @@
     if (!isObj(st.ops) || !isObj(st.daylog)) return ['ops / daylog: not objects'];
     Object.keys(st.ops).forEach(id => { const o = st.ops[id], d = OPS_DEFS[id];
       if (!d || !isObj(o) || o.id !== id || o.kind !== 'OPERATIONAL') return e.push('ops: unknown or malformed task ' + id);
+      if (d.route !== routeOf(st)) e.push(id + ': belongs to another route');
       if (o.day !== d.day || o.last_day !== d.last_day || JSON.stringify(serialize(o.requirements)) !== JSON.stringify(serialize(d.requirements))) e.push(id + ': not the approved definition');
       if (!OP_STATUS.includes(o.status)) e.push(id + ': status');
       if ((o.status === 'DONE') !== (isObj(o.settled) && o.performers.length === 1)) e.push(id + ': done exactly when settled with one performer');
