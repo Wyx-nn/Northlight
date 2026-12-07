@@ -118,6 +118,12 @@ def checks(tag, o, route):
     ck(f'{tag} A no handoff on the route board, with a route only selected or hovered, or with the confirmation still open', refused('t_board', 'ROUTE_NOT_COMMITTED') and refused('t_preview', 'ROUTE_NOT_COMMITTED') and refused('t_confirm_open', 'ROUTE_NOT_COMMITTED'), [o['t_board'], o['t_preview'], o['t_confirm_open']])
     ck(f'{tag} A no handoff on the Day 23 end card, in the recap or with the Journal open, although the route is committed', refused('t_endcard', 'NOT_IN_DAY24') and refused('t_journal_before', 'NOT_IN_DAY24') and ('t_recap' not in o or refused('t_recap', 'NOT_IN_DAY24')) and o['status_endcard']['active'] is False, [o['t_endcard'], o['t_journal_before']])
     s, e, r = o['state'], o['end_snap'], o['route_snap']
+    # [Schema 6] Sherrard Sound's handoff also opens its own Day 24 work (route Cores / Daily Tasks carry `route`). Day 23's
+    # continuity is checked on Day 23's records alone; the route work is checked on its own (tests/inner_route_state.py).
+    route_work = sorted([k for k, v in s['cores'].items() if 'route' in v] + [k for k, v in s['daily'].items() if 'route' in v])
+    s = dict(s, cores={k: v for k, v in s['cores'].items() if 'route' not in v}, daily={k: v for k, v in s['daily'].items() if 'route' not in v})
+    o['open'] = [x for x in o['open'] if x['id'] not in route_work]   # in place: the scenario checks after this read it too
+    ck(f'{tag} [Schema 6] the handoff opens the route’s own Day 24 work and nothing else: Sherrard Sound its Deck Core and Shoreline watch, Outer Pelagic none', route_work == (['DECK_TIDY', 'SHORELINE_VIS'] if route == 'SHERRARD_SOUND' else []), route_work)
     n = o['neg']; c = n['cases']; want = {'end_empty': 'DAY23_SETTLEMENT_INCOMPLETE', 'end_without_results': 'DAY23_SETTLEMENT_INCOMPLETE', 'end_status_missing_a_task': 'DAY23_SETTLEMENT_INCOMPLETE', 'end_commitments_not_a_list': 'DAY23_SETTLEMENT_INCOMPLETE',
         'mid_record_missing': 'DAY23_SETTLEMENT_INCOMPLETE', 'mid_status_missing': 'DAY23_SETTLEMENT_INCOMPLETE', 'status_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT', 'cargo_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT', 'results_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT',
         'commitments_mismatch': 'DAY23_SETTLEMENT_INCONSISTENT', 'not_a_final_status': 'DAY23_SETTLEMENT_INCONSISTENT', 'unknown_cargo': 'UNKNOWN_CARGO_STATE', 'unknown_commitment': 'UNKNOWN_COMMITMENT', 'ended_false': 'DAY23_ENDING_NOT_COMPLETE', 'route_not_matching': 'ROUTE_NOT_COMMITTED'}
@@ -143,7 +149,7 @@ def checks(tag, o, route):
     ck(f'{tag} E commitments carried once each, still PENDING', s['commitments'] == r['commitments'] and len({c['id'] for c in s['commitments']}) == len(s['commitments']) and all(c['status'] == 'PENDING' for c in s['commitments']), s['commitments'])
     i = o['idem']
     ck(f'{tag} F triggered again (twice, and once with a different source): the stored state is returned unchanged, nothing recomputed', i['same'] and i['flags'] == [[True, False, 'ALREADY_ACTIVE']] * 3 and i['attempts'] == 4, i)
-    ck(f'{tag} F read repeatedly, Journal reopened, preview played to its end: still the same state', o['state_after_journal'] == s and o['state_at_end'] == s)
+    ck(f'{tag} F read repeatedly, Journal reopened, preview played to its end: still the same state', o['state_after_journal'] == o['state'] and o['state_at_end'] == o['state'])
     ck(f'{tag} G the Day 23 source and persistent values are not touched by the handoff or by any later call', o['fp_before'] == o['fp_after'] == o['fp_after_all'])
     ck(f'{tag} G a consumer cannot change the stored state through anything it is given (active, playerView, handoff result)', i['same'] and i['pvFresh'])
     ck(f'{tag} G no evidence, work, assignment, morale event, log entry or storage write comes from the handoff', o['cards_before'] == o['cards_after'] and i['sideSame'] and o['logged'] == 0 and not o['stored'] and not any('campaign' in k.lower() for k in o['persist_keys']), [o['logged'], o['stored'], o['persist_keys']])

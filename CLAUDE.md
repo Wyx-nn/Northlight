@@ -35,7 +35,9 @@ what it needs. A part must load before `chart.js`.
 photography, 6 = day work owned by its route; a schema 3, 4 or 5 record is migrated on load by `migrate()`, 3 → 4 → 5 → 6).
 Each operational task (`OPS_DEFS`) names its route; a day opens only the committed route's tasks. `route_state` holds the
 committed route's own record (Sherrard Sound: the Gull Cut passage, scenario fixture, local radio receipts; section 11),
-numbers and ids only, each step one ledger entry; player-facing words stay in the route's content. While Day 23 is played,
+numbers and ids only, each step one ledger entry; player-facing words stay in the route's content. Sherrard Sound's day
+work (section 12): route Cores in `CORE_DEFS` with a `route` (DECK_TIDY, FRESHWATER_PLAN), route Daily Tasks
+(`ROUTE_DAILY`), operational candidates opened only through the day's frozen `daylog[day].board`. While Day 23 is played,
 Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
 scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
 module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the

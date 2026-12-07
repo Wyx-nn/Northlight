@@ -167,13 +167,17 @@
      Sam's temporary securing is optional and is not a precondition of Marek's tool work.
      coreDefinition() only builds a definition. It does not register a Core: create() and validate() know the two
      Day 23 Cores in CORE_DEFS and nothing else. Registering Cores of later days (O24-ETA, O25-RECV) belongs to the
-     general Task Lifecycle engine and is not implemented here. */
+     general Task Lifecycle engine and is not implemented here. [Schema 6] A Core with a `route` is that route's own,
+     opened by its day (section 12), never part of Day 23. */
   function coreDefinition(d) {
     return { core_id: d.core_id, task_id: d.task_id || null, first_available_day: d.first_available_day, mandatory_day: mandatoryDay(d.first_available_day), stages: (d.stages || []).slice(), optional: (d.optional || []).slice() };
   }
   const CORE_DEFS = {
     HOLD2: coreDefinition({ core_id: 'C23-H2', task_id: 'HOLD2', first_available_day: 23, stages: ['INSPECT_SUPPORTS', 'TEMPORARY_SECURE', 'TOOL_SECURE'], optional: ['TEMPORARY_SECURE'] }),
-    SEA_CHEST: coreDefinition({ core_id: 'C23-SC', task_id: 'SEA_CHEST', first_available_day: 23, stages: ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'] })
+    SEA_CHEST: coreDefinition({ core_id: 'C23-SC', task_id: 'SEA_CHEST', first_available_day: 23, stages: ['CLEAN_FILTER', 'CHECK_COOLING_FLOW'] }),
+    // [Schema 6] Sherrard Sound's own Cores (section 12): opened by its days, never on another route
+    DECK_TIDY: Object.assign(coreDefinition({ core_id: 'C24-DT', task_id: 'DECK_TIDY', first_available_day: 24, stages: ['FORE_SCOPE', 'SIDE_SCOPE'] }), { route: 'SHERRARD_SOUND' }),
+    FRESHWATER_PLAN: Object.assign(coreDefinition({ core_id: 'C25-FW', task_id: 'FRESHWATER_PLAN', first_available_day: 25, stages: ['GATHER_AND_VERIFY', 'CONFIRM_PLAN'] }), { route: 'SHERRARD_SOUND' })
   };
   const DAILY_TASKS = ['MF_RADIO', 'WX_LOG'];
   const TOOL_SPECIALIST = 'MAREK';
@@ -403,7 +407,7 @@
       if (!st.voyage.route.committed || !st.voyage.route.id) bad('transition: no committed route');
       Object.values(st.crew).forEach(c => { if (!c.days[String(tr.to_day)] || !c.days[String(tr.from_day)] || !c.days[String(st.voyage.day)]) bad(c.id + ': a handed-off state keeps the old day and has the new one'); });
       Object.values(st.daily).forEach(d => { if (d.day <= tr.from_day && (!d.final || !d.closed)) bad(d.id + ': a Daily Task of a finished day must be final and closed'); });
-      Object.values(st.cores).forEach(c => { if (!c.day_outcome_final) bad(c.id + ': handed off before the day’s outcome was final'); });
+      Object.values(st.cores).forEach(c => { if (c.first_available_day <= tr.from_day && !c.day_outcome_final) bad(c.id + ': handed off before the day’s outcome was final'); });
     }
     const dl = st.voyage.deadline || {};
     if (dl.day !== DEADLINE.day || dl.time !== DEADLINE.time || dl.time_basis !== DEADLINE.time_basis) bad('deadline must be Day 28, 07:30 ST');
@@ -412,6 +416,7 @@
       const c = st.cores[id], def = CORE_DEFS[id];
       if (!def) return bad(DAILY_TASKS.includes(id) ? id + ' is a Daily Task, not a Core' : 'unknown core ' + id);
       if (c.id !== id || c.core_id !== def.core_id || c.kind !== 'CORE') bad(id + ': identity');
+      if (def.route && (def.route !== routeOf(st) || c.route !== def.route || !Number.isInteger(st.voyage.day) || st.voyage.day < def.first_available_day)) bad(id + ': a route Core outside its route or before its day');
       if (c.mandatory_day !== mandatoryDay(c.first_available_day)) bad(id + ': mandatory day must be first available day + 2');
       if (c.stages.map(s => s.id).join() !== def.stages.join()) bad(id + ': stages');
       c.stages.forEach(s => {
@@ -434,7 +439,9 @@
       if (tool.state === 'DONE' && H.resolved !== true) bad('HOLD2: tool securing done but not resolved');
     }
     Object.keys(st.daily).forEach(id => { const d = st.daily[id];
-      if (!DAILY_TASKS.includes(id) || d.kind !== 'DAILY') bad(id + ': not a Daily Task');
+      if (!(DAILY_TASKS.includes(id) || hasOwn(ROUTE_DAILY, id)) || d.kind !== 'DAILY') bad(id + ': not a Daily Task');
+      if (hasOwn(ROUTE_DAILY, id) && (ROUTE_DAILY[id].route !== routeOf(st) || d.day !== ROUTE_DAILY[id].day || d.route !== ROUTE_DAILY[id].route)) bad(id + ': a route Daily Task outside its route or day');
+      if (hasOwn(ROUTE_DAILY, id) && (d.outcome === 'DONE') !== (d.evidence.length === 1 && (st.knowledge.evidence || []).some(x => x.id === d.evidence[0]))) bad(id + ': done exactly with its filed record');
       if (d.carries_forward !== false) bad(id + ': a Daily Task never carries forward');
       if (!['DONE', 'NOT_DONE'].includes(d.outcome)) bad(id + ': outcome');
       if ('resolved' in d || 'mandatory_day' in d) bad(id + ': Daily Tasks have no Core lifecycle'); });
@@ -524,7 +531,7 @@
        resolve 'mid'  →  D.midStatus { task: status }, D.mid { status, evidence_new, knowledge, cargo, revision }
        resolve 'end'  →  D.status, D.results, D.cargo, and D.end { status, cargo, results, commitments }
      Returns null when sound, else { reason, errors[] }. Reads only; nothing is repaired or defaulted. */
-  const TASKS23 = Object.keys(CORE_DEFS).concat(DAILY_TASKS);
+  const TASKS23 = Object.keys(CORE_DEFS).filter(id => !CORE_DEFS[id].route).concat(DAILY_TASKS);   // [Schema 6] route Cores are not Day 23 work
   const FINAL_STATUS = { HOLD2: ['PENDING', 'COMPLETED'], SEA_CHEST: ['PENDING', 'INTERRUPTED', 'COMPLETED'], MF_RADIO: ['PENDING', 'COMPLETED'], WX_LOG: ['PENDING', 'COMPLETED'] };
   const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -876,7 +883,7 @@
               25 (the architecture document's `d24:dispatch:morning` / `d25:dispatch:morning`).
               [Not here yet] approved Day 24–25 task definitions (DAY_TASK_DEFS is empty), their Daily Task records in
               the state, the Day 24 Reserve call-up, reassignment after Day 23, the Day 25 mandatory lock. */
-  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO', 'BRIEFING', 'STAGE_HANDOVER', 'INNER_SCENARIO', 'GULL', 'LOCAL_RADIO'];
+  const LEDGER_TYPES = ['DAY_HANDOFF', 'INCIDENT_REGISTER', 'INCIDENT_RECOVER', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO', 'BRIEFING', 'STAGE_HANDOVER', 'INNER_SCENARIO', 'GULL', 'LOCAL_RADIO', 'WATER_PLAN', 'ROUTE_HANDOFF'];
   const LEDGER_ID = { DAY_HANDOFF: /^handoff:(\d+)$/, INCIDENT_REGISTER: /^incident:.+$/, INCIDENT_RECOVER: /^recovery:.+$/, DISPATCH: /^d(\d+):dispatch:([a-z][a-z0-9_]*)$/,
     SETTLE: /^d(\d+):settle:(afternoon)$/, DAY_ADVANCE: /^advance:(\d+)$/,
     // [4.2 dynamic loop] fixed moments of a day: the 10:30 watch (Day 24), the noon decision (Day 24), the 11:30 radio window (Day 25)
@@ -886,7 +893,9 @@
     BRIEFING: /^d(24):briefing:(0745)$/, STAGE_HANDOVER: /^d(24):handover:(1400)$/,
     // [Schema 6] Sherrard Sound (section 11): the explicit scenario fixture, each step of the Gull Cut passage, each local radio receipt
     INNER_SCENARIO: /^d(24):scenario:(a_normal|b_temporary|c_recover_next_day|c_persist_next_day)$/, GULL: /^d(24|25):gull:(arrive|wait_1|wait_2|proceed|hold|review|onward)$/,
-    LOCAL_RADIO: /^d(24|25):localradio:(e25_local_01|e25_local_02|e25_alias)$/ };
+    LOCAL_RADIO: /^d(24|25):localradio:(e25_local_01|e25_local_02|e25_alias)$/,
+    // [Schema 6] Sherrard Sound (section 12): the confirmed freshwater plan, and what Day 26 inherits
+    WATER_PLAN: /^d(25):water:(confirm)$/, ROUTE_HANDOFF: /^d(25):handoff:(d26)$/ };
   const DISPATCH_OPPORTUNITIES = { 24: ['morning'], 25: ['morning'] };
   function ledgerEntry(id, type, day) { return { id, type, day }; }
   function txnId(day, kind, opportunity) { return Number.isInteger(day) && typeof kind === 'string' && /^[a-z]+$/.test(kind) && typeof opportunity === 'string' && /^[a-z][a-z0-9_]*$/.test(opportunity) ? 'd' + day + ':' + kind + ':' + opportunity : null; }
@@ -901,14 +910,14 @@
       const m = typeof x.id === 'string' ? LEDGER_ID[x.type].exec(x.id) : null;
       if (!m) return e.push(at + ': id ' + String(x.id) + ' is not a ' + x.type + ' id');
       if (!Number.isInteger(x.day) || (today != null && x.day > today)) e.push(at + ': day');
-      if (['SETTLE', 'WATCH', 'NOON_DECISION', 'RADIO', 'BRIEFING', 'STAGE_HANDOVER', 'INNER_SCENARIO', 'GULL', 'LOCAL_RADIO'].includes(x.type) && Number(m[1]) !== x.day) e.push(at + ': id and day differ');
+      if (['SETTLE', 'WATCH', 'NOON_DECISION', 'RADIO', 'BRIEFING', 'STAGE_HANDOVER', 'INNER_SCENARIO', 'GULL', 'LOCAL_RADIO', 'WATER_PLAN', 'ROUTE_HANDOFF'].includes(x.type) && Number(m[1]) !== x.day) e.push(at + ': id and day differ');
       if (x.type === 'DAY_ADVANCE' && Number(m[1]) !== x.day + 1) e.push(at + ': an advance is recorded on the day that is left');
       if (x.type === 'DAY_HANDOFF' && Number(m[1]) !== x.day) e.push(at + ': handoff id and day differ');
       if (x.type === 'DISPATCH' && (Number(m[1]) !== x.day || !(DISPATCH_OPPORTUNITIES[x.day] || []).includes(m[2]))) e.push(at + ': not a dispatch opportunity of day ' + x.day);
       if (seen.has(x.id)) e.push(at + ': id ' + x.id + ' recorded twice'); seen.add(x.id);
     });
     if (st.transition && !L.some(x => isObj(x) && x.type === 'DAY_HANDOFF')) e.push('ledger: a handed-off state records its handoff');
-    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO', 'BRIEFING', 'STAGE_HANDOVER', 'INNER_SCENARIO', 'GULL', 'LOCAL_RADIO'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
+    if (!st.transition && L.some(x => isObj(x) && ['DAY_HANDOFF', 'DISPATCH', 'SETTLE', 'DAY_ADVANCE', 'WATCH', 'NOON_DECISION', 'RADIO', 'PHOTO', 'BRIEFING', 'STAGE_HANDOVER', 'INNER_SCENARIO', 'GULL', 'LOCAL_RADIO', 'WATER_PLAN', 'ROUTE_HANDOFF'].includes(x.type))) e.push('ledger: no handoff, dispatch, settlement or advance before the handoff');
     return e;
   }
   function migrate(record) {
@@ -923,7 +932,12 @@
       const to6 = x => { if (!isObj(x.ops)) return 'no ops'; const r = routeOf(x);
         for (const id of Object.keys(x.ops)) { const d = OPS_DEFS[id]; if (!d || d.route === r) continue; if (!opUntouched(x.ops[id])) return id + ' of another route was used'; delete x.ops[id]; }
         if ('route_state' in x && JSON.stringify(x.route_state) !== '{}') return 'a route record before Schema 6'; x.route_state = {};   // none existed: nothing to carry
-        x.version = 6; return null; };
+        x.version = 6;
+        // a Sherrard Sound day that has not been dispatched yet gets its own work and board; a day already dispatched under
+        // Schema 5 had none, and that history is not rewritten
+        const L = Number.isInteger(x.voyage && x.voyage.day) && isObj(x.daylog) ? x.daylog[String(x.voyage.day)] : null;
+        if (x.transition && isObj(L) && L.dispatch == null) openInnerDay(x, x.voyage.day);
+        return null; };
       const chain6 = (x, f) => { const why = to6(x); return why ? { ok: false, migrated: false, from: f, errors: ['5 → 6: ' + why], state: null } : { ok: true, migrated: true, from: f, errors: [], state: x }; };
       if (from === 5) return chain6(st, 5);
       // 4 → 5: the photography state as a voyage that has taken no photograph. Nothing is invented: no photo, no used sheet.
@@ -1013,7 +1027,11 @@
   const OPS_DEFS = {
     'O24-ETA':   { id: 'O24-ETA',   route: 'OUTER_PELAGIC', day: 24, last_day: 25, time: '16:15', requirements: OP_REQ('CLAIRE', 'CAPTAIN') },
     'D24-SWELL': { id: 'D24-SWELL', route: 'OUTER_PELAGIC', day: 24, last_day: 24, time: '15:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN', 'SAM') },
-    'O25-RECV':  { id: 'O25-RECV',  route: 'OUTER_PELAGIC', day: 25, last_day: 25, time: '11:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN') }
+    'O25-RECV':  { id: 'O25-RECV',  route: 'OUTER_PELAGIC', day: 25, last_day: 25, time: '11:30', requirements: OP_REQ('CLAIRE', 'CAPTAIN') },
+    // [Schema 6] Sherrard Sound's operational candidates (section 12): only those its frozen day board selects are opened
+    ...Object.fromEntries([['24-O1', 'SCOPE_OPTICS_24'], ['24-O2', 'SCOPE_TECH_SPARES'], ['24-O3', 'SCOPE_LOG_TIMES_24'], ['24-O4', 'SCOPE_DRY_SMALL_24'],
+      ['25-O1', 'SCOPE_WORK_ZONES_25'], ['25-O2', 'SCOPE_SUPPLY_LEDGER_25'], ['25-O3', 'SCOPE_CARGO_ACCESSORY_25'], ['25-O4', 'SCOPE_TECH_SPARES']].map(([id, scope]) => { const day = Number(id.slice(0, 2));
+      return [id, { id, route: 'SHERRARD_SOUND', day, last_day: day, time: '15:30', board: true, scope, requirements: OP_REQ('CAPTAIN', 'CLAIRE', 'MAREK', 'SAM') }]; }))
   };
   const routeOf = st => (isObj(st) && isObj(st.voyage) && isObj(st.voyage.route) && st.voyage.route.committed === true ? st.voyage.route.id : null);
   const opUntouched = o => isObj(o) && o.status !== 'DONE' && Array.isArray(o.performers) && !o.performers.length && o.settled == null && o.result == null;
@@ -1052,8 +1070,9 @@
   // Opens a day in the state handed in (a copy): the tasks approved to start that day, and its log with the entry snapshot.
   function openDay(st, day) {
     if (!isObj(st.ops)) st.ops = {}; if (!isObj(st.daylog)) st.daylog = {};
-    Object.values(OPS_DEFS).forEach(d => { if (d.route === routeOf(st) && d.day <= day && d.last_day >= day && !st.ops[d.id]) st.ops[d.id] = { id: d.id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
+    Object.values(OPS_DEFS).forEach(d => { if (!d.board && d.route === routeOf(st) && d.day <= day && d.last_day >= day && !st.ops[d.id]) st.ops[d.id] = { id: d.id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
     st.daylog[String(day)] = { entry: entrySnapshot(st), dispatch: null, settled: false, results: [], closed: false };
+    openInnerDay(st, day);                                       // [Schema 6] Sherrard Sound's own work and frozen board (section 12)
   }
   function dayProblems(st) {
     const e = [];
@@ -1061,6 +1080,7 @@
     Object.keys(st.ops).forEach(id => { const o = st.ops[id], d = OPS_DEFS[id];
       if (!d || !isObj(o) || o.id !== id || o.kind !== 'OPERATIONAL') return e.push('ops: unknown or malformed task ' + id);
       if (d.route !== routeOf(st)) e.push(id + ': belongs to another route');
+      if (d.board && !(isObj(st.daylog[String(d.day)]) && isObj(st.daylog[String(d.day)].board) && st.daylog[String(d.day)].board.operational.includes(id))) e.push(id + ': not on its day’s frozen board');
       if (o.day !== d.day || o.last_day !== d.last_day || JSON.stringify(serialize(o.requirements)) !== JSON.stringify(serialize(d.requirements))) e.push(id + ': not the approved definition');
       if (!OP_STATUS.includes(o.status)) e.push(id + ': status');
       if ((o.status === 'DONE') !== (isObj(o.settled) && o.performers.length === 1)) e.push(id + ': done exactly when settled with one performer');
@@ -1155,9 +1175,10 @@
       }
       // Operational tasks at their own times
       Object.values(st.ops).forEach(o => { const who = team(o.id), def = OPS_DEFS[o.id];
-        if (o.status !== 'OPEN' || who.length !== 1 || o.id === 'O25-RECV') return;       // the 11:30 radio window is its own decision, not afternoon work
+        if (def.board || o.status !== 'OPEN' || who.length !== 1 || o.id === 'O25-RECV') return;   // [Schema 6] board tasks: section 12       // the 11:30 radio window is its own decision, not afternoon work
         Object.assign(o, { status: 'DONE', performers: who.slice(), settled: { day, time: def.time }, result: o.id === 'O24-ETA' ? { window: null, window_status: 'NOT_APPROVED' } : { evidence: 'EV_D24_SWELL_OBS' } });
         res.push({ time: def.time, task: o.id, stages: [], team: who, performers: who.slice(), outcome: 'DONE' }); });
+      if (routeOf(st) === 'SHERRARD_SOUND') innerSettle(st, day, team, res);               // [Schema 6] the route's own work (section 12)
       res.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
       L.settled = true; L.results = res;
       return { ok: true, changed: true, always: true, reason: null, state: st, results: res };
@@ -1369,6 +1390,8 @@
       L.closed = true; st.voyage.day = to;
       Object.values(st.crew).forEach(c => { c.days[String(to)] = { primary_used: false, confirmed_task: null, current_task: null, draft_task: null, interrupted_from: null, late_assignment: false, qualified_for: [] }; });
       Object.values(st.ops).forEach(o => { if (o.status === 'OPEN' && o.last_day < to) o.status = 'EXPIRED'; });
+      // [Schema 6] a route Daily Task ends with its day, done or not (no B)
+      Object.keys(st.daily).forEach(id => { const x = st.daily[id]; if (hasOwn(ROUTE_DAILY, id) && x.day < to) Object.assign(x, { final: true, closed: true }); });
       openDay(st, to);
       return { ok: true, changed: true, always: true, reason: null, state: st };
     };
@@ -1581,8 +1604,9 @@
     if (!isObj(R)) return ['route_state: not an object'];
     Object.keys(R).forEach(k => { if (k !== SS) e.push('route_state: no record is defined for ' + k); else if (routeOf(st) !== SS) e.push('route_state: ' + k + ' belongs to another route'); });
     const I = innerOf(st), L = Array.isArray(st.ledger) ? st.ledger : [], ids = type => L.filter(x => isObj(x) && x.type === type);
-    if (!I) { ['GULL', 'INNER_SCENARIO', 'LOCAL_RADIO'].forEach(ty => { if (ids(ty).length) e.push('ledger: ' + ty + ' without a Sherrard Sound record'); }); return e; }
-    if (Object.keys(I).sort().join() !== 'config,gull,radio,scenario,scenario_source' || I.config !== INNER.config) return e.concat(['Sherrard Sound: malformed record']);
+    if (!I) { ['GULL', 'INNER_SCENARIO', 'LOCAL_RADIO', 'ROUTE_HANDOFF'].forEach(ty => { if (ids(ty).length) e.push('ledger: ' + ty + ' without a Sherrard Sound record'); }); return e; }
+    if (Object.keys(I).filter(k => k !== 'd26').sort().join() !== 'config,gull,radio,scenario,scenario_source' || I.config !== INNER.config) return e.concat(['Sherrard Sound: malformed record']);
+    if (('d26' in I) !== (ids('ROUTE_HANDOFF').length === 1) || ('d26' in I && !isObj(I.d26))) e.push('Sherrard Sound: the Day 26 handoff exists exactly with its transaction');
     if (!SCENARIOS.includes(I.scenario)) e.push('Sherrard Sound: unknown scenario');
     const sel = ids('INNER_SCENARIO');
     if (I.scenario_source === 'SELECTED' ? !(sel.length === 1 && sel[0].id === 'd24:scenario:' + String(I.scenario).toLowerCase()) : !(I.scenario_source === 'DEFAULT' && I.scenario === INNER.gull.default_scenario && !sel.length)) e.push('Sherrard Sound: the scenario is the default or one recorded selection');
@@ -1599,6 +1623,156 @@
     return e;
   }
 
+  /* ── 12 · Sherrard Sound day work (inner V1.4, Schema 6) ──────────────────────────────────────────────────────────
+     Source: original inner task matrix (TASK_CREW_MATRIX_SOURCE.md), task_windows.json, contract §3, IMPLEMENTATION_RULES D/E.
+     CORES    DECK_TIDY (24-C3 / 25-C3: one Core, due Day 26) and FRESHWATER_PLAN (25-C4, due Day 27), in CORE_DEFS with
+              their route. Day aliases (24-C3, 25-C3) are the same record, never a new one.
+     DAILY    SHORELINE_VIS (24-D1, Day 24 only) and COASTAL_RADIO (25-D1, Day 25 only). Not done: closed with the day, no B.
+     BOARD    built ONCE when the day opens and frozen in daylog[day].board: the open Cores and the day's Daily Task are
+              fixed; operational candidates are added in the task_windows priority order only if at least two crew stay
+              free after the Day 25 mandatory lock, up to 5 on the board. The 6th slot (several tasks competing for Marek
+              and other crew without valid work) never arises with this catalogue and is not generated. Only board
+              candidates get an ops record. No recovery appears: no Incident story is approved (INCIDENT_DEFS is empty).
+     WORK     09:00 start; a stage is done only if it fits the day's work window (task_windows): Deck 180 + 210 min,
+              Shoreline 390 (15:30), Freshwater gathering 420 (16:00), Radio 450 (16:30), operational 390 (15:30).
+     OUTCOMES concrete fields per actor (contract §3B); the internal tier of an operational task is never player text.
+     WATER    settlement verifies the authored 16:00 reading (800 L) against the passage's own forecast. No forecast
+              (still held): verification stays incomplete, nothing is guessed. The player confirms a feasible plan once
+              (`d25:water:confirm`); that closes the Core, debits nothing, and WIDER_MARGIN defers the cleaning batch.
+     DAY 26   `d25:handoff:d26`, once after the Day 25 settlement: the obligations Day 26 inherits, including
+              SS_D26_LOST_PREP_WINDOW when Day 25 was a dual technical choice and the unchosen Core is still open. */
+  const ROUTE_DAILY = { SHORELINE_VIS: { route: 'SHERRARD_SOUND', day: 24, minutes: 390 }, COASTAL_RADIO: { route: 'SHERRARD_SOUND', day: 25, minutes: 450 } };
+  const WORK = { start: 540, end: { 24: 975, 25: 1050 }, stages: { FORE_SCOPE: 180, SIDE_SCOPE: 210, GATHER_AND_VERIFY: 420, CONFIRM_PLAN: 0 }, ops: 390 };
+  const TECH_CORES = ['HOLD2', 'SEA_CHEST'];
+  const OP_PRIORITY = ['24-O1', '24-O3', '24-O4', '24-O2', '25-O1', '25-O3', '25-O2', '25-O4'];
+  const BOARD_TARGET = 5;
+  // internal tier per actor (original matrix); [O]ptimal / [S]uboptimal, order CAPTAIN, CLAIRE, MAREK, SAM
+  const OP_TIERS = { '24-O1': 'OSSS', '24-O2': 'SOOO', '24-O3': 'OOSS', '24-O4': 'OSSO', '25-O1': 'SOSO', '25-O2': 'SOSO', '25-O3': 'SOSO', '25-O4': 'SOOS' };
+  const DAY_CREW = ['CAPTAIN', 'CLAIRE', 'MAREK', 'SAM'];
+  const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const isOpen = c => isObj(c) && c.lifecycle === 'OPEN' && c.resolved === false;
+  function newRouteCore(id) {
+    const d = CORE_DEFS[id];
+    return { id, core_id: d.core_id, kind: 'CORE', first_available_day: d.first_available_day, mandatory_day: d.mandatory_day, route: d.route,
+      requirements: OP_REQ(...DAY_CREW), assignment_status: 'PENDING', day_outcome_final: false,
+      stages: d.stages.map(s => newStage(s, false)), remaining: d.stages.slice(), resolved: false, resolution_basis: 'NOT_STARTED', lifecycle: 'OPEN', compatibility: null, observed: [], outcome: null };
+  }
+  function opEligible(st, id) {
+    const tech = TECH_CORES.some(c => isOpen(st.cores[c])), D = st.cores.DECK_TIDY;
+    if (id === '24-O2') return tech;                                                         // a real open repair with its parts unverified
+    if (id === '25-O4') return tech && !(st.ops['24-O2'] && st.ops['24-O2'].status === 'DONE');   // the same scope, unless already done
+    if (id === '25-O2') return !!D && D.stages.some(s => s.state === 'DONE') && !(isObj(D.outcome) && D.outcome.ledger_synced === true);
+    return true;
+  }
+  // Opens the route's own work of a day in the state handed in (a copy). Adds only what is missing; the board once.
+  function openInnerDay(st, day) {
+    if (routeOf(st) !== 'SHERRARD_SOUND' || !isObj(st.daylog[String(day)])) return;
+    ['DECK_TIDY', 'FRESHWATER_PLAN'].forEach(id => { if (CORE_DEFS[id].first_available_day <= day && !st.cores[id]) st.cores[id] = newRouteCore(id); });
+    Object.keys(ROUTE_DAILY).forEach(id => { if (ROUTE_DAILY[id].day === day && !st.daily[id]) st.daily[id] = { id, kind: 'DAILY', day, route: ROUTE_DAILY[id].route, requirements: OP_REQ(...DAY_CREW),
+      assignment_status: 'PENDING', outcome: 'NOT_DONE', final: false, closed: false, carries_forward: false, participants: [], evidence: [], observed: [] }; });
+    const L = st.daylog[String(day)]; if (isObj(L.board)) return;
+    const fixed = ['HOLD2', 'SEA_CHEST', 'DECK_TIDY', 'FRESHWATER_PLAN'].filter(id => isOpen(st.cores[id])).concat(Object.keys(ROUTE_DAILY).filter(id => ROUTE_DAILY[id].day === day));
+    const locked = TECH_CORES.some(id => isOpen(st.cores[id]) && st.cores[id].mandatory_day <= day), free = DAY_CREW.length - (locked ? 1 : 0), ops = [];
+    if (free >= 2) OP_PRIORITY.forEach(id => { const d = OPS_DEFS[id]; if (fixed.length + ops.length < BOARD_TARGET && d.day === day && !st.ops[id] && opEligible(st, id)) ops.push(id); });
+    ops.forEach(id => { const d = OPS_DEFS[id]; st.ops[id] = { id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
+    L.board = { frozen: true, fixed, operational: ops, free_after_locks: free, target: BOARD_TARGET };
+  }
+  // The afternoon work of the route, inside the day's settlement (same transaction, same scope). Pure on the copy.
+  function innerSettle(st, day, team, res) {
+    const end = WORK.end[day], ev = st.knowledge.evidence, push = x => { if (!ev.some(y => y.id === x.id)) ev.push(Object.assign({ type: 'EVIDENCE', phase: null, t: null, reference: null }, x)); };
+    const stageDone = (core, sid, who, at) => Object.assign(stageOf(core, sid), { state: 'DONE', performers: who.slice(), participants: who.slice(), day, time: hhmm(at) });
+    // DECK_TIDY: the stages that fit in the window, in order; resolved when none remain
+    const D = st.cores.DECK_TIDY, dT = team('DECK_TIDY');
+    if (isOpen(D) && dT.length) { let t = WORK.start; const did = [];
+      D.stages.filter(s => s.state === 'NOT_DONE').forEach(s => { const m = WORK.stages[s.id]; if (t + m <= end) { t += m; stageDone(D, s.id, dT, t); did.push(s.id); } });
+      D.remaining = D.stages.filter(s => s.state === 'NOT_DONE').map(s => s.id);
+      if (!D.remaining.length) Object.assign(D, { resolved: true, lifecycle: 'RESOLVED', resolution_basis: 'SCOPE_STOWED',
+        outcome: { by: dT[0], deck_access_state: ['SAM', 'MAREK'].includes(dT[0]) ? 'OPTIMIZED_REACH' : 'STOWED_STANDARD', ledger_synced: false } });
+      else D.resolution_basis = 'PARTIAL_SCOPE';
+      if (did.length) res.push({ time: hhmm(t), task: 'DECK_TIDY', stages: did, team: dT, performers: dT.slice(), outcome: D.resolved ? 'RESOLVED' : 'OPEN' }); }
+    // SHORELINE_VIS (Day 24): a completed day watch
+    const S = st.daily.SHORELINE_VIS, sT = team('SHORELINE_VIS');
+    if (S && S.day === day && sT.length && WORK.start + ROUTE_DAILY.SHORELINE_VIS.minutes <= end) { const at = hhmm(WORK.start + ROUTE_DAILY.SHORELINE_VIS.minutes);
+      const clarity = { CLAIRE: 'POSITION_TIME_FOG_SPLIT', CAPTAIN: 'NAV_PRACTICAL', SAM: 'VISUAL_LANDMARKS', MAREK: 'RAW_OBSERVATIONS' }[sT[0]];
+      Object.assign(S, { outcome: 'DONE', assignment_status: 'COMPLETED', participants: sT.slice(), evidence: ['EV_SS_D24_SHORELINE_LOG'] });
+      push({ id: 'EV_SS_D24_SHORELINE_LOG', origin: 'SHORELINE_VIS', place: 'BRIDGE_WING', day, time: at, actor: sT[0], source: 'SHORELINE_WATCH', clarity_level: clarity });
+      res.push({ time: at, task: 'SHORELINE_VIS', stages: [], team: sT, performers: sT.slice(), outcome: 'DONE' }); }
+    // FRESHWATER_PLAN (Day 25): gathering and verification at 16:00 against the passage's own forecast
+    const F = st.cores.FRESHWATER_PLAN, fT = team('FRESHWATER_PLAN');
+    if (isOpen(F) && day === 25 && fT.length) { const W = INNER.water, at = W.measured_at, fc = waterForecast(st, at);
+      const base = { version: 1, by: fT[0], measured: { l: W.measured_l, at, source: 'AUTHORED_VERIFIED_READING' }, reserve_l: W.reserve_l,
+        batch: { id: W.batch.id, l: W.batch.l, status: 'PENDING', deferrable: W.batch.deferrable, within_forecast: fc.remaining_minutes != null },
+        detail: { CAPTAIN: 'FULL_INTEGRATED', SAM: 'USAGE_SPLIT', MAREK: 'TECHNICAL_GAUGE', CLAIRE: 'REVISED_BASELINE' }[fT[0]], confirmed: null };
+      if (fc.remaining_minutes == null) { F.plan = Object.assign(base, { state: 'ASSIGNED_DATA_INSUFFICIENT', missing: ['FORECAST'], forecast: null, feasible: [], normal: null, wider: null }); F.resolution_basis = 'DATA_INSUFFICIENT';
+        res.push({ time: hhmm(at % 1440), task: 'FRESHWATER_PLAN', stages: [], team: fT, performers: fT.slice(), outcome: 'OPEN' }); }
+      else { const p = waterPlans(W.measured_l, fc.remaining_minutes, {});
+        F.plan = Object.assign(base, { state: p.state, missing: [], forecast: { arrival: fc.arrival, remaining_minutes: fc.remaining_minutes, source: 'PASSAGE_RECORD' }, feasible: p.feasible, normal: p.normal, wider: p.wider });
+        stageDone(F, 'GATHER_AND_VERIFY', fT, at % 1440); F.remaining = F.stages.filter(s => s.state === 'NOT_DONE').map(s => s.id); F.resolution_basis = 'VERIFIED_AWAITING_CONFIRMATION';
+        push({ id: 'EV_SS_D25_WATER_PLAN', origin: 'FRESHWATER_PLAN', place: 'GALLEY_TANKS', day, time: hhmm(at % 1440), actor: fT[0], source: 'WATER_VERIFICATION', plan_detail_level: F.plan.detail });
+        res.push({ time: hhmm(at % 1440), task: 'FRESHWATER_PLAN', stages: ['GATHER_AND_VERIFY'], team: fT, performers: fT.slice(), outcome: 'OPEN' }); } }
+    // COASTAL_RADIO (Day 25): reconcile what the watch actually received by 16:30
+    const R = st.daily.COASTAL_RADIO, rT = team('COASTAL_RADIO'), rAt = WORK.start + ROUTE_DAILY.COASTAL_RADIO.minutes;
+    if (R && R.day === day && rT.length && rAt <= end) { const got = radioAt(st, absMin(25, rAt)).archived.filter(id => id !== 'E25-ALIAS'), any = got.length > 0, upd = got.includes('E25-LOCAL-02');
+      const flags = { SAM: any ? ['LOCAL_ACTIVITY_CONTEXT'].concat(upd ? ['PLACE_NAME_RECONCILED'] : []) : [], CLAIRE: any ? ['SOURCE_VALIDITY_AUDITED'].concat(upd ? ['EXPIRED_FILTERED'] : []) : [],
+        MAREK: any ? ['OPERATIONAL_ONLY'] : [], CAPTAIN: upd ? ['REVISED_BASIC'] : any ? ['BASIC'] : [] }[rT[0]];
+      Object.assign(R, { outcome: 'DONE', assignment_status: 'COMPLETED', participants: rT.slice(), evidence: ['EV_SS_D25_RADIO_LOG'] });
+      push({ id: 'EV_SS_D25_RADIO_LOG', origin: 'COASTAL_RADIO', place: 'WHEELHOUSE', day, time: hhmm(rAt), actor: rT[0], source: 'LOCAL_RADIO_LOG', records: got, radio_insight_flags: flags });
+      res.push({ time: hhmm(rAt), task: 'COASTAL_RADIO', stages: [], team: rT, performers: rT.slice(), outcome: 'DONE' }); }
+    // operational candidates on the board: one person, the full scope in 390 minutes
+    Object.values(st.ops).forEach(o => { const d = OPS_DEFS[o.id], who = team(o.id);
+      if (!d.board || o.status !== 'OPEN' || who.length !== 1 || WORK.start + WORK.ops > end) return;
+      Object.assign(o, { status: 'DONE', performers: who.slice(), settled: { day, time: d.time },
+        result: { scope: d.scope, by: who[0], tier: OP_TIERS[o.id][DAY_CREW.indexOf(who[0])] === 'O' ? 'OPTIMAL' : 'SUBOPTIMAL' } });
+      res.push({ time: d.time, task: o.id, stages: [], team: who, performers: who.slice(), outcome: 'DONE' }); });
+  }
+  // The player confirms one feasible plan of the current verification (Day 25, after the settlement). Once.
+  function waterPlanTransaction(cur, mode) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'WATER_PLAN', id: null, txn: null, scope: { day }, transition: null };
+    if (!isObj(cur)) return t;
+    if (day !== 25 || !['NORMAL', 'WIDER_MARGIN'].includes(mode)) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = 'd25:water:confirm';
+    t.transition = st => {
+      if (routeOf(st) !== 'SHERRARD_SOUND') return { ok: false, reason: 'OTHER_ROUTE' };
+      const F = st.cores.FRESHWATER_PLAN, p = F && F.plan;
+      if (!isOpen(F) || !isObj(p)) return { ok: false, reason: 'NOT_VERIFIED' };
+      if (!p.feasible.includes(mode)) return { ok: false, reason: p.feasible.length ? 'NOT_FEASIBLE' : 'NO_FEASIBLE_PLAN' };
+      const g = stageOf(F, 'GATHER_AND_VERIFY');
+      Object.assign(stageOf(F, 'CONFIRM_PLAN'), { state: 'DONE', performers: g.performers.slice(), participants: g.participants.slice(), day, time: g.time });
+      p.confirmed = { mode, version: p.version, batch_deferred: mode === 'WIDER_MARGIN', actual_debit_l: 0 }; p.state = 'RESOLVED';
+      if (mode === 'WIDER_MARGIN') p.batch.status = 'DEFERRED_PENDING';
+      Object.assign(F, { remaining: [], resolved: true, lifecycle: 'RESOLVED', resolution_basis: 'PLAN_CONFIRMED' });
+      return { ok: true, changed: true, always: true, reason: null, state: st };
+    };
+    return t;
+  }
+  // What Day 26 inherits (pure; also the content of the handoff record)
+  function day26Obligations(st) {
+    const L = st.daylog['25'], lock = isObj(L) && isObj(L.dispatch) ? L.dispatch.lock : null, I = innerOf(st), g = I && I.gull, D = st.cores.DECK_TIDY, F = st.cores.FRESHWATER_PLAN;
+    const overdue = TECH_CORES.filter(id => isOpen(st.cores[id]) && st.cores[id].mandatory_day <= 25);
+    const other = lock && lock.state === 'LOCKED_DUAL_CHOOSE' && lock.chosen ? lock.due.find(id => id !== lock.chosen) : null;
+    return {
+      overdue_queue: overdue,
+      lost_prep_window: other && isOpen(st.cores[other]) ? { id: 'SS_D26_LOST_PREP_WINDOW', deferred_core: other, chosen_core: lock.chosen, lost_window_minutes: 60, receiving_prep_outstanding: true, actual_delay_applied: false } : null,
+      deck: D ? { resolved: D.resolved, remaining: D.remaining.slice(), due_day: D.mandatory_day, deck_access_state: isObj(D.outcome) ? D.outcome.deck_access_state : null } : null,
+      water: F ? { resolved: F.resolved, due_day: F.mandatory_day, state: isObj(F.plan) ? F.plan.state : 'UNASSIGNED', mode: isObj(F.plan) && F.plan.confirmed ? F.plan.confirmed.mode : null,
+        missing: isObj(F.plan) ? F.plan.missing.slice() : ['VERIFICATION'], batch: isObj(F.plan) ? F.plan.batch.status : 'PENDING', review_required: false } : null,
+      passage: g ? { node: g.node, phase: g.phase, minute: g.minute, next_review: g.next_review, arrival_forecast: g.arrival_forecast, delay_minutes: g.delay_minutes } : null };
+  }
+  function day26Transaction(cur) {
+    const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'ROUTE_HANDOFF', id: null, txn: null, scope: { day }, transition: null };
+    if (!isObj(cur)) return t;
+    if (day !== LAST_PLAYABLE_DAY) return Object.assign(t, { refuse: 'UNKNOWN_OPPORTUNITY' });
+    t.id = t.txn = 'd25:handoff:d26';
+    t.transition = st => {
+      if (routeOf(st) !== 'SHERRARD_SOUND') return { ok: false, reason: 'OTHER_ROUTE' };
+      if (!(isObj(st.daylog['25']) && st.daylog['25'].settled)) return { ok: false, reason: 'DAY_NOT_SETTLED' };
+      const I = innerOf(st); if (!I || !I.gull) return { ok: false, reason: 'NO_PASSAGE_RECORD' };
+      I.d26 = day26Obligations(st);
+      return { ok: true, changed: true, always: true, reason: null, state: st };
+    };
+    return t;
+  }
+
   /* ── 8 · Controlled mutation (Phase 3C.1; Schema 4: ledger and per-transaction scopes) ────────────────────────── */
   /* What each transaction type may change [docs/save-load-architecture.md §8.2]. Each entry masks the fields the type may
      change; everything else, compared as JSON, must come back identical. The ledger is masked here and checked on its
@@ -1612,7 +1786,7 @@
     DISPATCH:          (s, x) => { (x.crew || []).forEach(c => { if (s.crew[c] && s.crew[c].days) s.crew[c].days[String(x.day)] = null; }); if (isObj(s.daylog[String(x.day)])) s.daylog[String(x.day)].dispatch = null; },
     // the day's work: stages and status of the tasks, what the crew now knows, and the day's own result record. Not
     // morale, Incidents, the allowance, assignments, another day's log, the day itself.
-    SETTLE:            (s, x) => { s.cores = null; s.ops = null; s.knowledge = null; const L = s.daylog[String(x.day)]; if (isObj(L)) { L.settled = null; L.results = null; } },
+    SETTLE:            (s, x) => { s.cores = null; s.ops = null; s.knowledge = null; Object.keys(s.daily).forEach(k => { if (hasOwn(ROUTE_DAILY, k)) s.daily[k] = null; }); const L = s.daylog[String(x.day)]; if (isObj(L)) { L.settled = null; L.results = null; } },
     // entering the next day: the day, each person's new empty day entry, the tasks that open or expire with the day,
     // the new day's log, and closing the finished day's log. No result of a finished day.
     // [4.2 dynamic loop] the 10:30 watch: the day's watch record, a filed report, and the one thing in `world` any
@@ -1634,7 +1808,12 @@
     INNER_SCENARIO:    (s) => { if (isObj(s.route_state)) delete s.route_state[SS]; },
     GULL:              (s) => { if (isObj(s.route_state) && isObj(s.route_state[SS])) { s.route_state[SS].gull = null; const I = s.route_state[SS]; if (I.scenario_source === 'DEFAULT' && isObj(I.radio) && Array.isArray(I.radio.received) && !I.radio.received.length) delete s.route_state[SS]; } },   // created by the arrival: an untouched default record
     LOCAL_RADIO:       (s) => { if (isObj(s.route_state) && isObj(s.route_state[SS])) s.route_state[SS].radio = null; },
-    DAY_ADVANCE:       (s, x) => { s.voyage.day = null; Object.values(s.crew).forEach(c => { delete c.days[String(x.to)]; }); s.ops = null; delete s.daylog[String(x.to)]; if (isObj(s.daylog[String(x.from)])) s.daylog[String(x.from)].closed = null; }
+    // the confirmed water plan: that Core only. The Day 26 handoff: its own record inside the route's record only
+    WATER_PLAN:        (s) => { if (isObj(s.cores)) s.cores.FRESHWATER_PLAN = null; },
+    ROUTE_HANDOFF:     (s) => { if (isObj(s.route_state) && isObj(s.route_state[SS])) delete s.route_state[SS].d26; },
+    DAY_ADVANCE:       (s, x) => { Object.keys(s.cores).forEach(k => { if (CORE_DEFS[k] && CORE_DEFS[k].route && CORE_DEFS[k].first_available_day === x.to) delete s.cores[k]; });
+      Object.keys(s.daily).forEach(k => { if (hasOwn(ROUTE_DAILY, k)) { if (ROUTE_DAILY[k].day === x.to) delete s.daily[k]; else { s.daily[k].final = null; s.daily[k].closed = null; } } });   // [Schema 6] the route work a day opens and closes
+      s.voyage.day = null; Object.values(s.crew).forEach(c => { delete c.days[String(x.to)]; }); s.ops = null; delete s.daylog[String(x.to)]; if (isObj(s.daylog[String(x.from)])) s.daylog[String(x.from)].closed = null; }
   };
   const masked = (st, type, x) => { const s = clone(st); s.ledger = null; SCOPES[type](s, x || {}); return JSON.stringify(s); };
   /* Transactions whose own pure rule already answers a repeat (an Incident registered again: ALREADY_REGISTERED; a
@@ -1707,6 +1886,8 @@
       innerScenario: name => commit(scenarioTransaction(io.get(), name)),
       gull: action => commit(gullTransaction(io.get(), action)),
       localRadio: id => commit(localRadioTransaction(io.get(), id)),
+      waterPlan: mode => commit(waterPlanTransaction(io.get(), mode)),
+      day26: () => commit(day26Transaction(io.get())),
       advance: () => commit(advanceTransaction(io.get()))
     };
     if (io.recovery) C.applyRecovery = completion => { const id = isObj(completion) ? completion.incidentId : null;
@@ -1769,6 +1950,8 @@
   const commitInnerScenario = name => LIVE.innerScenario(name);                    // [Schema 6] QA / explicit fixture, before the passage, once
   const commitGull = action => LIVE.gull(action);                                   // [Schema 6] ARRIVE | WAIT_1 | WAIT_2 | PROCEED | HOLD | REVIEW | ONWARD
   const commitLocalRadio = id => LIVE.localRadio(id);                               // [Schema 6] E25-LOCAL-01 | E25-LOCAL-02 | E25-ALIAS
+  const commitWaterPlan = mode => LIVE.waterPlan(mode);                              // [Schema 6] NORMAL | WIDER_MARGIN, once, a feasible plan only
+  const commitDay26Handoff = () => LIVE.day26();                                    // [Schema 6] no argument: once, after the Day 25 settlement
   const commitAdvance = () => LIVE.advance();                                       // [4.2] no argument: the next day, once
   const morale = () => LIVE.morale();                                         // null before the handoff
   /* For tests: the same mechanism around a state of its own (a copy of what is passed in). It has no access to the stored
@@ -1783,7 +1966,8 @@
       notify: typeof o.notify === 'function' ? o.notify : null, log: typeof o.log === 'function' ? o.log : null, recovery: true });
   }
 
-  window.VoyageCampaign = { commitInnerScenario, commitGull, commitLocalRadio, gullOptions, capeView, radioAt, waterPlans, waterReviewFlags, waterForecast, absMin, INNER: clone(INNER), GULL_ACTIONS: GULL_ACTIONS.slice(),
+  window.VoyageCampaign = { commitInnerScenario, commitGull, commitLocalRadio, commitWaterPlan, commitDay26Handoff, day26Obligations: st => (isObj(st) && routeOf(st) === 'SHERRARD_SOUND' ? day26Obligations(clone(st)) : null),
+    ROUTE_DAILY: clone(ROUTE_DAILY), INNER_WORK: clone({ WORK, OP_PRIORITY, BOARD_TARGET }), gullOptions, capeView, radioAt, waterPlans, waterReviewFlags, waterForecast, absMin, INNER: clone(INNER), GULL_ACTIONS: GULL_ACTIONS.slice(),
     gullFactAt: (sc, t) => clone(gullFactAt(sc, t)), positionAt: (st, t) => positionAt(innerOf(st) ? innerOf(st).gull : null, t),
     commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitBriefing, commitStageHandover, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), photoOfferNow, photography: photographyNow, FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),

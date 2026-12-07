@@ -52,7 +52,10 @@ FIX = r"""
   // definitions. Since 4.2 a real Day 24 state also carries the approved operational tasks (O24-ETA, D24-SWELL): they are
   // taken out of the copy the planner is asked about here, so the Core rules are seen on their own. The operational
   // tasks, the dispatch and the Day 25 lock are covered by tests/campaign_dispatch.py and tests/day24_loop.py.
-  const act = (() => { const a = C(live0); a.ops = {}; return a; })(), frozenAct = J(act);
+  // [Schema 6] The same for Sherrard Sound's own day work (its Deck Core, Shoreline watch and day board; covered by
+  // tests/inner_route_state.py): taken out, so both routes show the planner the same inherited Cores.
+  const act = (() => { const a = C(live0); a.ops = {}; Object.keys(a.cores).forEach(k => { if ((K.CORE_DEFS[k] || {}).route) delete a.cores[k]; });
+    Object.keys(a.daily).forEach(k => { if (K.ROUTE_DAILY[k]) delete a.daily[k]; }); Object.values(a.daylog).forEach(L => { delete L.board; }); return a; })(), frozenAct = J(act);
   // SYNTHETIC day tasks, test only. Not game content.
   const DEFS = { TEST_ONLY_D24_WATCH: { id: 'TEST_ONLY_D24_WATCH', day: 24, requirements: { capacity: 1, qualified: { CLAIRE: 'best', SAM: 'can do' }, needs_one_of: null } },
     TEST_ONLY_D24_PAIR: { id: 'TEST_ONLY_D24_PAIR', day: 24, requirements: { capacity: 2, qualified: { CAPTAIN: 'can do', CLAIRE: 'lead', SAM: 'can do', MAREK: 'can do' }, needs_one_of: ['CLAIRE', 'MAREK'] } },

@@ -13,6 +13,9 @@ R = []
 #     explicit scenario selection, local radio receipts, the freshwater arithmetic, and how each is refused, repeated
 #     (ALREADY_APPLIED after a reload) and validated (the record is the replay of its ledger). Expected numbers were
 #     cross-checked with the package's reference_engine.py.
+# 1c  Sherrard Sound's day work: the Deck and Freshwater Cores, the Shoreline and radio watches, the frozen day board of
+#     operational candidates, each actor's concrete outcome at settlement, the player's water plan confirmation, the Day 26
+#     handoff (with SS_D26_LOST_PREP_WINDOW after a dual technical choice), and the migration of a Schema 5 inner day.
 
 def play(br, plan, route, lang='en'):
     cx = br.new_context(viewport={'width': 1440, 'height': 900}); pg = cx.new_page(); errs = []
@@ -40,7 +43,7 @@ def play(br, plan, route, lang='en'):
     return cx, pg, errs
 
 ROUTE_OPS = r"""() => { const K = VoyageCampaign, J = JSON.stringify, C = o => JSON.parse(J(o)), S = K.active(), frozen = J(S), o = {};
-  o.base = { version: S.version, route: S.voyage.route, day: S.voyage.day, ops: Object.keys(S.ops), valid: K.validate(S).ok, defs: Object.fromEntries(Object.values(K.OPS_DEFS).map(d => [d.id, d.route])) };
+  o.base = { version: S.version, route: S.voyage.route, day: S.voyage.day, ops: Object.keys(S.ops), board: S.daylog['24'].board.operational, valid: K.validate(S).ok, defs: Object.fromEntries(Object.values(K.OPS_DEFS).map(d => [d.id, d.route])) };
   // an Outer Pelagic task in an inner voyage, as a Schema 5 day opening used to put there
   const outerOp = id => { const d = K.OPS_DEFS[id]; return { id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: C(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; };
   const withOuter = C(S); withOuter.ops['O24-ETA'] = outerOp('O24-ETA'); withOuter.ops['D24-SWELL'] = outerOp('D24-SWELL');
@@ -51,8 +54,13 @@ ROUTE_OPS = r"""() => { const K = VoyageCampaign, J = JSON.stringify, C = o => J
   const used = C(v5); Object.assign(used.ops['O24-ETA'], { status: 'DONE', performers: ['CLAIRE'], settled: { day: 24, time: '16:15' }, result: { window: null, window_status: 'NOT_APPROVED' } });
   const mu = K.migrate(used); o.used = { ok: mu.ok, errors: mu.errors };
   // a Schema 3 inner voyage: the day it reopens gets no Outer work either
-  const v3 = C(S); delete v3.ledger; delete v3.ops; delete v3.daylog; delete v3.shared.photography; v3.version = 3; const m3 = K.migrate(v3);
+  const v3 = C(S); delete v3.ledger; delete v3.ops; delete v3.daylog; delete v3.shared.photography; delete v3.route_state; v3.version = 3; const m3 = K.migrate(v3);
   o.mig3 = { ok: m3.ok, version: m3.state && m3.state.version, ops: m3.state && Object.keys(m3.state.ops), valid: m3.state && K.validate(m3.state).ok };
+  // a real Schema 5 inner Day 24 had none of its own work: migrated before its dispatch, it gets exactly what a Schema 6 day opens with
+  const old5 = C(S); delete old5.cores.DECK_TIDY; delete old5.daily.SHORELINE_VIS; old5.ops = {}; delete old5.daylog['24'].board; delete old5.route_state; old5.version = 5; const mo = K.migrate(old5);
+  o.migWork = { ok: mo.ok, sameAsLive: mo.state && J(mo.state) === frozen };
+  const done5 = C(old5); done5.ledger.push({ id: 'd24:dispatch:morning', type: 'DISPATCH', day: 24 }); done5.daylog['24'].dispatch = { opportunity: 'morning', time: '09:00', assignments: [], reserve: [], lock: null }; const md = K.migrate(done5);
+  o.migDone = { ok: md.ok, cores: md.state && Object.keys(md.state.cores), ops: md.state && Object.keys(md.state.ops), valid: md.state && K.validate(md.state).ok };
   o.liveUntouched = J(K.active()) === frozen;
   return o; }"""
 
@@ -123,21 +131,62 @@ WATER = r"""() => { const K = VoyageCampaign, W = K.waterPlans, F = K.waterRevie
     outside: W(800, 3600, { within: false }), unassigned: W(800, 3600, { assigned: false }), unverified: W(800, 3600, { verified: false }), noForecast: W(800, null),
     flags: [F({ signed_arrival: 100, new_arrival: 460, predicted_now: 300, measured_now: 250, projected_reserve: 119 }), F({ signed_arrival: 100, new_arrival: 459, predicted_now: 300, measured_now: 251, projected_reserve: 120 }), F({ signed_arrival: 100, new_arrival: null }), F({ material_change: true })] }; }"""
 
+# 1c: one real day plan through Days 24-25 on a copy. P(...) plans; F(c) a compact record of what happened.
+WORK = r"""(args) => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.stringify, S = K.active(), frozen = J(S), bounds = { min: VOYAGE_CONTENT.meta.morale.min, max: VOYAGE_CONTENT.meta.morale.max }, b = r => [r.status, r.reason];
+  const run = (scenario, d24, d25, opts) => { opts = opts || {}; const c = K.isolatedController(S, { bounds }), P = a => ({ day: c.read().voyage.day, assignments: a.map(([crew, task]) => ({ crew, task })) }), o = {};
+    if (scenario !== 'A_NORMAL') c.innerScenario(scenario);
+    o.board24 = c.read().daylog['24'].board; o.work24 = T.availableWork(c.read()).work.map(w => w.task_id);
+    o.dispatch24 = b(c.dispatch('morning', P(d24))); o.earlyWater = b(c.waterPlan('NORMAL')); o.settle24 = b(c.settle('afternoon'));
+    const s1 = c.read(); o.res24 = s1.daylog['24'].results.map(r => [r.time, r.task, r.performers.join(), r.outcome]); o.deck24 = [s1.cores.DECK_TIDY.resolved, s1.cores.DECK_TIDY.outcome];
+    o.shore = [s1.daily.SHORELINE_VIS.outcome, (s1.knowledge.evidence.find(e => e.id === 'EV_SS_D24_SHORELINE_LOG') || {}).clarity_level || null]; o.ops24 = Object.fromEntries(Object.values(s1.ops).map(x => [x.id, [x.status, x.result && x.result.tier]]));
+    c.gull('ARRIVE'); if (scenario === 'A_NORMAL') { c.gull('PROCEED'); c.gull('ONWARD'); } else { c.gull('WAIT_1'); c.gull('WAIT_2'); if (scenario === 'B_TEMPORARY') { c.gull('PROCEED'); c.gull('ONWARD'); } else c.gull('HOLD'); }
+    if (!opts.noAlias) c.localRadio('E25-ALIAS');
+    o.adv = b(c.advance()); const s2 = c.read(); o.closed24 = [s2.daily.SHORELINE_VIS.final, s2.daily.SHORELINE_VIS.closed, s2.daily.SHORELINE_VIS.outcome, Object.fromEntries(Object.values(s2.ops).filter(x => x.day === 24).map(x => [x.id, x.status]))];
+    o.board25 = s2.daylog['25'].board; o.lock25 = T.lockState(s2).state; o.work25 = T.availableWork(s2).work.map(w => w.task_id);
+    if (scenario === 'C_RECOVER_NEXT_DAY' || scenario === 'C_PERSIST_NEXT_DAY') { c.gull('REVIEW'); if (scenario === 'C_RECOVER_NEXT_DAY') { c.gull('PROCEED'); c.gull('ONWARD'); } else c.gull('HOLD'); }
+    c.localRadio('E25-LOCAL-01'); if (!opts.noUpdate) c.localRadio('E25-LOCAL-02');
+    o.dispatch25 = b(c.dispatch('morning', P(d25))); o.early26 = b(c.day26()); o.settle25 = b(c.settle('afternoon'));
+    const s3 = c.read(), F = s3.cores.FRESHWATER_PLAN, rl = s3.knowledge.evidence.find(e => e.id === 'EV_SS_D25_RADIO_LOG');
+    o.res25 = s3.daylog['25'].results.map(r => [r.time, r.task, r.performers.join(), r.outcome]);
+    o.water = F.plan ? { state: F.plan.state, feasible: F.plan.feasible, normal: F.plan.normal, wider: F.plan.wider, detail: F.plan.detail, missing: F.plan.missing, remaining: F.plan.forecast && F.plan.forecast.remaining_minutes, stages: F.stages.map(x => x.state) } : null;
+    o.radio = rl ? [rl.actor, rl.records, rl.radio_insight_flags] : null; o.ops25 = Object.fromEntries(Object.values(s3.ops).filter(x => x.day === 25).map(x => [x.id, [x.status, x.result && x.result.tier]]));
+    if (opts.confirm) o.confirm = opts.confirm.map(m => b(c.waterPlan(m)));
+    const s4 = c.read(); o.waterAfter = [s4.cores.FRESHWATER_PLAN.resolved, s4.cores.FRESHWATER_PLAN.plan && s4.cores.FRESHWATER_PLAN.plan.confirmed];
+    o.h26 = [b(c.day26()), b(c.day26())]; o.d26 = (c.read().route_state.SHERRARD_SOUND || {}).d26 || null; o.valid = K.validate(c.read(), { bounds }).errors; o.end = c.read();
+    return o; };
+  const out = {};
+  for (const [k, sc, d24, d25, opts] of args) { const r = run(sc, d24, d25, opts); delete r.end; out[k] = r; }
+  // forged records
+  { const c = K.isolatedController(S, { bounds }); c.dispatch('morning', { day: 24, assignments: [{ crew: 'CLAIRE', task: 'SHORELINE_VIS' }] }); c.settle('afternoon'); const base = c.read(), C = o => JSON.parse(J(o)), bad = f => { const x = C(base); f(x); return K.validate(x, { bounds }).ok; };
+    out.forged = { ok: K.validate(base, { bounds }).ok, opOffBoard: bad(x => { x.ops['24-O4'] = Object.assign(C(x.ops['24-O1']), { id: '24-O4' }); }), shoreNoRecord: bad(x => { x.knowledge.evidence = x.knowledge.evidence.filter(e => e.id !== 'EV_SS_D24_SHORELINE_LOG'); }),
+      waterEarly: bad(x => { x.cores.FRESHWATER_PLAN = C(x.cores.DECK_TIDY); Object.assign(x.cores.FRESHWATER_PLAN, { id: 'FRESHWATER_PLAN', core_id: 'C25-FW', first_available_day: 25, mandatory_day: 27, stages: [{ id: 'GATHER_AND_VERIFY', state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] }, { id: 'CONFIRM_PLAN', state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] }], remaining: ['GATHER_AND_VERIFY', 'CONFIRM_PLAN'] }); }),
+      dailyOtherRoute: bad(x => { x.daily.SHORELINE_VIS.route = 'OUTER_PELAGIC'; }), d26NoTxn: bad(x => { x.route_state.SHERRARD_SOUND = { config: 'INNER_V14_IMPLEMENTATION_BASELINE', scenario: 'A_NORMAL', scenario_source: 'DEFAULT', gull: null, radio: { received: [] }, d26: {} }; }) }; }
+  out.liveUntouched = J(K.active()) === frozen;
+  return out; }"""
+
+OUTER_WORK = r"""() => { const K = VoyageCampaign, S = K.active(), bounds = { min: VOYAGE_CONTENT.meta.morale.min, max: VOYAGE_CONTENT.meta.morale.max }, b = r => [r.status, r.reason], C = o => JSON.parse(JSON.stringify(o));
+  const c = K.isolatedController(S, { bounds });
+  const deck = C(S); deck.cores.DECK_TIDY = { id: 'DECK_TIDY', core_id: 'C24-DT', kind: 'CORE', first_available_day: 24, mandatory_day: 26, route: 'SHERRARD_SOUND', requirements: { capacity: 1, qualified: { SAM: 'can do' }, needs_one_of: null }, assignment_status: 'PENDING', day_outcome_final: false,
+    stages: [{ id: 'FORE_SCOPE', state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] }, { id: 'SIDE_SCOPE', state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] }], remaining: ['FORE_SCOPE', 'SIDE_SCOPE'], resolved: false, resolution_basis: 'NOT_STARTED', lifecycle: 'OPEN', compatibility: null, observed: [], outcome: null };
+  return { cores: Object.keys(S.cores), daily: Object.keys(S.daily), board: 'board' in S.daylog['24'], water: b(c.waterPlan('NORMAL')), d26: b(c.day26()), deckValid: K.validate(deck, { bounds }).ok, obligations: K.day26Obligations(S) }; }"""
+
 with sync_playwright() as p:
     br = p.chromium.launch()
     cx, pg, errs = play(br, 'A', 'SHERRARD_SOUND')
     o = pg.evaluate(ROUTE_OPS)
     b = o['base']
-    ck('1a a real Sherrard Sound Day 24: Campaign Schema 6, the committed inner route, and no operational task at all (Outer Pelagic’s O24-ETA, D24-SWELL, O25-RECV are not given to it); valid',
-       b['version'] == 6 and b['route'] == {'committed': True, 'id': 'SHERRARD_SOUND'} and b['day'] == 24 and b['ops'] == [] and b['valid'], b)
-    ck('1a every operational definition names its route; the three approved ones are Outer Pelagic’s', b['defs'] == {'O24-ETA': 'OUTER_PELAGIC', 'D24-SWELL': 'OUTER_PELAGIC', 'O25-RECV': 'OUTER_PELAGIC'}, b['defs'])
+    ck('1a a real Sherrard Sound Day 24: Campaign Schema 6, the committed inner route, and none of Outer Pelagic’s O24-ETA, D24-SWELL, O25-RECV (its operational tasks are its own board’s); valid',
+       b['version'] == 6 and b['route'] == {'committed': True, 'id': 'SHERRARD_SOUND'} and b['day'] == 24 and b['ops'] == b['board'] and not set(b['ops']) & {'O24-ETA', 'D24-SWELL', 'O25-RECV'} and b['valid'], b)
+    ck('1a every operational definition names its route: the three approved Outer ones and the eight Sherrard Sound candidates', b['defs'] == dict({'O24-ETA': 'OUTER_PELAGIC', 'D24-SWELL': 'OUTER_PELAGIC', 'O25-RECV': 'OUTER_PELAGIC'}, **{f'{d}-O{n}': 'SHERRARD_SOUND' for d in (24, 25) for n in (1, 2, 3, 4)}), b['defs'])
     ck('1a validate refuses an inner voyage holding Outer Pelagic tasks, and says why (another route)', o['injected']['ok'] is False and len(o['injected']['why']) == 2, o['injected'])
     m = o['mig5']
     ck('1a MIGRATION 5 → 6: a Schema 5 inner voyage that was given the Outer tasks loses them while nobody touched them; the result is valid and equal to the live Schema 6 state; the input is not changed',
-       m == {'ok': True, 'migrated': True, 'from': 5, 'version': 6, 'ops': [], 'valid': True, 'sameAsLive': True, 'input': True}, m)
+       m == {'ok': True, 'migrated': True, 'from': 5, 'version': 6, 'ops': b['board'], 'valid': True, 'sameAsLive': True, 'input': True}, m)
     ck('1a MIGRATION 5 → 6 refuses rather than rewrites: an Outer task in an inner voyage that somebody performed is history, so the state is refused, not cleaned',
        o['used']['ok'] is False and any('another route was used' in e for e in o['used']['errors']), o['used'])
-    ck('1a MIGRATION 3 → … → 6 for an inner voyage: the reopened Day 24 has no Outer work; valid', o['mig3'] == {'ok': True, 'version': 6, 'ops': [], 'valid': True}, o['mig3'])
+    ck('1a MIGRATION 3 → … → 6 for an inner voyage: the reopened Day 24 has no Outer work, only its own board; valid', o['mig3'] == {'ok': True, 'version': 6, 'ops': b['board'], 'valid': True}, o['mig3'])
+    ck('1c MIGRATION 5 → 6: an inner Day 24 saved before its dispatch gets its Deck Core, Shoreline watch and frozen board, identical to a Schema 6 day; one already dispatched under Schema 5 keeps its history (no route work added), valid',
+       o['migWork'] == {'ok': True, 'sameAsLive': True} and o['migDone'] == {'ok': True, 'cores': ['HOLD2', 'SEA_CHEST'], 'ops': [], 'valid': True}, [o['migWork'], o['migDone']])
     ck('1a everything above ran on copies; the live state is unchanged; no page errors', o['liveUntouched'] and not errs, errs)
 
     M = lambda d, m: d * 1440 + m
@@ -197,6 +246,50 @@ with sync_playwright() as p:
     ck('1b validate: the route record must be the replay of its ledger; a moved clock, a changed forecast, a step without ledger, a step that did not happen, a swapped or unrecorded scenario, a record for another route, a future observation, a receipt without ledger, or no route_state are all refused',
        f['ok'] and not any(v for k, v in f.items() if k != 'ok'), f)
     ck('1b everything above ran on copies; the live state is unchanged; no page errors', i['liveUntouched'] and not errs, errs)
+    RUNS = [['A_sam', 'A_NORMAL', [['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS'], ['CAPTAIN', '24-O1'], ['MAREK', 'HOLD2']], [['CAPTAIN', 'FRESHWATER_PLAN'], ['SAM', 'COASTAL_RADIO'], ['CLAIRE', '25-O1']], {'confirm': ['NORMAL', 'WIDER_MARGIN']}],
+            ['A_capt', 'A_NORMAL', [['CAPTAIN', 'DECK_TIDY'], ['SAM', '24-O1'], ['MAREK', 'HOLD2']], [['CLAIRE', 'FRESHWATER_PLAN'], ['CAPTAIN', 'COASTAL_RADIO']], {'noUpdate': True}],
+            ['C_rec', 'C_RECOVER_NEXT_DAY', [['SAM', 'DECK_TIDY'], ['MAREK', 'HOLD2']], [['MAREK', 'FRESHWATER_PLAN'], ['CLAIRE', 'COASTAL_RADIO']], {'confirm': ['NORMAL', 'WIDER_MARGIN']}],
+            ['C_per', 'C_PERSIST_NEXT_DAY', [['MAREK', 'HOLD2']], [['SAM', 'FRESHWATER_PLAN'], ['MAREK', 'COASTAL_RADIO']], {'confirm': ['NORMAL']}]]
+    W = pg.evaluate(WORK, RUNS)
+    a = W['A_sam']
+    ck('1c the inner Day 24 board is built once and frozen: the open Core Hold 2, the Deck Core, the Shoreline watch, then operational candidates in priority order up to five (24-O1, 24-O3), four crew free; the planner offers exactly the board',
+       a['board24'] == {'frozen': True, 'fixed': ['HOLD2', 'DECK_TIDY', 'SHORELINE_VIS'], 'operational': ['24-O1', '24-O3'], 'free_after_locks': 4, 'target': 5} and a['work24'] == ['HOLD2', 'DECK_TIDY', 'SHORELINE_VIS', '24-O1', '24-O3'], [a['board24'], a['work24']])
+    ck('1c Day 24 settlement in ship-time: Deck by Sam (both stages, 15:30, resolved, OPTIMIZED_REACH, ledger not synced), Shoreline by Claire (POSITION_TIME_FOG_SPLIT), 24-O1 by the Captain (optimal), Hold 2 by Marek at 15:45; a water plan before Day 25 is refused',
+       a['dispatch24'] == ['applied', None] and a['settle24'] == ['applied', None] and a['earlyWater'] == ['refused', 'UNKNOWN_OPPORTUNITY']
+       and a['res24'] == [['15:30', 'DECK_TIDY', 'SAM', 'RESOLVED'], ['15:30', 'SHORELINE_VIS', 'CLAIRE', 'DONE'], ['15:30', '24-O1', 'CAPTAIN', 'DONE'], ['15:45', 'HOLD2', 'MAREK', 'RESOLVED']]
+       and a['deck24'] == [True, {'by': 'SAM', 'deck_access_state': 'OPTIMIZED_REACH', 'ledger_synced': False}] and a['shore'] == ['DONE', 'POSITION_TIME_FOG_SPLIT'] and a['ops24'] == {'24-O1': ['DONE', 'OPTIMAL'], '24-O3': ['OPEN', None]}, a)
+    ck('1c entering Day 25: the Shoreline watch closes with its day, the unworked 24-O3 expires; Day 25 board: the Freshwater Core and the radio watch, then 25-O1, 25-O3 and 25-O2 (the deck moved and its record is not synced); nobody locked',
+       a['closed24'] == [True, True, 'DONE', {'24-O1': 'DONE', '24-O3': 'EXPIRED'}] and a['board25'] == {'frozen': True, 'fixed': ['FRESHWATER_PLAN', 'COASTAL_RADIO'], 'operational': ['25-O1', '25-O3', '25-O2'], 'free_after_locks': 4, 'target': 5} and a['lock25'] == 'FREE', [a['closed24'], a['board25']])
+    ck('1c Day 25 settlement: 25-O1 by Claire (optimal) at 15:30; water gathered and verified by the Captain at 16:00 against the passage forecast (60 h: NORMAL 200 L, WIDER 260 L, FULL_INTEGRATED); radio by Sam at 16:30 with both broadcasts (local activity + place name reconciled); no Day 26 handoff before the settlement',
+       a['res25'] == [['15:30', '25-O1', 'CLAIRE', 'DONE'], ['16:00', 'FRESHWATER_PLAN', 'CAPTAIN', 'OPEN'], ['16:30', 'COASTAL_RADIO', 'SAM', 'DONE']] and a['early26'] == ['refused', 'DAY_NOT_SETTLED']
+       and a['water'] == {'state': 'VERIFIED_TWO_PLANS', 'feasible': ['NORMAL', 'WIDER_MARGIN'], 'normal': 200, 'wider': 260, 'detail': 'FULL_INTEGRATED', 'missing': [], 'remaining': 3600, 'stages': ['DONE', 'NOT_DONE']}
+       and a['radio'] == ['SAM', ['E25-LOCAL-01', 'E25-LOCAL-02'], ['LOCAL_ACTIVITY_CONTEXT', 'PLACE_NAME_RECONCILED']] and a['ops25'] == {'25-O1': ['DONE', 'OPTIMAL'], '25-O2': ['OPEN', None], '25-O3': ['OPEN', None]}, a)
+    ck('1c the player confirms the plan once: NORMAL closes the Freshwater Core with no water debited; a second confirmation is ALREADY_APPLIED',
+       a['confirm'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['waterAfter'] == [True, {'mode': 'NORMAL', 'version': 1, 'batch_deferred': False, 'actual_debit_l': 0}], [a['confirm'], a['waterAfter']])
+    ck('1c Day 26 handoff once (a repeat is ALREADY_APPLIED): nothing overdue, no lost prep window, deck resolved with optimized reach (due Day 26), water resolved NORMAL (due Day 27), the ship at W0 with the D28 04:00 forecast; valid; Sam’s 15:45 Hold 2 joint work is untouched',
+       a['h26'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['d26'] == {'overdue_queue': [], 'lost_prep_window': None, 'deck': {'resolved': True, 'remaining': [], 'due_day': 26, 'deck_access_state': 'OPTIMIZED_REACH'},
+         'water': {'resolved': True, 'due_day': 27, 'state': 'RESOLVED', 'mode': 'NORMAL', 'missing': [], 'batch': 'PENDING', 'review_required': False}, 'passage': {'node': 'W0_CAPE_VIEW', 'phase': 'AT_VIEW', 'minute': M(24, 1065), 'next_review': None, 'arrival_forecast': M(28, 240), 'delay_minutes': 0}} and a['valid'] == [], [a['d26'], a['valid']])
+    a = W['A_capt']
+    ck('1c other actors: the Captain on deck closes it STOWED_STANDARD; nobody on the Shoreline watch: NOT_DONE, no record, closed with Day 24 (no B); Sam on 24-O1 is suboptimal; the board does not change with the plan',
+       a['deck24'] == [True, {'by': 'CAPTAIN', 'deck_access_state': 'STOWED_STANDARD', 'ledger_synced': False}] and a['shore'] == ['NOT_DONE', None] and a['closed24'][:3] == [True, True, 'NOT_DONE'] and a['ops24']['24-O1'] == ['DONE', 'SUBOPTIMAL'] and a['board24'] == W['A_sam']['board24'], a)
+    ck('1c Claire on water: REVISED_BASELINE, the Core is verified the same way (no penalty); the Captain on the radio without the 10:40 update: only the BASIC summary, never REVISED_BASIC; the water left unconfirmed stays open and is handed to Day 26 unresolved (due Day 27)',
+       a['water']['detail'] == 'REVISED_BASELINE' and a['water']['state'] == 'VERIFIED_TWO_PLANS' and a['radio'] == ['CAPTAIN', ['E25-LOCAL-01'], ['BASIC']] and a['waterAfter'] == [False, None]
+       and a['d26']['water'] == {'resolved': False, 'due_day': 27, 'state': 'VERIFIED_TWO_PLANS', 'mode': None, 'missing': [], 'batch': 'PENDING', 'review_required': False} and a['valid'] == [], a)
+    a = W['C_rec']
+    ck('1c C_RECOVER: the forecast from the 08:10 Day 25 crossing leaves 4510 min at 16:00: only the wider margin is feasible (63.5 / 123.5 L, Marek: TECHNICAL_GAUGE); NORMAL is refused (NOT_FEASIBLE), WIDER_MARGIN then confirms and defers the cleaning batch; Claire’s radio audit has both broadcasts',
+       a['water'] == {'state': 'VERIFIED_SINGLE_PLAN', 'feasible': ['WIDER_MARGIN'], 'normal': 63.5, 'wider': 123.5, 'detail': 'TECHNICAL_GAUGE', 'missing': [], 'remaining': 4510, 'stages': ['DONE', 'NOT_DONE']}
+       and a['confirm'] == [['refused', 'NOT_FEASIBLE'], ['applied', None]] and a['waterAfter'] == [True, {'mode': 'WIDER_MARGIN', 'version': 1, 'batch_deferred': True, 'actual_debit_l': 0}] and a['d26']['water']['batch'] == 'DEFERRED_PENDING'
+       and a['radio'] == ['CLAIRE', ['E25-LOCAL-01', 'E25-LOCAL-02'], ['SOURCE_VALIDITY_AUDITED', 'EXPIRED_FILTERED']] and a['valid'] == [], a)
+    a = W['C_per']
+    ck('1c C_PERSIST: still held, so no forecast: Sam’s water work leaves verification incomplete (ASSIGNED_DATA_INSUFFICIENT, missing FORECAST, no stage done, nothing guessed); no plan can be confirmed (NO_FEASIBLE_PLAN); Marek’s radio summary is operational only; Day 26 inherits H0 with the next review',
+       a['water'] == {'state': 'ASSIGNED_DATA_INSUFFICIENT', 'feasible': [], 'normal': None, 'wider': None, 'detail': 'USAGE_SPLIT', 'missing': ['FORECAST'], 'remaining': None, 'stages': ['NOT_DONE', 'NOT_DONE']}
+       and a['confirm'] == [['refused', 'NO_FEASIBLE_PLAN']] and a['radio'] == ['MAREK', ['E25-LOCAL-01', 'E25-LOCAL-02'], ['OPERATIONAL_ONLY']]
+       and a['d26']['passage'] == {'node': 'H0_HOLDING', 'phase': 'HELD', 'minute': M(25, 450), 'next_review': M(26, 450), 'arrival_forecast': None, 'delay_minutes': None} and a['d26']['water']['missing'] == ['FORECAST']
+       and a['d26']['deck'] == {'resolved': False, 'remaining': ['FORE_SCOPE', 'SIDE_SCOPE'], 'due_day': 26, 'deck_access_state': None} and a['valid'] == [], a)
+    f = W['forged']
+    ck('1c validate refuses: an operational task that is not on its frozen board, a Shoreline watch done without its record, the Freshwater Core before Day 25, a route Daily Task on another route, a Day 26 handoff without its transaction',
+       f['ok'] and not any(v for k, v in f.items() if k != 'ok'), f)
+    ck('1c everything above ran on copies; the live state is unchanged; no page errors', W['liveUntouched'] and not errs, errs)
     wt = pg.evaluate(WATER)
     ck('1b WATER: 800 L, 60 h, batch pending and deferrable: NORMAL 200 L, WIDER 260 L, two plans (reference_engine.plans)', wt['two'] == {'state': 'VERIFIED_TWO_PLANS', 'feasible': ['NORMAL', 'WIDER_MARGIN'], 'normal': 200, 'wider': 260}, wt['two'])
     ck('1b WATER: 70 h → only the wider margin (110 / 170 L); 76:40 h → none (50 / 110 L); exactly 120 L is enough (>=); the C_RECOVER forecast 4510 min → only the wider margin (63.5 / 123.5 L)',
@@ -209,9 +302,30 @@ with sync_playwright() as p:
        wt['flags'] == [['ETA_LATER_6H', 'SAME_TIME_SHORTFALL_50L', 'BELOW_TARGET'], [], ['MATERIAL_CHANGE'], ['MATERIAL_CHANGE']], wt['flags'])
     cx.close()
 
+    # 1c · a Day 23 that left both technical Cores open (plan C: Marek never dispatched)
+    cx, pg, errs = play(br, 'C', 'SHERRARD_SOUND')
+    W = pg.evaluate(WORK, [['dual', 'A_NORMAL', [['MAREK', '24-O1'], ['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS']], [['MAREK', 'HOLD2'], ['CAPTAIN', 'FRESHWATER_PLAN'], ['CLAIRE', 'COASTAL_RADIO'], ['SAM', '25-O4']], {}],
+                               ['dual_bad', 'A_NORMAL', [['SAM', 'DECK_TIDY']], [['CAPTAIN', 'FRESHWATER_PLAN']], {}]])
+    a = W['dual']
+    ck('1c both technical Cores open: the Day 24 board fixes Hold 2, the sea-chest, Deck and Shoreline and adds one candidate (24-O1)',
+       a['board24'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'DECK_TIDY', 'SHORELINE_VIS'], 'operational': ['24-O1'], 'free_after_locks': 4, 'target': 5}, a['board24'])
+    ck('1c Day 25 with both still open: LOCKED_DUAL_CHOOSE, three crew free; board Hold 2, sea-chest, Freshwater, radio and one candidate (25-O1, ahead of 25-O4 in priority)',
+       a['lock25'] == 'LOCKED_DUAL_CHOOSE' and a['board25'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'operational': ['25-O1'], 'free_after_locks': 3, 'target': 5}, [a['lock25'], a['board25']])
+    ck('1c a plan naming 25-O4, which is not on the frozen board, is refused as a whole; a plan without Marek on one of the two due Cores is refused (MANDATORY_CHOICE_REQUIRED)',
+       a['dispatch25'][0] == 'refused' and W['dual_bad']['dispatch25'] == ['refused', 'ILLEGAL_PLAN'], [a['dispatch25'], W['dual_bad']['dispatch25']])
+    W = pg.evaluate(WORK, [['dual', 'A_NORMAL', [['MAREK', '24-O1'], ['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS']], [['MAREK', 'HOLD2'], ['CAPTAIN', 'FRESHWATER_PLAN'], ['CLAIRE', 'COASTAL_RADIO'], ['SAM', '25-O1']], {'confirm': ['WIDER_MARGIN']}]])
+    a = W['dual']
+    ck('1c Marek chooses Hold 2 and resolves it; the sea-chest stays open and overdue: Day 26 inherits it in the overdue queue and, once, SS_D26_LOST_PREP_WINDOW (60 min, prep outstanding, no delay applied, no B)',
+       a['settle25'] == ['applied', None] and a['d26']['overdue_queue'] == ['SEA_CHEST'] and a['d26']['lost_prep_window'] == {'id': 'SS_D26_LOST_PREP_WINDOW', 'deferred_core': 'SEA_CHEST', 'chosen_core': 'HOLD2', 'lost_window_minutes': 60, 'receiving_prep_outstanding': True, 'actual_delay_applied': False}
+       and a['h26'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['valid'] == [], a['d26'])
+    ck('1c no page errors, live state unchanged', W['liveUntouched'] and not errs, errs)
+
     cx, pg, errs = play(br, 'A', 'OUTER_PELAGIC')
     q = pg.evaluate(OUTER_OPS)
     oi = pg.evaluate(OUTER_INNER)
+    ow = pg.evaluate(OUTER_WORK)
+    ck('1c Outer Pelagic gets none of the inner work: no Deck or Freshwater Core, no Shoreline watch, no board; a water plan or Day 26 handoff is refused (UNKNOWN_OPPORTUNITY on Day 24); a Deck Core injected into it is refused by validate; no obligations',
+       ow == {'cores': ['HOLD2', 'SEA_CHEST'], 'daily': ['MF_RADIO', 'WX_LOG'], 'board': False, 'water': ['refused', 'UNKNOWN_OPPORTUNITY'], 'd26': ['refused', 'UNKNOWN_OPPORTUNITY'], 'deckValid': False, 'obligations': None}, ow)
     ck('1b Outer Pelagic has no route record and no passage: every Sherrard Sound transaction is OTHER_ROUTE, nothing is written, its night needs no passage',
        oi == {'rs': {}, 'opts': [], 'refused': [['refused', 'OTHER_ROUTE']] * 3, 'same': '{}', 'adv': ['applied', None]}, oi)
     ck('1a Outer Pelagic is unchanged: Day 24 opens O24-ETA and D24-SWELL, Schema 6, valid; a Schema 5 copy migrates without losing either',
