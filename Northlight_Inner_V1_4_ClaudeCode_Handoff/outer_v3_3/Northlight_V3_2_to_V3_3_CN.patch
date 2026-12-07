@@ -1,0 +1,293 @@
+--- v3.2_CN
++++ v3.3_CN
+@@ -1,9 +1,11 @@
+-# 《Northlight: The Final Passage》Outer Pelagic Day 24–25 玩家完整剧本 V3.2（Gameplay Integration Edition）
++# 《Northlight: The Final Passage》Outer Pelagic Day 24–25 玩家完整剧本 V3.3（双语对齐 · 内容冻结候选）
+ 
+ > `[仅开发注释：本文在 V3.1.1 全部已审阅玩家对白上进行最小可玩集成修补。用户于 2026-11-23 明确批准 Day 25 Mandatory Assignment Enforcement（LOCKED_SINGLE / LOCKED_DUAL_CHOOSE），为正式规则。新增衔接台词为制作稿，不虚称用户已逐字审定。所有“仅开发注释”不得渲染给玩家。十张共享相纸由 Day 23 统一库存；ETA 的数值和 Northern Star Day 24 具体读数仍需最终内容确认；未获有效数据时使用明确定义的安全降级分支，不得生成虚假数字。所有场景状态逻辑以同包 Integration Contract 为准。]`
+ 
+ 
+-## V3.2 开发交付说明（新增，禁止玩家可见）
++> **V3.3 决策冻结范围（2026-11-23）**：Day25 ETA 首轮选择随有效数据三态切换；D25-06 Marek 完工 A2/B2 保留用户选定英文原文；Day23 Sam 实际检查创建 H2-01 粉笔基线；Day24 10:30 物理事件与观察独立，Sam 在 SWELL 或具备合法通行路径的 Reserve 时可报告；Day25 可在 Marek 实际检查时延迟发现。Day26–28 新事故、损失数值与结局权重**尚未批准且不在本剧本中强行结算**。DEC-02 数值 ETA、DEC-05 他船 06:30 数值仍需批准。
++
++## 开发交付说明（V3.2 基础 + V3.3 已确定增补，禁止玩家可见）
+ 
+ - `SOURCE LOCK`: 本文保留 V3.1.1 审定的全部基本场景顺序与原有对白，新增的是按源码可达状态补齐的定点修订 `DELTA-B1/C1/D1/F1/F2`、多人归功、时间源门禁与 **用户正式批准** 的 Day25 Mandatory Core 强制派工。新增具体对白需要内容负责人最终目视验收；未获批数值不允许上线。
+ - `IMPLEMENTED STATUS`: 本文为**可供开发者实现的完整玩家剧本文本**，不是声称 Day24–25 现已在仓库运行；实际绑定仍须通过 Integration Contract 中的清单和端到端测试。
+@@ -143,19 +145,20 @@
+ - **比对外海涌浪观测（`D24-SWELL` · 仅今日）** — “记录今日外海横摇与涌浪情况，对照此前带时间戳的记录，判断工作条件是否偏离原计划。” *可执行：Claire / Captain / Sam（货舱附近摇晃观察）。*
+ 
+ **选择**：分配人员 → 点击 `确认派工，推进航程`。
+-**本段结果**：`[仅开发注释：锁定 d24.assignments。仅当 c23H2 === 'INSPECTED_UNRESOLVED' && samCanPassHold2 && d24.h2ShiftTriggered → D24-05；否则 → D24-06。]`
++**本段结果**：`[仅开发注释：锁定 d24.assignments。10:30 先用冻结的 Day23 基线和真实 09:00 派工判定独立物理事件 H2_CRATE_SHIFT_D24_1030，再独立判断 Sam 观察权限；仅 h2ShiftObservedAt1030 === true 时 → D24-05，否则 → D24-06。未被观察的物理事件不能向玩家泄露。具体谓词见 V3.3 Integration Contract 和 reference selectors。]`
+ 
+ ---
+ 
+ ### `D24-05` · 10:30 ST · 驾驶台对讲机 — Sam 货舱目视报告
+-`[仅开发注释：WHEN c23H2 === 'INSPECTED_UNRESOLVED' && day23ChalkCrateBaseline.exists===true && samCanPassHold2 && d24.h2ShiftTriggered。day23ChalkCrateBaseline 必须由 Day23 实际执行 Hold2 检查并留下 H2-01 位置基线的 Sam 记录或已证实历史证据产生，绝不从 `inspected=true` 空推；若缺少基线/条件，完全跳过本屏，12:00 不得再生位移。Sam 的经过须与 Day24 09:00 任务现场一致。]`
++`[仅开发注释：WHEN h2ShiftOccurredAt1030 && h2ShiftObservedAt1030。实际物理位移先于观察判定，且要求 Day23 Sam 检查的真实粉笔基线、10:30 前未开始结构工具加固及有外海横摇；不得把 6 mm 支架松动解释成货箱移动距离。Sam 的合法观察来源限：派工 D24-SWELL 且观察位置为 Hold 2 附近；或 Reserve 且已由真实位置/路线记录确认经过货舱通道（不是 null 自动传送）。观察/报告失败时完全跳过本屏，但世界中的已发生位移保留且不向玩家泄露。]`
+ 
+ **场景与镜头**：驾驶台画面，左侧弹出对讲机通话条。气泡旁直接并列显示 **`查看 Sam 的位置草图`** 与 `先收起，继续`。
+ 
+ **玩家可见旁白与对白**：
+ 十点半，船身开始带出更沉的横摇。驾驶台对讲机响了两声。
+ 
+-**Sam（对讲机）**：“船长，我刚顺路巡过二号货舱通道。H2-01 货箱相对早前的粉笔线滑出去了一点，箱体还稳稳立着，外面看不出碰伤。不过支架还松着，我先把原标线和现在的位置画下来记进日志了。”
++`[IF samObservationSource === 'SWELL_NEAR_H2']` **Sam（对讲机）**：“船长，我在二号货舱附近记录横摇时看见一个变化：H2-01 比昨天我画的粉笔线偏出去了一点。箱子还立着，外面没有明显碰伤，支架却还松着。我把两处位置画下来归档了。”
++`[ELSE IF samObservationSource === 'RESERVE_PASSAGE']` **Sam（对讲机）**：“船长，我刚路过二号货舱通道，发现 H2-01 比昨天我画的粉笔线偏出去了一点。箱子还立着，外面没有明显碰伤，支架却还松着。我把两处位置画下来归档了。”
+ 
+ **船长**：“收到，Sam。原粉笔线先留着别擦，记录归进日志，中午我们结合海况再看。”
+ 
+@@ -167,7 +170,7 @@
+   - 关闭卡片后原位回到驾驶台。
+ - 点击 `继续` → `D24-06`。
+ 
+-**本段结果**：`[仅开发注释：无论是否点击查看按钮，EV_D24_SAM_CARGO_NOTE 均归档至 Journal，写入 h2ShiftReportedAt1030 = true（0 派遣，不关 Core）。]`
++**本段结果**：`[仅开发注释：仅在确实观察后，无论玩家是否展开卡片，都一次性归档 EV_D24_SAM_CARGO_NOTE，写入 h2ShiftReportedAt1030=true、observedAt=Day24 10:30、samObservationSource，并保留 evidence_opened_by_player 的独立记录。世界事件已于 10:30 单独创建，不要因为玩家打开/关闭卡片而再次创建位移。0 主派遣成本、不关闭 Core。]`
+ 
+ ---
+ 
+@@ -179,7 +182,7 @@
+ #### `[仅开发注释：分支 1A-Path A — WHEN c23Sc.resolved && marekOn('C23-H2')]`
+ *Cormorant（鸬鹚号）* 每一次横摇都压得更深。浪花劈头拍在驾驶台下沿玻璃上，顺着钢框往下淌。Claire 站在海图桌前，一只手压着桌面，免得铅笔滚落。
+ 
+-`[仅开发注释：IF d24.northernStarMsgReceived]`
++`[仅开发注释：IF d24.northernStarMsgReceived && approvedNorthernStarD24Report && EV_D24_NSTAR_0630 已归档]`
+ **Claire**：“*Northern Star* 今早报过我船东北方涌浪更重。我们这边现在横摇也明显加重了，虽然这两份不是同一个观测点。”
+ `[仅开发注释：ELSE]`
+ **Claire**：“现在的横摇比九点时明显重多了。外海没有岸线遮挡，浪头直接压过来。”
+@@ -517,12 +520,12 @@
+ ---
+ 
+ ### `D25-04` · 11:30 ST · 驾驶台无线电 — 北光研究站双向协商
+-`[仅开发注释：WHEN d25.recvActor in ['Claire', 'Captain']。完整保留人工审核的北光站与收尾对白，并按 V3.1 Correction 1 补全所有缺失的 Claire / Captain 无线电口播对白。角色所有权强约束：仅当 d25.recvActor === 'Claire' 时 Claire 操作电台并参与捂麦商议；当 d25.recvActor === 'Captain' 时由船长独立通话，Claire 绝不免费出场。所有动态 ETA 文本统一读取运行时变量。]`
++`[仅开发注释：WHEN d25.recvActor in ['CLAIRE', 'CAPTAIN']。完整保留人工审核的北光站与收尾对白，并按 V3.1 Correction 1 补全所有缺失的 Claire / Captain 无线电口播对白。角色所有权强约束：仅当 d25.recvActor === 'CLAIRE' 时 Claire 操作电台并参与捂麦商议；当 d25.recvActor === 'CAPTAIN' 时由船长独立通话，Claire 绝不免费出场。所有动态 ETA 文本统一读取运行时变量。]`
+ 
+ **场景与镜头**：驾驶台无线电台，无配乐，仅留静电与低沉主机震动。左侧常驻可点开的 **DAY 25 · 驾驶台航程日志** 浮卡：
+ 
+ > **交付目标**：`Day 28 · 07:30 船时`
+-> **预计抵达时间窗**：`[IF d24EtaReconciled]` `{{reconciledEtaWindow}}`（已核实） / `[ELSE IF roughEtaWindow !== null]` `{{roughEtaWindow}}`（未核实粗略估计） / `[ELSE]` `暂无具体窗口（尚未核对航程）`
++> **预计抵达时间窗**：`[IF hasVerifiedEtaAt1130]` `{{reconciledEtaWindow}}`（已核实） / `[ELSE IF hasRoughEtaAt1130]` `{{roughEtaWindow}}`（未核实粗略估计） / `[ELSE]` `暂无具体窗口（尚未核对航程）`
+ > **来源 / 最近核对**：`{{etaAuthorDisplay}} · {{etaSignedTimeDisplay}}`
+ > **残留不确定性**：后续航段海况变化仍可能改变抵达估计。
+ 
+@@ -530,95 +533,100 @@
+ 
+ 驾驶台。11:30 船时。北方海域的静电杂音散开，岸上传来干脆务实的声音。
+ 
+-* `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站调度，这里是 *Cormorant（鸬鹚号）*，按预定窗口呼叫。完毕。”
+-* `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站调度，这里是 *Cormorant（鸬鹚号）*，按预定窗口呼叫。完毕。”
++* `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站调度，这里是 *Cormorant（鸬鹚号）*，按预定窗口呼叫。完毕。”
++* `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站调度，这里是 *Cormorant（鸬鹚号）*，按预定窗口呼叫。完毕。”
+ 
+ **北光站调度（电台）**：“我们可以抽调出一组接船人手。但他们得从站里的正常任务里抽身，我必须知道具体什么时候。你们的交付目标是 Day 28 零七点三十。你们到底能承诺什么？完毕。”
+ 
+-* `[IF d25.recvActor === 'Claire' — Claire 用手掌捂住话筒，转身看向你]`
+-  * `[WHEN d24EtaReconciled === true]` **Claire**：“我们最新的抵达窗口记在航程日志里了——{{reconciledEtaWindow}}。还有两天外海，时间仍可能变动。如果我们要请他们调整站里的排班，就得说清楚万一我们的航期变了怎么办。”
++* `[IF d25.recvActor === 'CLAIRE' — Claire 用手掌捂住话筒，转身看向你]`
++  * `[WHEN hasVerifiedEtaAt1130 === true]` **Claire**：“我们最新的抵达窗口记在航程日志里了——{{reconciledEtaWindow}}。还有两天外海，时间仍可能变动。如果我们要请他们调整站里的排班，就得说清楚万一我们的航期变了怎么办。”
+   * `[WHEN etaStartedDay25Morning === true]` **Claire**：“九点才开始的航程核对还没算完，桌上现在只有初步数据。”
+-  * `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]` **Claire**：“我们现在用的还是驶过 Point Meridian 之前的粗略估算。”
++  * `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]` **Claire**：“我们现在用的还是驶过 Point Meridian 之前的粗略估算。”
+ 
+-* `[IF d25.recvActor === 'Captain' — 旁白，无 Claire 免费出场]`
+-  * `[WHEN d24EtaReconciled === true]` 你低头看了一眼海图桌上昨天核对过的航程日志——{{reconciledEtaWindow}}。听筒正握在你手里。
++* `[IF d25.recvActor === 'CAPTAIN' — 旁白，无 Claire 免费出场]`
++  * `[WHEN hasVerifiedEtaAt1130 === true]` 你低头看了一眼海图桌上昨天核对过的航程日志——{{reconciledEtaWindow}}。听筒正握在你手里。
+   * `[WHEN etaStartedDay25Morning === true]` 你低头看了一眼海图桌上九点刚开工、还没算完的早间草算。听筒正握在你手里。
+-  * `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]` 你低头看了一眼海图桌上驶过 Point Meridian 之前的粗略估算。听筒正握在你手里。
++  * `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]` 你低头看了一眼海图桌上驶过 Point Meridian 之前的粗略估算。听筒正握在你手里。
+ 
+-**第一轮玩家选择**：
+-1. **“报出我们当前的抵达时间窗，请站方安排接船人手。”** `[仅开发注释：IF d24EtaReconciled → Branch A；ELSE → Branch B]`
++**第一轮玩家选择**（选择 1 仅依据 11:30 真实可用数据切换文字，内部 optionId 始终为 `RECEIVING_NOW`）：
++1. `[IF hasVerifiedEtaAt1130]` **“提供已核对的预计抵达时间窗，请站方安排接船人手。”**
++   `[ELSE IF hasRoughEtaAt1130]` **“提供目前的粗略抵达估计，请站方安排接船人手。”**
++   `[ELSE]` **“在尚无具体抵达时间窗的情况下，请求站方安排接船人手。”**
++   `[仅开发注释：选择 1 在有有效核实窗时 → Branch A；否则 → Branch B。三态仅换玩家按钮文字，不禁用行动。]`
+ 2. **“坦承抵达时间仍不确定，先请求暂定安排。”** `[仅开发注释：→ Branch C]`
+ 
+ ---
+ 
+ #### Branch A — 有核实 ETA，提出明确接船请求
+-`[仅开发注释：WHEN 第一轮选择 1 && d24EtaReconciled === true && reconciledEtaWindow !== null。必须有已审定的具体场景窗口，否则不可进入含数字的 Branch A；严禁拿 Day28 07:30 交付截止时间代替 ETA。]`
++`[仅开发注释：WHEN 第一轮选择 1 && hasVerifiedEtaAt1130 === true。必须有已审定的具体场景窗口，否则不可进入含数字的 Branch A；严禁拿 Day28 07:30 交付截止时间代替 ETA。]`
+ 
+-* `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站，我们昨天重新核对过航程，目前预计抵达时段是 {{reconciledEtaWindow}}。想请站方按这个窗口帮我们安排接船人手。完毕。”
+-* `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们昨天重新核对过航程，目前预计抵达时段是 {{reconciledEtaWindow}}。请站方按这个窗口帮我们安排接船人手。完毕。”
++* `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站，我们昨天重新核对过航程，目前预计抵达时段是 {{reconciledEtaWindow}}。想请站方按这个窗口帮我们安排接船人手。完毕。”
++* `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们昨天重新核对过航程，目前预计抵达时段是 {{reconciledEtaWindow}}。请站方按这个窗口帮我们安排接船人手。完毕。”
+ 
+ **北光站调度（电台）**：“这个窗口我可以配合，船长。但如果要把人从站内值守里抽出来，光有一份估计还不够。你们什么时候会再复核一次？如果时间变了，我们多久能收到消息？”
+ 
+-`[IF d25.recvActor === 'Claire' — Claire 捂住话筒]`
++`[IF d25.recvActor === 'CLAIRE' — Claire 捂住话筒]`
+ **Claire**：“他们得从站里抽人来接船。咱们得说清楚，下次什么时候再核对到达时间，有变化多久能通知他们，他们才好排班。”
+ 
+ **第二轮玩家选择**：
+ 
+ * **玩家选择 A1 — 作出明确的协调承诺**
+   “告诉他们，我们明天会复核抵达时间窗，一旦发现明显变动就立刻联络他们。”
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）** / `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们会在 Day 26 再次复核航程估计，只要确认有实质变动就立刻通报。我们没法保证大海一成不变，但我们保证不会让你们拿着过时的时间窗排班。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）** / `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们会在 Day 26 再次复核航程估计，只要确认有实质变动就立刻通报。我们没法保证大海一成不变，但我们保证不会让你们拿着过时的时间窗排班。完毕。”
+   * **北光站调度**：“有这句话我就能着手排班了。我正式接受你们这套协调安排——先按你们目前的预计时段 {{reconciledEtaWindow}} 开始安排接船人手，具体到岗时间等你们 Day 26 更新后再进一步定细。按约定随时保持通报，*Cormorant*。完毕。”
+   * `[仅开发注释：O25-RECV = RESOLVED（因站方已正式接受可执行协调安排）；写入两项独立 Commitment：（1）DAY26_ETA_REVIEW_CALL（Day 26 计划复核并跟进以定细具体接船/到岗细节，不宣称具体到岗时刻已定死）；（2）PROMPT_NOTICE_ON_MATERIAL_SHIFT（若航期出现实质变动须立即通报）。]`
+ 
+ * **玩家选择 A2 — 保持暂定安排**
+   “告诉他们，在请他们调整排班之前，我们想再做一次航程复核。”
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）** / `[IF d25.recvActor === 'Captain']` **船长（电台）**：“明白，北光站。在你们正式抽调人手前，我们更希望明天先给你们一份更新后的窗口。在那之前，可以先作暂定保留吗？”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）** / `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“明白，北光站。在你们正式抽调人手前，我们更希望明天先给你们一份更新后的窗口。在那之前，可以先作暂定保留吗？”
+   * **北光站调度**：“我可以在明天的计划里留出空档，但现在还不能确认接船班组。明晚最终排班定稿前再联络我们。”
+   * `[仅开发注释：O25-RECV = UNRESOLVED（暂定）；写入 DAY26_ROSTER_CALLBACK。]`
+ 
+ ---
+ 
+ #### Branch B — 缺少核实 ETA，仍提出明确请求
+-`[仅开发注释：WHEN 第一轮选择 1 && (d24EtaReconciled === false || reconciledEtaWindow === null)。V3.1.1 Fix 6：严格区分有既有粗略估计区间与缺失具体区间，绝不把长描述兜底或交付目标塞入句中充当具体预计到达时刻，也不虚构数字。]`
++`[仅开发注释：WHEN 第一轮选择 1 && (hasVerifiedEtaAt1130 === false || reconciledEtaWindow === null)。V3.1.1 Fix 6：严格区分有既有粗略估计区间与缺失具体区间，绝不把长描述兜底或交付目标塞入句中充当具体预计到达时刻，也不虚构数字。]`
+ 
+-* `[WHEN roughEtaWindow !== null]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站，按我们目前手头粗略估算的抵达时段 {{roughEtaWindow}}，想请站方先按这个窗口帮我们安排接船人手。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，按我们目前手头粗略估算的抵达时段 {{roughEtaWindow}}，请站方先按这个窗口帮我们安排接船人手。完毕。”
+-
+-* `[WHEN roughEtaWindow === null]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站，我们目前还是按此前的大致行程估计在推进，想请站方先按接近 Day 28 交付目标的时段帮我们安排接船人手。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们目前还是按此前的大致行程估计在推进，请站方先按接近 Day 28 交付目标的时段帮我们安排接船人手。完毕。”
++* `[WHEN hasRoughEtaAt1130 === true]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站，按我们目前手头粗略估算的抵达时段 {{roughEtaWindow}}，想请站方先按这个窗口帮我们安排接船人手。完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，按我们目前手头粗略估算的抵达时段 {{roughEtaWindow}}，请站方先按这个窗口帮我们安排接船人手。完毕。”
++
++* `[WHEN hasRoughEtaAt1130 === false]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站，我们目前没有具体的预计抵达时间窗，交付目标仍是 Day 28 零七点三十。能否先以这个目标为参考考虑接船安排？完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们目前没有具体的预计抵达时间窗，交付目标仍是 Day 28 零七点三十。请求你们先以这个目标为参考考虑接船安排。完毕。”
+ 
+ **北光站调度（电台）**：“在我做这个安排之前，船长——驶过 Point Meridian 之后，你们核对过实际航程吗？”
+ 
+ `[仅开发注释：V3.1 补全中段如实通报口播，绝不把 Day 25 早间未完成的计算当成已完成。]`
+ 
+ * `[WHEN etaStartedDay25Morning === true]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“还没有完成，北光站。我们今早九点刚开始重新核对航程，目前手里只有初步数据，还没算完。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“还没有完成，北光站。我们今早九点刚开始重新核对航程，目前手里只有初步数据，还没算完。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“还没有完成，北光站。我们今早九点刚开始重新核对航程，目前手里只有初步数据，还没算完。完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“还没有完成，北光站。我们今早九点刚开始重新核对航程，目前手里只有初步数据，还没算完。完毕。”
+ 
+-* `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“还没有，北光站。我们现在报的还是驶过 Point Meridian 之前的粗略估算。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“还没有，北光站。我们现在报的还是驶过 Point Meridian 之前的粗略估算。完毕。”
++* `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“还没有，北光站。我们现在报的还是驶过 Point Meridian 之前的粗略估算。完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“还没有，北光站。我们现在报的还是驶过 Point Meridian 之前的粗略估算。完毕。”
+ 
+-**北光站调度**：“那我还不能按这个窗口确认人手。我这边站里的工作也得顾着。给我一份核实过的估计，我们再谈确切安排。”
++`[IF hasRoughEtaAt1130]` **北光站调度**：“那我还不能按这个窗口确认人手。我这边站里的工作也得顾着。给我一份核实过的估计，我们再谈确切安排。”
++`[ELSE]` **北光站调度**：“那还没有具体到达时间，我就没法先确认接船人手。我这边站里的工作也得顾着。等你们核实了预计抵达时间，我们再谈确切安排。”
+ 
+ 话筒安静下来。
+ 
+-`[IF d25.recvActor === 'Claire']`
+-**Claire**：“咱们报的时间还没核实，他们也不好提前安排人手。先把航程核对清楚，再跟他们定接船时间吧。”
++`[IF d25.recvActor === 'CLAIRE']`
++`[IF hasRoughEtaAt1130]` **Claire**：“咱们报的时间还没核实，他们也不好提前安排人手。先把航程核对清楚，再跟他们定接船时间吧。”
++`[ELSE]` **Claire**：“咱们连具体到达时段都还没有，他们当然定不下人手。先把航程核对清楚，再跟他们谈接船安排吧。”
+ 
+ **第二轮玩家选择**：
+ 
+ * **玩家选择 B1 — 争取暂定预留**
+   “请他们在明天的计划表上先留一个暂定位置。排班截止前我们会再呼叫。”
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）** / `[IF d25.recvActor === 'Captain']` **船长（电台）**：“明白，北光站。请先在明天的计划表上帮我们留个暂定位置，你们明晚定排班前，我们核对完航程再回电。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）** / `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“明白，北光站。请先在明天的计划表上帮我们留个暂定位置，你们明晚定排班前，我们核对完航程再回电。完毕。”
+   * **北光站调度**：“行。我把你们的抵达先留在计划表上，留到明晚。但接船人手不算确认，你们必须带着更新后的窗口再呼叫我们。”
+   * `[仅开发注释：O25-RECV = UNRESOLVED（暂定）；写入 DAY26_ROSTER_CALLBACK。]`
+ 
+ * **玩家选择 B2 — 暂不锁定安排**
+   “先别让他们留人了。等我们有了更准的估计再联系。”
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）** / `[IF d25.recvActor === 'Captain']` **船长（电台）**：“明白，北光站。先不用为我们留人手，等我们把到达时间核实清楚再联系你们。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）** / `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“明白，北光站。先不用为我们留人手，等我们把到达时间核实清楚再联系你们。完毕。”
+   * **北光站调度**：“明白。我让我的人照常做站内工作。等你们时间更明朗了再通知我们，到时候看能怎么协调。”
+   * `[仅开发注释：O25-RECV = UNRESOLVED（未确认）；不生成定期回电 Commitment。]`
+ 
+@@ -627,17 +635,17 @@
+ #### Branch C — 主动请求暂定安排
+ `[仅开发注释：WHEN 第一轮选择 2。V3.1 按三种 ETA 状态补全第一轮电台口播对白。]`
+ 
+-* `[WHEN d24EtaReconciled === true]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站，我们昨天核对出的抵达时段在 {{reconciledEtaWindow}}，但后面还有两天外海，时间仍可能变动。先请站方为我们留一个暂定安排。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们昨天核对出的抵达时段在 {{reconciledEtaWindow}}，但后面还有两天外海，时间仍可能变动。先请站方为我们留一个暂定安排。完毕。”
++* `[WHEN hasVerifiedEtaAt1130 === true]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站，我们昨天核对出的抵达时段在 {{reconciledEtaWindow}}，但后面还有两天外海，时间仍可能变动。先请站方为我们留一个暂定安排。完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们昨天核对出的抵达时段在 {{reconciledEtaWindow}}，但后面还有两天外海，时间仍可能变动。先请站方为我们留一个暂定安排。完毕。”
+ 
+ * `[WHEN etaStartedDay25Morning === true]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站，我们今早刚开始重新核对航程，目前还没算出定稿，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们今早刚开始重新核对航程，目前还没算出定稿，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站，我们今早刚开始重新核对航程，目前还没算出定稿，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们今早刚开始重新核对航程，目前还没算出定稿，抵达时间还不够确定。先请站方为我们留一个暂定安排。完毕。”
+ 
+-* `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）**：“北光站，驶过 Point Meridian 之后我们还没重新核对航程，抵达时间现在还不够确定。先请站方为我们留一个暂定安排。完毕。”
+-  * `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，驶过 Point Meridian 之后我们还没重新核对航程，抵达时间现在还不够确定。先请站方为我们留一个暂定安排。完毕。”
++* `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）**：“北光站，驶过 Point Meridian 之后我们还没重新核对航程，抵达时间现在还不够确定。先请站方为我们留一个暂定安排。完毕。”
++  * `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，驶过 Point Meridian 之后我们还没重新核对航程，抵达时间现在还不够确定。先请站方为我们留一个暂定安排。完毕。”
+ 
+ **北光站调度（电台）**：“行，那我先给你们留个暂定的接船时段。明晚我们就得定下排班了，你们能在那之前再联系一次，更新一下预计到达时间吗？”
+ 
+@@ -645,13 +653,13 @@
+ 
+ * **玩家选择 C1 — 承诺 Day 26 跟进通联**
+   “可以。我们会复核航程，在明天排班截止前联系你们。”
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）** / `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们明天会再核对一次到达时间。你们明晚排班定稿之前，我们会回电。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）** / `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们明天会再核对一次到达时间。你们明晚排班定稿之前，我们会回电。完毕。”
+   * **北光站调度**：“好。在那之前我在计划里给你们留出空间。到时候给我更新后的窗口，我们把接船安排定下来。”
+   * `[仅开发注释：O25-RECV = UNRESOLVED（暂定）；写入 DAY26_ROSTER_CALLBACK。]`
+ 
+ * **玩家选择 C2 — 暂不承诺回电时间**
+   “我们还不能承诺下一次通联时间。让你的人先照常工作吧。”
+-  * `[IF d25.recvActor === 'Claire']` **Claire（电台）** / `[IF d25.recvActor === 'Captain']` **船长（电台）**：“北光站，我们暂时还定不准下次通联的时间，你们先照常排班吧，等消息更准了我们再呼叫。完毕。”
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire（电台）** / `[IF d25.recvActor === 'CAPTAIN']` **船长（电台）**：“北光站，我们暂时还定不准下次通联的时间，你们先照常排班吧，等消息更准了我们再呼叫。完毕。”
+   * **北光站调度**：“明白。那我们按站里原定排班走。等你们有了更准的消息再呼叫我们。”
+   * `[仅开发注释：O25-RECV = UNRESOLVED（未确认）；不生成定期回电 Commitment。]`
+ 
+@@ -662,19 +670,19 @@
+ 听筒落回支架。驾驶台安静下来，只剩下甲板底下柴油机平稳的震动。
+ 
+ * `[WHEN A1 — 接船协调协议已确认]`
+-  * `[IF d25.recvActor === 'Claire']` Claire 在通信日志里记下商定的接船时段和明天的复核安排。
++  * `[IF d25.recvActor === 'CLAIRE']` Claire 在通信日志里记下商定的接船时段和明天的复核安排。
+     **Claire**：“他们会按这个时段开始安排人手，具体到岗时间等明天复核后再定细。预计到达时间要是有变化，咱们得尽快告诉他们，好让他们调整。”
+-  * `[IF d25.recvActor === 'Captain']` 你把商定的接船时段记进通信日志，又记下明天复核预计到达时间的提醒。站方会按这个时段先安排人手，具体到岗细节明天再确认；期间有实质变化得立刻通知他们。
++  * `[IF d25.recvActor === 'CAPTAIN']` 你把商定的接船时段记进通信日志，又记下明天复核预计到达时间的提醒。站方会按这个时段先安排人手，具体到岗细节明天再确认；期间有实质变化得立刻通知他们。
+ 
+ * `[WHEN A2 / B1 / C1 — 暂定安排]`
+-  * `[IF d25.recvActor === 'Claire']` Claire 在明天的日程上记下了再次通联的提醒。
++  * `[IF d25.recvActor === 'CLAIRE']` Claire 在明天的日程上记下了再次通联的提醒。
+     **Claire**：“明晚他们就要定排班了。咱们得在那之前报一次最新的预计到达时间，再跟他们确认接船安排。”
+-  * `[IF d25.recvActor === 'Captain']` 你在明天的日程上记下再次联系北光站的提醒。接船时段暂时留着，明晚站方确定排班前，你还得报上最新的预计到达时间，和他们确认安排。
++  * `[IF d25.recvActor === 'CAPTAIN']` 你在明天的日程上记下再次联系北光站的提醒。接船时段暂时留着，明晚站方确定排班前，你还得报上最新的预计到达时间，和他们确认安排。
+ 
+ * `[WHEN B2 / C2 — 未达成安排]`
+-  * `[IF d25.recvActor === 'Claire']` Claire 看了一眼日志，接船安排一栏还空着。
++  * `[IF d25.recvActor === 'CLAIRE']` Claire 看了一眼日志，接船安排一栏还空着。
+     **Claire**：“货还是按原计划送。接船的人手还没定，之后得再联系他们。”
+-  * `[IF d25.recvActor === 'Captain']` 日志里的接船安排一栏仍然空着。交付继续按原计划推进，接船的人手还得再联系北光站确认。
++  * `[IF d25.recvActor === 'CAPTAIN']` 日志里的接船安排一栏仍然空着。交付继续按原计划推进，接船的人手还得再联系北光站确认。
+ 
+ **选择**：`继续` → `D25-06`。
+ 
+@@ -699,9 +707,15 @@
+ 
+ **玩家可见旁白与对白（按实际推进项播放）**：
+ 
++**Day 25 延迟发现（条件反馈；仅实际检查时可见）**
++`[仅开发注释：WHEN day24CrateShiftOccurred === true && day24CrateShiftObserved === false && Marek 今日确实进入 H2 执行结构检查/核对（真实 work event，不能仅因强制派工而触发）&& day23ChalkCrateBaseline.exists。须在今日检查事件之后、实际工具加固签结对白之前插入。该位移曾在 Day24 发生，但人物不能倒推具体发生时刻；不自动判货损、不重置货箱位置、不额外扣时间/士气。场景只播一次，并归档 EV_D25_H2_DELAYED_OBSERVATION；该记录不能反写 Day24 12:00 的玩家知识或改派机会。]`
++**Marek（检查记录）**：“船长，H2-01 的位置和 Sam 之前画的粉笔线对不上了。原线还清楚，可我说不准货箱是什么时候挪的。”
++**检查记录**：`Day 25 发现货箱位置与 Day 23 标线不符；实际移动时间未知；未据此认定箱内仪器损坏。`
++
+ * `[IF Marek 今日主派 C23-H2 且工具加固经实际结算达成 TOOL_SECURE=DONE]`
+   * `[IF d25EntryH2 === 'NOT_INSPECTED']` **Marek**：“船长，今天下去检查，才查出第三排支架有六毫米左右的横向松动。工具加固已经做完、记录也签了，但货箱里面的仪器没拆开查过。”
+-  * `[ELSE]` **Marek**：“二号货舱支架全打紧了，船长。这笔账算清了，明天我可以腾出手来。”
++  * `[ELSE && state.cores.SEA_CHEST.resolved === true]` **Marek**：“二号货舱已经加固并签结了。海底阀箱也早就收尾，我明天兴许真能坐着喝上一杯热茶——前提是今晚别又有什么东西松了。”
++  * `[ELSE && state.cores.SEA_CHEST.resolved !== true]` **Marek**：“二号货舱加固并记进日志了。至少清掉了一件重活。下面海底阀箱还等着呢，我这身工装暂时还脱不了。”
+   `[仅开发注释：只有实际执行/签结时才写 c23H2=TOOL_SECURED_RESOLVED；货箱不自动复位，若 Day25 上午前未检查则只能在工作完成后告知 6mm。]`
+ 
+ * `[IF Marek 今日主派 C23-H2 但实际工具加固尚未签结（防御性或未来合法未完成路径）]`

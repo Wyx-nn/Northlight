@@ -1,0 +1,30 @@
+test_a_voluntary_hold (__main__.Nav.test_a_voluntary_hold) ... ok
+test_b_recovery (__main__.Nav.test_b_recovery) ... ok
+test_c_persist (__main__.Nav.test_c_persist) ... ok
+test_c_recovery (__main__.Nav.test_c_recovery) ... ok
+test_default (__main__.Nav.test_default) ... ok
+test_guard (__main__.Nav.test_guard) ... ok
+test_late_arrival (__main__.Nav.test_late_arrival) ... ok
+test_photo (__main__.Nav.test_photo) ... ok
+test_serialization (__main__.Nav.test_serialization) ... ok
+test_two_waits (__main__.Nav.test_two_waits) ... ok
+test_wait_once (__main__.Nav.test_wait_once) ... ok
+test_board (__main__.Shared.test_board) ... ok
+test_lock (__main__.Shared.test_lock) ... ok
+test_opening (__main__.Shared.test_opening) ... ok
+test_overdue (__main__.Shared.test_overdue) ... ok
+test_radio (__main__.Shared.test_radio) ... ok
+test_confirmation (__main__.Water.test_confirmation) ... ok
+test_examples (__main__.Water.test_examples) ... ok
+test_ledger (__main__.Water.test_ledger) ... ok
+test_no_batch (__main__.Water.test_no_batch) ... ok
+test_recovered_water (__main__.Water.test_recovered_water) ... ok
+test_review (__main__.Water.test_review) ... ok
+test_route_link (__main__.Water.test_route_link) ... ok
+test_threshold (__main__.Water.test_threshold) ... ok
+test_unknown (__main__.Water.test_unknown) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.004s
+
+OK

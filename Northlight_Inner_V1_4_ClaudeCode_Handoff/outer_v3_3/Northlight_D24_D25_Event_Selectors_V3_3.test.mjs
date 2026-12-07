@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {determinePhysicalShift1030,determineSamObservation1030,determineDelayedDiscoveryDay25,
+  selectEtaFor1130,selectReceivingRound1,selectMarekMandatoryDay25,selectMarekH2CompletionLine,plan1030Events} from './Northlight_D24_D25_Event_Selectors_V3_3.mjs';
+const baseline={exists:true,markedBy:'SAM',sourceEvidenceId:'EV_D23_H2_CRATE_REFERENCE'};
+const physical={h2State:'INSPECTED_UNRESOLVED',day23Baseline:baseline,offshoreRollAt1030:true,h2ToolSecureStartedBy1030:false};
+assert.equal(determinePhysicalShift1030(physical).occurred,true);
+assert.equal(determinePhysicalShift1030({...physical,h2ToolSecureStartedBy1030:true}).occurred,false);
+assert.equal(determinePhysicalShift1030({...physical,day23Baseline:{exists:false}}).occurred,false);
+assert.equal(determinePhysicalShift1030({...physical,h2State:'NOT_INSPECTED'}).occurred,false);
+const obs={physicalShiftOccurred:true,samDay24Assignment:'D24-SWELL',swellObservationLocation:'HOLD2_APPROACH'};
+assert.equal(determineSamObservation1030(obs).source,'SWELL_NEAR_H2');
+assert.equal(determineSamObservation1030({...obs,samDay24Assignment:null}).observed,false); // reserve doesn't teleport
+const passage={confirmed:true,actor:'SAM',day:24,time:'10:30',location:'HOLD2_COMPANIONWAY'};
+assert.equal(determineSamObservation1030({...obs,samDay24Assignment:null,reservePassageEvidence:passage}).source,'RESERVE_PASSAGE');
+assert.equal(determineSamObservation1030({...obs,samDay24Assignment:null,reservePassageEvidence:{...passage,time:'09:00'}}).observed,false);
+const hidden=plan1030Events({...physical,samDay24Assignment:'O24-ETA'});
+assert.equal(hidden.physicalEvent.id,'H2_CRATE_SHIFT_D24_1030');
+assert.equal(hidden.publicEvidence,null);
+assert.equal(determineDelayedDiscoveryDay25({physicalShiftOccurred:true,observedDay24:false,day23Baseline:baseline,actualDay25H2PositionCheckCompleted:true,actualInspector:'MAREK'}),true);
+assert.equal(determineDelayedDiscoveryDay25({physicalShiftOccurred:true,observedDay24:true,day23Baseline:baseline,actualDay25H2PositionCheckCompleted:true,actualInspector:'MAREK'}),false);
+const verified={isReconciled:true,signedDay:24,approvedReconciledWindow:'APPROVED WINDOW',roughWindow:'ROUGH WINDOW'};
+assert.equal(selectReceivingRound1({eta:verified,choiceId:'RECEIVING_NOW'}).branch,'A');
+assert.equal(selectReceivingRound1({eta:{...verified,signedDay:25},choiceId:'RECEIVING_NOW'}).branch,'B');
+assert.equal(selectReceivingRound1({eta:{...verified,approvedReconciledWindow:null},choiceId:'RECEIVING_NOW'}).option1StringId,'NL_D25_04_058');
+assert.equal(selectReceivingRound1({eta:{...verified,approvedReconciledWindow:null,roughWindow:null},choiceId:'RECEIVING_NOW'}).option1StringId,'NL_D25_04_059');
+assert.equal(selectReceivingRound1({eta:verified,choiceId:'TENTATIVE'}).branch,'C');
+assert.equal(selectEtaFor1130({...verified,signedDay:25}).hasVerifiedEtaAt1130,false);
+assert.equal(selectMarekMandatoryDay25({day:25,hold2Resolved:true,seaChestResolved:true}).lock,'FREE');
+assert.equal(selectMarekMandatoryDay25({day:25,hold2Resolved:true,seaChestResolved:false}).mandatoryCore,'SEA_CHEST');
+assert.equal(selectMarekMandatoryDay25({day:25,hold2Resolved:false,seaChestResolved:false}).lock,'LOCKED_DUAL_CHOOSE');
+assert.equal(selectMarekH2CompletionLine({toolSecureDone:true,day25EntryH2State:'INSPECTED_UNRESOLVED',seaChestResolved:true}),'NL_D25_06_002');
+assert.equal(selectMarekH2CompletionLine({toolSecureDone:true,day25EntryH2State:'INSPECTED_UNRESOLVED',seaChestResolved:false}),'NL_D25_06_009');
+assert.equal(selectMarekH2CompletionLine({toolSecureDone:false,day25EntryH2State:'INSPECTED_UNRESOLVED',seaChestResolved:true}),null);
+console.log('PASS: 24 V3.3 pure-reference selector assertions (not repository e2e tests)');

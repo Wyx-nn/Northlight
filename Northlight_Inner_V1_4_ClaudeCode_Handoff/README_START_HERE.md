@@ -1,0 +1,15 @@
+# Northlight · Sherrard Sound V1.4 — Claude Code handoff
+
+**Start here. This is the implementation baseline for Inner Day 24–25 and the Day 26 handoff.** It resolves the V1.3 candidate design gates with explicit fictional defaults. The owner asked to complete prework; no team vote is asserted (`teamApproved:false`). No need to ask for parameter approval before implementing this baseline. The repository has not been accessed or changed by this package. This is not a claim of live gameplay validation.
+
+## Read order / authoritative files
+1. `CLAUDE_CODE_START_PROMPT.md` — copy into Claude Code in the existing Northlight repository.
+2. `IMPLEMENTATION_RULES.md` + `INNER_V1_4_RUNTIME_CONFIG.json` — active design defaults, concrete bilingual scenario facts, clocks, forecast, water, radio and D26 obligations. These override conflicting older timing/gate text.
+3. `Northlight_SherrardSound_D24_D25_Integration_Contract.md` — consolidated engineering invariants and task definitions.
+4. `Northlight_SherrardSound_D24_D25_Full_Player_Script_CN.md` / `_EN.md` and `Northlight_SherrardSound_D24_D25_Bilingual_Strings.json` — full scene content; resolve unchanged shared strings in root `Northlight_D23Bridge_D24_D25_Bilingual_Strings_V3_3.json`. Script guard prose is not executable; JSON localization only. No eval.
+5. `scene_manifest.json`, `localization_bindings.json`, `task_windows.json`, `TASK_CREW_MATRIX_SOURCE.md`, `ASSET_MANIFEST.md`, `gull_schematic.svg` — route mapping, work windows, scope/outcome source, asset mapping. Existing valid shared stage durations and actual saved facts win over fallback fixtures.
+6. `reference_engine.py` / `test_reference_engine.py` / `validate_package.py` — runnable independent checks (Python 3, standard library). `QA_REPORT.md` documents actual results and remaining live acceptance. `Northlight_SherrardSound_D24_D25_QA_Test_Checklist.md` is historical baseline acceptance matrix; its superseded gate/alternative/time entries are explicitly overridden in this README and V1.4 rules.
+7. `outer_v3_3/` — original Outer V3.3 freeze package + prior source contracts; keep behavior intact. The shared root catalog is byte-identical to original. Outer DEC-02/DEC-05 remain subject to their existing rules; do not silently add values or invalidate a working implementation. `DECISIONS_CN.md` lists new inner defaults and limits.
+
+## Development command
+From repository root, run normal existing tests first. Then integrate incrementally: map canonical state and migration, implement task board/settlement and route state, localize scenes, verify all fixed scenarios, verify save/load and Outer regression. Run local reference tests with `python test_reference_engine.py` and `python validate_package.py` from this directory. These do not test repository integration. Use explicit placeholders for missing assets, not blockers. Keep new campaign A_NORMAL by default, B/C explicit test scenarios; no in-world scenario picker. Optional COAST-01/DEC-05 disabled intentionally, not holes to fill. D26 handoff only, no new complete D26–28 storyline. Never replace the existing game with this reference model.

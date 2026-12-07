@@ -1,0 +1,16 @@
+test_approved_shared_ids (__main__.Structure.test_approved_shared_ids) ... ok
+test_assets_and_files (__main__.Structure.test_assets_and_files) ... ok
+test_config (__main__.Structure.test_config) ... ok
+test_facts (__main__.Structure.test_facts) ... ok
+test_modified_strings_match (__main__.Structure.test_modified_strings_match) ... ok
+test_no_dev_leak (__main__.Structure.test_no_dev_leak) ... ok
+test_nonempty_and_placeholders (__main__.Structure.test_nonempty_and_placeholders) ... ok
+test_outer_byte_identical (__main__.Structure.test_outer_byte_identical) ... ok
+test_scenes (__main__.Structure.test_scenes) ... ok
+test_script_id_coverage (__main__.Structure.test_script_id_coverage) ... ok
+test_unique (__main__.Structure.test_unique) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.006s
+
+OK

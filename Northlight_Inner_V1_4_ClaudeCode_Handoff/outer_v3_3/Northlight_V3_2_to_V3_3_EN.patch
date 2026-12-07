@@ -1,0 +1,343 @@
+--- v3.2_EN
++++ v3.3_EN
+@@ -1,8 +1,10 @@
+-# Northlight: The Final Passage — Outer Pelagic Day 24–25 Full Player Script V3.2 (English Localization · Gameplay Integration Edition)
++# Northlight: The Final Passage — Outer Pelagic Day 24–25 Full Player Script V3.3 (English · Content Freeze Candidate)
+ 
+ > `[DEV NOTE ONLY: This document is the complete English localization of the V3.2 Gameplay Integration script, preserving all reviewed player dialogue and minimal playable integration patches. On 2026-11-23, the user explicitly approved Day 25 Mandatory Assignment Enforcement (LOCKED_SINGLE / LOCKED_DUAL_CHOOSE) as a formal rule. Newly added bridging lines are production drafts and are not represented as verbatim user-approved dialogue. No "DEV NOTE ONLY" block may be rendered to players. The ten-sheet shared instant-film supply is carried from a single Day 23 inventory; numerical ETA values and F/V Northern Star's Day 24 specific readings still require final content confirmation; when valid data is unavailable, use the explicitly defined safe fallback branches and never fabricate numbers. All scene state logic is governed by the companion Integration Contract.]`
+ 
+-## V3.2 Developer Delivery Notes (New — Never Shown to Players)
++> **V3.3 decision lock (23 Nov 2026)**: Three data-dependent Round-1 ETA labels; user-selected Marek A2/B2 lines preserved verbatim; a verifiable Sam Day-23 H2-01 chalk baseline; Day-24 physical shift distinct from observation (Sam on SWELL or legitimately passing from Reserve); delayed discovery on Day 25 only upon real inspection. **No unapproved Day-26–28 incident, quantitative loss, or ending weights are introduced.** DEC-02 numerical ETA and DEC-05 Northern Star Day-24 specifics remain approval-gated.
++
++## Developer Delivery Notes (V3.2 Base + V3.3 Approved Deltas — Never Shown to Players)
+ 
+ - `SOURCE LOCK`: This document preserves the full V3.1.1 approved scene sequence and original dialogue, incorporating the source-reachable targeted patches `DELTA-B1/C1/D1/F1/F2`, multi-person attribution, time-source gating, and the **user-approved** Day 25 Mandatory Core enforcement. Newly added lines require final visual review by the content owner; unapproved numerical data must not ship.
+ - `IMPLEMENTED STATUS`: This document is **complete player-facing script text ready for developer integration**, not a claim that Day 24–25 is currently running in the repository; actual wiring still requires the Integration Contract checklist and end-to-end tests.
+@@ -44,7 +46,7 @@
+ 
+ Claire sets the handset back in its cradle, notes the time and reported bearing in the margin of the chart, and turns to you.
+ 
+-**Claire**: "I've logged their position and timestamp alongside the numbers. That's what they're seeing over there—not a reading from our own hull."
++**Claire**: I've logged their position and the time of the report. Those are conditions at their location, not measurements taken here.
+ 
+ **Choice**: `Log and Continue`
+ 
+@@ -116,7 +118,7 @@
+ Sea wind tugs at the pages of a small spiral sketchbook weighted against the rail. Two pale fulmars glide along the stern draft without a single wingbeat.
+ **Claire**: "They've been riding our wake since first light. Three weeks at sea and I still can't get the curve of their wings right."
+ **You**: "Going on a postcard to Halifax?"
+-**Claire**: "Maybe. I can't keep writing 'the water was gray today'—they'll stop believing I actually left port."
++**Claire**: Maybe. I can't write 'the sea was gray today' on every postcard. After a while, the family won't believe a word of it.
+ 
+ #### Hotspot C · Engine Room — Marek's 1991 Prague Cassette
+ Beside the red thermos on the workbench sits an old cassette player, a thin acoustic guitar drifting out through tape hiss.
+@@ -142,19 +144,20 @@
+ - **Compare Offshore Swell Observations (`D24-SWELL` · Today Only)** — "Record today's offshore roll and swell against earlier timestamped logs to judge whether working conditions are departing from plan." *Eligible: Claire / Captain / Sam (roll observation near the cargo hold).*
+ 
+ **Choice**: Assign crew → Click `Confirm Assignments & Advance`.
+-**Beat Outcome**: `[DEV NOTE ONLY: Lock d24.assignments. Proceed to D24-05 ONLY when c23H2 === 'INSPECTED_UNRESOLVED' && samCanPassHold2 && d24.h2ShiftTriggered; otherwise → D24-06.]`
++**Beat Outcome**: `[DEV NOTE ONLY: Lock d24.assignments. At 10:30, evaluate H2_CRATE_SHIFT_D24_1030 from genuine Day-23 chalk provenance and confirmed Day-24 work state; separately evaluate Sam's lawful observation access. Go to D24-05 ONLY when h2ShiftObservedAt1030 === true; otherwise D24-06. Never expose an unobserved shift to the player. See V3.3 Integration Contract and selector reference.]`
+ 
+ ---
+ 
+ ### `D24-05` · 10:30 ST · Bridge Intercom — Sam's Hold 2 Visual Report
+-`[DEV NOTE ONLY: WHEN c23H2 === 'INSPECTED_UNRESOLVED' && day23ChalkCrateBaseline.exists===true && samCanPassHold2 && d24.h2ShiftTriggered. day23ChalkCrateBaseline must come from a real Day 23 Hold 2 inspection by Sam that left an H2-01 baseline or verified historical evidence—never infer it from inspected=true alone. If the baseline or any condition is missing, skip this screen completely and never generate a shift at 12:00. Sam's pass must be consistent with his Day 24 09:00 work location.]`
++`[DEV NOTE ONLY: WHEN h2ShiftOccurredAt1030 && h2ShiftObservedAt1030. Assess the physical shift before the discovery gate. Require authentic Day-23 Sam chalk provenance, no structural tool securing started by 10:30, and the defined offshore roll. Six millimeters is FRAME looseness, never displacement. Sam may observe only if assigned D24-SWELL near Hold 2, or if in Reserve with a validated, persisted passage route near the hold; null assignment alone is not location proof. An unobserved shift persists in hidden world state, not the player Journal.]`
+ 
+ **Scene & Camera**: Bridge view; intercom call bar slides in on the left with **`View Sam's Position Sketch`** and `Dismiss & Continue` side by side.
+ 
+ **Player-Facing Narration & Dialogue**:
+ At ten-thirty the ship settles into a heavier roll. The bridge intercom chimes twice.
+ 
+-**Sam (Intercom)**: "Captain, I just passed the Hold 2 companionway. Crate H2-01 has crept slightly past the earlier chalk mark. It's still upright and I don't see any exterior damage, but the support frame's still loose. I sketched the original line and where it sits now for the log."
++`[IF samObservationSource === 'SWELL_NEAR_H2']` **Sam (Intercom)**: "Captain, I was logging the roll near Hold 2 and noticed something. H2-01 is a little past the chalk line I marked yesterday. The crate's still upright, no visible exterior damage, but the frame's still loose. I sketched both positions for the log."
++`[ELSE IF samObservationSource === 'RESERVE_PASSAGE']` **Sam (Intercom)**: "Captain, I was passing the Hold 2 companionway and noticed H2-01 sitting a little past the chalk line I marked yesterday. The crate's upright, no visible exterior damage, but the frame's still loose. I sketched both positions for the log."
+ 
+ **Captain**: "Copy that, Sam. Leave the original chalk line untouched and file the sketch. We'll weigh it against the weather at noon."
+ 
+@@ -166,7 +169,7 @@
+   - Closing the card returns in place to the bridge.
+ - Click `Continue` → `D24-06`.
+ 
+-**Beat Outcome**: `[DEV NOTE ONLY: Whether or not the player opens the sketch, archive EV_D24_SAM_CARGO_NOTE to the Journal and set h2ShiftReportedAt1030 = true (0 assignment cost; does not close Core).]`
++**Beat Outcome**: `[DEV NOTE ONLY: Only after a lawful actual observation, archive EV_D24_SAM_CARGO_NOTE once whether the card is opened or not. Record h2ShiftReportedAt1030=true, observedAt=Day24 10:30 and samObservationSource; evidence_opened_by_player is separate. The physical shift was already recorded as a world event and is never re-created by opening the card. Zero extra primary assignment; Core stays unresolved.]`
+ 
+ ---
+ 
+@@ -178,8 +181,8 @@
+ #### `[DEV NOTE ONLY: Branch 1A-Path A — WHEN c23Sc.resolved && marekOn('C23-H2')]`
+ The *Cormorant* leans deeper into each roll. Spray snaps across the lower bridge glass and beads down the steel frame. Claire stands at the chart table, one hand braced against the wood to keep her pencil from rolling.
+ 
+-`[DEV NOTE ONLY: IF d24.northernStarMsgReceived]`
+-**Claire**: "*Northern Star* reported heavier swell northeast of us this morning. We're seeing heavier rolling here now, though it's not the same observation."
++`[DEV NOTE ONLY: IF d24.northernStarMsgReceived && approvedNorthernStarD24Report && EV_D24_NSTAR_0630 archived]`
++**Claire**: Northern Star reported heavier swell northeast of our track this morning. We're rolling more heavily here now too, but these observations were made at different locations.
+ `[DEV NOTE ONLY: ELSE]`
+ **Claire**: "The roll's noticeably heavier than it was at nine. No coastal shelter out here to blunt it."
+ 
+@@ -294,16 +297,16 @@
+   The overhead cage lights sway gently in Hold 2. The air smells of diesel, cold steel, and fresh pine wedges. Marek is wiping his hands on a gray rag, his red thermos wedged upright in a corner bracket. Sam stands beside Crate H2-01, leaning his shoulder gently against the timber frame to test it—solid.
+ 
+   **Sam**: *(quietly, letting out a breath)* "It's solid. Yesterday I could hear the whole bay working every time we rolled."
+-  **Marek**: "Wedges are seated and the cross-brace is bolted down. Won't say the ocean can't ever move it, Captain, but it's not moving in this swell."
+-  **Sam**: *(turning to you, a small, genuine smile)* "I know I kept bringing this bay up since Day 23. Feels good to close the hatch and actually mean it."
+-  **Marek**: *(picking up his thermos)* "You did your job, Sam. You caught six millimeters of lateral looseness in that support frame—that's exactly the sort of thing worth catching early. Now I'm going to go get something warm before dinner."
++  **Marek**: Wedges are seated and the cross-brace is bolted down. I can't say the sea could never shift it again, Captain, but in the swell we're in now, it's not going anywhere.
++  **Sam**: *(turning to you, a small, genuine smile)* I've been going on about Hold 2 since Day 23. It feels good to close the hatch and finally be at ease about what's below.
++  **Marek**: *(picking up his thermos)* Good work, Sam. You spotted six millimeters of lateral looseness in that support frame—exactly the sort of early warning worth catching. Now I'm going to get something warm before dinner.
+ 
+   He nods to you and climbs the ladder. Sam logs the completion time and the crate's current position, snaps his notebook shut, and follows him up. `[DEV NOTE ONLY: C23-H2 = TOOL_SECURED_RESOLVED; result card shows "Completed — will not lock Marek tomorrow."]`
+ 
+ * `[IF Day 24 opened with c23H2 === 'NOT_INSPECTED' && Marek completed both inspection and tool securing without Sam performing the inspection; covers Marek solo or legal Marek + Captain team]`
+   The overhead cage lights sway gently in Hold 2. The air smells of diesel, cold steel, and fresh pine wedges. Marek is wiping his hands on a gray rag, his red thermos wedged upright in a corner bracket.
+ 
+-  **Marek**: "Went down and checked it—the support frame did have six millimeters of lateral looseness. Wedges are seated and the cross-brace is bolted down. Won't say the ocean can't ever move it, Captain, but it's not moving in this swell. Now I'm going to go get something warm before dinner."
++  **Marek**: Went down and checked it—the support frame did have six millimeters of lateral looseness. Wedges are seated and the cross-brace is bolted down. I can't say the sea could never shift it again, Captain, but in the swell we're in now, it's not going anywhere. Now I'm going to get something warm before dinner.
+ 
+   `[IF day24Hold2Team includes CAPTAIN]` You set the work light back in its rack and verify the bracing log with Marek; assisting crew are not credited as the tool-securing performer.
+   `[ELSE]` Marek logs the inspection and bracing times, shoulders his tool bag, and climbs back to the deck.
+@@ -482,7 +485,7 @@
+ #### Hotspot A · Mess — Mess Photo Wall (Cross-Day Visual Callback)
+ The corkboard sits securely on the mess bulkhead.
+ * `[IF messWallSlots contains a photo captured on Day 24]`: Yesterday's instant print hangs flat where you pinned it (such as the copper sunset or open-water fulmars).
+-  * `[IF Sam is free and present]` **Sam**: *(nodding toward yesterday's print with a quiet smile)* "Developed even richer than it looked on deck. Keep it up there—nobody back in port's going to argue with that."
++  * `[IF Sam is free and present]` **Sam**: *(nodding toward yesterday's print with a quiet smile)* It developed even deeper than it looked yesterday. Keep it up there—once we're back in port, it'll show people what we saw out here.
+   * `[IF Claire is present and Sam is absent]` **Claire**: "Having yesterday's sunset on the wall actually warms the mess up a bit."
+ * `[ELSE (no new photo taken on Day 24)]`: Earlier prints remain on the board (or just bare cork and a few pushpins if none were taken), quiet and without penalty.
+ 
+@@ -517,12 +520,12 @@
+ ---
+ 
+ ### `D25-04` · 11:30 ST · Bridge Radio — Northlight Research Station Negotiation
+-`[DEV NOTE ONLY: WHEN d25.recvActor in ['Claire', 'Captain']. Preserves all human-approved Northlight Ops and closing dialogue plus V3.1 Correction 1 spoken Claire / Captain radio replies. Strict role ownership: Claire operates the radio and joins off-mic consultation ONLY when d25.recvActor === 'Claire'; when d25.recvActor === 'Captain', the Captain handles the call alone and Claire never appears for free. All dynamic ETA text reads runtime variables.]`
++`[DEV NOTE ONLY: WHEN d25.recvActor in ['CLAIRE', 'CAPTAIN']. Preserves all human-approved Northlight Ops and closing dialogue plus V3.1 Correction 1 spoken Claire / Captain radio replies. Strict role ownership: Claire operates the radio and joins off-mic consultation ONLY when d25.recvActor === 'CLAIRE'; when d25.recvActor === 'CAPTAIN', the Captain handles the call alone and Claire never appears for free. All dynamic ETA text reads runtime variables.]`
+ 
+ **Scene & Camera**: Bridge radio console; no music—only static and low engine vibration. Toggleable **DAY 25 · BRIDGE PASSAGE LOG** card docked on the left:
+ 
+ > **Delivery Target**: `Day 28 · 07:30 ST`
+-> **Estimated Arrival Window**: `[IF d24EtaReconciled]` `{{reconciledEtaWindow}}` (Reconciled) / `[ELSE IF roughEtaWindow !== null]` `{{roughEtaWindow}}` (Unreconciled rough estimate) / `[ELSE]` `No specific window (passage not reconciled)`
++> **Estimated Arrival Window**: `[IF hasVerifiedEtaAt1130]` `{{reconciledEtaWindow}}` (Reconciled) / `[ELSE IF hasRoughEtaAt1130]` `{{roughEtaWindow}}` (Unreconciled rough estimate) / `[ELSE]` `No specific window (passage not reconciled)`
+ > **Source / Last Check**: `{{etaAuthorDisplay}} · {{etaSignedTimeDisplay}}`
+ > **Remaining Uncertainty**: Subsequent passage conditions may still alter the arrival estimate.
+ 
+@@ -530,95 +533,100 @@
+ 
+ Bridge. 11:30 ST. Northern static clears into a dry, practical voice from shore.
+ 
+-* `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight Ops, this is *Cormorant* on our scheduled window. Over."
+-* `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight Ops, this is *Cormorant* on our scheduled window. Over."
++* `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight Ops, this is *Cormorant* on our scheduled window. Over."
++* `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight Ops, this is *Cormorant* on our scheduled window. Over."
+ 
+ **Northlight Ops (Radio)**: "We can pull together a receiving crew. But they'll have to come off station duties, and I need to know when. Your delivery target is Day 28, zero-seven-thirty. What can you actually commit to? Over."
+ 
+-* `[IF d25.recvActor === 'Claire' — Claire covers the microphone with her palm and turns to you]`
+-  * `[WHEN d24EtaReconciled === true]` **Claire**: "Our latest arrival window is in the passage log—{{reconciledEtaWindow}}. Two more days of open water could still shift it. If we're asking them to change their roster, we need to be clear about what happens if our timing moves."
++* `[IF d25.recvActor === 'CLAIRE' — Claire covers the microphone with her palm and turns to you]`
++  * `[WHEN hasVerifiedEtaAt1130 === true]` **Claire**: "Our latest arrival window is in the passage log—{{reconciledEtaWindow}}. Two more days of open water could still shift it. If we're asking them to change their roster, we need to be clear about what happens if our timing moves."
+   * `[WHEN etaStartedDay25Morning === true]` **Claire**: "The passage check started at nine isn't finished yet—we only have preliminary figures on the table."
+-  * `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]` **Claire**: "We're still working off our pre-offshore rough estimate from Point Meridian."
++  * `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]` **Claire**: "We're still using the rough estimate made before we passed Point Meridian."
+ 
+-* `[IF d25.recvActor === 'Captain' — Narration; no free Claire appearance]`
+-  * `[WHEN d24EtaReconciled === true]` You glance down at yesterday's reconciled passage log on the chart table—{{reconciledEtaWindow}}. The handset waits in your hand.
++* `[IF d25.recvActor === 'CAPTAIN' — Narration; no free Claire appearance]`
++  * `[WHEN hasVerifiedEtaAt1130 === true]` You glance down at yesterday's reconciled passage log on the chart table—{{reconciledEtaWindow}}. The handset waits in your hand.
+   * `[WHEN etaStartedDay25Morning === true]` You glance down at the unfinished morning run math started at nine on the chart table. The handset waits in your hand.
+-  * `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]` You glance down at the pre-offshore rough estimate from Point Meridian on the chart table. The handset waits in your hand.
++  * `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]` You glance at the rough estimate drawn up before the ship passed Point Meridian. The handset is in your hand.
+ 
+-**First-Round Player Choice**:
+-1. **`Propose our current arrival window and ask them to arrange a receiving crew.`** `[DEV NOTE ONLY: IF d24EtaReconciled → Branch A; ELSE → Branch B]`
++**First-Round Player Choice** (Choice 1 retains `optionId=RECEIVING_NOW`; only its label changes with data available at 11:30):
++1. `[IF hasVerifiedEtaAt1130]` **`Provide our reconciled arrival window and ask the station to arrange a receiving crew.`**
++   `[ELSE IF hasRoughEtaAt1130]` **`Provide our current rough arrival estimate and ask the station to arrange a receiving crew.`**
++   `[ELSE]` **`Ask the station to arrange a receiving crew, even though we have no specific arrival window yet.`**
++   `[DEV NOTE ONLY: Choice 1 routes to A only when a genuinely approved reconciled window is available; otherwise B. No disabled choice, and no fictitious ETA.]`
+ 2. **`Be upfront that the timing is still uncertain and request a tentative arrangement for now.`** `[DEV NOTE ONLY: → Branch C]`
+ 
+ ---
+ 
+ #### Branch A — Firm Request with a Reconciled ETA
+-`[DEV NOTE ONLY: WHEN First-Round Choice 1 && d24EtaReconciled === true && reconciledEtaWindow !== null. Requires an approved concrete scenario window; otherwise Branch A with a numerical window cannot be entered. Never substitute the Day 28 07:30 delivery deadline for an ETA.]`
++`[DEV NOTE ONLY: WHEN First-Round Choice 1 && hasVerifiedEtaAt1130 === true. Requires an approved concrete scenario window; otherwise Branch A with a numerical window cannot be entered. Never substitute the Day 28 07:30 delivery deadline for an ETA.]`
+ 
+-* `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight, we reconciled our run yesterday—our current estimated arrival window is {{reconciledEtaWindow}}. We'd like to ask the station to schedule a receiving crew against that window. Over."
+-* `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we reconciled our run yesterday—our current estimated arrival window is {{reconciledEtaWindow}}. Requesting a receiving crew scheduled against that window. Over."
++* `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight, we reconciled our run yesterday—our current estimated arrival window is {{reconciledEtaWindow}}. We'd like to ask the station to schedule a receiving crew against that window. Over."
++* `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we reconciled our run yesterday—our current estimated arrival window is {{reconciledEtaWindow}}. Requesting a receiving crew scheduled against that window. Over."
+ 
+ **Northlight Ops (Radio)**: "I can work with that window, Captain. But if I pull people off station duties, an estimate alone isn't enough. When will you check it again, and how quickly will we hear if it changes?"
+ 
+-`[IF d25.recvActor === 'Claire' — Claire covers the microphone]`
+-**Claire**: "They're pulling staff off station work to meet us. We need to be clear about when we'll recheck arrival timing and how fast we'll notify them if it shifts, so they can plan the roster."
++`[IF d25.recvActor === 'CLAIRE' — Claire covers the microphone]`
++**Claire**: "They'd have to pull people away from other station duties to meet us. We need to be clear about when we'll check the arrival estimate again and how quickly we'll notify them if it changes, so they can plan their roster."
+ 
+ **Second-Round Player Choice**:
+ 
+ * **Player Choice A1 — Make a specific coordination commitment**
+   `"Tell them we'll review the arrival window tomorrow and contact them immediately if a material shift shows up."`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)** / `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we'll review our passage estimate again on Day 26 and report any material change as soon as we confirm it. We can't promise the sea won't change, but we won't leave you scheduling off an outdated window. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)** / `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we'll review our passage estimate again on Day 26 and report any material change as soon as we confirm it. We can't promise the sea won't change, but we won't leave you scheduling off an outdated window. Over."
+   * **Northlight Ops**: "That gives me enough to start scheduling. I formally accept that coordination arrangement—we'll start lining up a receiving crew around your current window, {{reconciledEtaWindow}}, and narrow down the exact pier call-out once your Day 26 update comes in. Keep us informed as agreed, *Cormorant*. Over."
+   * `[DEV NOTE ONLY: O25-RECV = RESOLVED (station formally accepted an actionable coordination arrangement); write two independent commitments: (1) DAY26_ETA_REVIEW_CALL (planned Day 26 review and follow-up to narrow pier/call-out details; does NOT claim exact pier call-out time is locked); (2) PROMPT_NOTICE_ON_MATERIAL_SHIFT (prompt notification if a material schedule shift occurs).]`
+ 
+ * **Player Choice A2 — Keep the arrangement tentative**
+   `"Tell them we want one more passage check before asking them to rearrange their roster."`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)** / `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Understood, Northlight. Before you pull staff off station work, we'd rather send you an updated window tomorrow. Can we keep it provisional until then? Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)** / `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Understood, Northlight. Before you reassign any staff, we'd rather send you an updated arrival window tomorrow. Could you hold a tentative receiving slot for us until then? Over."
+   * **Northlight Ops**: "I can leave room in tomorrow's planning, but I can't confirm a receiving crew yet. Raise us before we finalize the roster tomorrow evening."
+   * `[DEV NOTE ONLY: O25-RECV = UNRESOLVED (tentative); write DAY26_ROSTER_CALLBACK.]`
+ 
+ ---
+ 
+ #### Branch B — Firm Request Without a Reconciled ETA
+-`[DEV NOTE ONLY: WHEN First-Round Choice 1 && (d24EtaReconciled === false || reconciledEtaWindow === null). V3.1.1 Fix 6: Strictly distinguish an existing rough window from a missing window; never insert a descriptive fallback or delivery deadline as a concrete ETA, and never fabricate numbers.]`
++`[DEV NOTE ONLY: WHEN First-Round Choice 1 && (hasVerifiedEtaAt1130 === false || reconciledEtaWindow === null). V3.1.1 Fix 6: Strictly distinguish an existing rough window from a missing window; never insert a descriptive fallback or delivery deadline as a concrete ETA, and never fabricate numbers.]`
+ 
+-* `[WHEN roughEtaWindow !== null]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight, based on the rough arrival window we have on hand—{{roughEtaWindow}}—we'd like to ask the station to schedule a receiving crew against that slot. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, based on the rough arrival window we have on hand—{{roughEtaWindow}}—requesting a receiving crew scheduled against that slot. Over."
+-
+-* `[WHEN roughEtaWindow === null]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight, we're still working off our earlier broad passage estimate—we'd like to ask the station to plan a receiving crew around our Day 28 delivery target window. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we're still working off our earlier broad passage estimate—requesting a receiving crew planned around our Day 28 delivery target window. Over."
++* `[WHEN hasRoughEtaAt1130 === true]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight, based on the rough arrival window we have on hand—{{roughEtaWindow}}—we'd like to ask the station to schedule a receiving crew against that slot. Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, based on the rough arrival window we have on hand—{{roughEtaWindow}}—requesting a receiving crew scheduled against that slot. Over."
++
++* `[WHEN hasRoughEtaAt1130 === false]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight, we don't have a specific arrival window yet, but our delivery target remains Day 28 at zero-seven-thirty. Could you begin planning receiving arrangements with that target in mind? Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we don't have a specific arrival window yet, but our delivery target remains Day 28 at zero-seven-thirty. Requesting that you consider receiving arrangements against that target. Over."
+ 
+ **Northlight Ops (Radio)**: "Before I make that arrangement, Captain—have you checked your actual run since passing Point Meridian?"
+ 
+ `[DEV NOTE ONLY: V3.1 spoken honest status report; never present an unfinished Day 25 morning calculation as completed.]`
+ 
+ * `[WHEN etaStartedDay25Morning === true]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Not finished yet, Northlight. We started reconciling the run at zero-nine-hundred this morning—we only have preliminary numbers so far. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Not finished yet, Northlight. We started reconciling the run at zero-nine-hundred this morning—we only have preliminary numbers so far. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Not finished yet, Northlight. We started reconciling the run at zero-nine-hundred this morning—we only have preliminary numbers so far. Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Not finished yet, Northlight. We started reconciling the run at zero-nine-hundred this morning—we only have preliminary numbers so far. Over."
+ 
+-* `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Not yet, Northlight. What we have right now is still our rough estimate from before Point Meridian. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Not yet, Northlight. What we have right now is still our rough estimate from before Point Meridian. Over."
++* `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Not yet, Northlight. What we have right now is still our rough estimate from before Point Meridian. Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Not yet, Northlight. What we have right now is still our rough estimate from before Point Meridian. Over."
+ 
+-**Northlight Ops**: "Then I can't confirm people against that window yet. I have station work to cover too. Bring me a checked estimate and we'll talk definite arrangements."
++`[IF hasRoughEtaAt1130]` **Northlight Ops**: "Then I can't confirm people against that window yet. I have station work to cover too. Bring me a checked estimate and we'll talk definite arrangements."
++`[ELSE]` **Northlight Ops**: "Without a specific arrival time, I can't confirm a receiving crew yet. I have station work to cover too. Bring me a checked estimate and we'll talk definite arrangements."
+ 
+ The handset goes quiet.
+ 
+-`[IF d25.recvActor === 'Claire']`
+-**Claire**: "Without a checked run, they can't realistically pull people off station work ahead of time. We should reconcile the passage first, then settle receiving."
++`[IF d25.recvActor === 'CLAIRE']`
++`[IF hasRoughEtaAt1130]` **Claire**: "Without a checked run, they can't realistically pull people off station work ahead of time. We should reconcile the passage first, then settle receiving."
++`[ELSE]` **Claire**: "We haven't even given them a specific time yet. They can't pull staff away for that. Let's check the passage properly before we ask them to commit anyone."
+ 
+ **Second-Round Player Choice**:
+ 
+ * **Player Choice B1 — Secure a provisional hold**
+   `"Ask them to hold a provisional slot on tomorrow's planning sheet. We'll call before their roster closes."`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)** / `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Copy that, Northlight. Please hold a provisional slot on tomorrow's planning sheet—we'll reconcile our run and call back before your roster closes tomorrow evening. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)** / `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Copy that, Northlight. Please hold a provisional slot on tomorrow's planning sheet—we'll reconcile our run and call back before your roster closes tomorrow evening. Over."
+   * **Northlight Ops**: "All right. I'll keep your arrival on the planning sheet until tomorrow evening. Crew isn't confirmed, though—you'll need to raise us with the updated window."
+   * `[DEV NOTE ONLY: O25-RECV = UNRESOLVED (tentative); write DAY26_ROSTER_CALLBACK.]`
+ 
+ * **Player Choice B2 — Leave the arrangement open**
+   `"Don't ask them to hold anyone yet. We'll contact them once we have a better estimate."`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)** / `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Understood, Northlight. Don't hold anyone for us yet—we'll raise you once we've checked our arrival timing. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)** / `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Understood, Northlight. Don't hold anyone for us yet—we'll raise you once we've checked our arrival timing. Over."
+   * **Northlight Ops**: "Understood. I'll keep my people on station duties. Call when your timing's clearer and we'll see what we can set up."
+   * `[DEV NOTE ONLY: O25-RECV = UNRESOLVED (unconfirmed); do not create a scheduled callback commitment.]`
+ 
+@@ -627,17 +635,17 @@
+ #### Branch C — Voluntary Tentative Request
+ `[DEV NOTE ONLY: WHEN First-Round Choice 2. V3.1 spoken opening replies across all three ETA states.]`
+ 
+-* `[WHEN d24EtaReconciled === true]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight, our reconciled window from yesterday puts us in {{reconciledEtaWindow}}, but with two days of open water left it can still shift. We'd like to ask for a provisional arrangement for now. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, our reconciled window from yesterday puts us in {{reconciledEtaWindow}}, but with two days of open water left it can still shift. Requesting a provisional arrangement for now. Over."
++* `[WHEN hasVerifiedEtaAt1130 === true]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight, our reconciled window from yesterday puts us in {{reconciledEtaWindow}}, but with two days of open water left it can still shift. We'd like to ask for a provisional arrangement for now. Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, our reconciled window from yesterday puts us in {{reconciledEtaWindow}}, but with two days of open water left it can still shift. Requesting a provisional arrangement for now. Over."
+ 
+ * `[WHEN etaStartedDay25Morning === true]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight, we started reconciling our run this morning and don't have final figures yet, so our timing's still uncertain. We'd like to ask for a provisional arrangement for now. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we started reconciling our run this morning and don't have final figures yet, so our timing's still uncertain. Requesting a provisional arrangement for now. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight, we started reconciling our run this morning and don't have final figures yet, so our timing's still uncertain. We'd like to ask for a provisional arrangement for now. Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we started reconciling our run this morning and don't have final figures yet, so our timing's still uncertain. Requesting a provisional arrangement for now. Over."
+ 
+-* `[WHEN !d24EtaReconciled && !etaStartedDay25Morning]`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)**: "Northlight, we haven't reconciled our run since Point Meridian, so our arrival timing isn't firm enough yet. We'd like to ask for a provisional arrangement for now. Over."
+-  * `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we haven't reconciled our run since Point Meridian, so our arrival timing isn't firm enough yet. Requesting a provisional arrangement for now. Over."
++* `[WHEN !hasVerifiedEtaAt1130 && !etaStartedDay25Morning]`
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)**: "Northlight, we haven't reconciled our run since Point Meridian, so our arrival timing isn't firm enough yet. We'd like to ask for a provisional arrangement for now. Over."
++  * `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we haven't reconciled our run since Point Meridian, so our arrival timing isn't firm enough yet. Requesting a provisional arrangement for now. Over."
+ 
+ **Northlight Ops (Radio)**: "All right, I'll hold a provisional receiving slot for now. We have to lock our roster tomorrow evening—can you call back before then with an updated arrival estimate?"
+ 
+@@ -645,13 +653,13 @@
+ 
+ * **Player Choice C1 — Commit to the Day 26 follow-up**
+   `"Yes. We'll review the run and contact you before tomorrow's roster closes."`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)** / `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we'll check our arrival timing again tomorrow and call back before your roster locks tomorrow evening. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)** / `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we'll check our arrival timing again tomorrow and call back before your roster locks tomorrow evening. Over."
+   * **Northlight Ops**: "Good. I'll leave room in the schedule until then. Bring me the updated window and we'll settle the receiving crew."
+   * `[DEV NOTE ONLY: O25-RECV = UNRESOLVED (tentative); write DAY26_ROSTER_CALLBACK.]`
+ 
+ * **Player Choice C2 — Leave the callback uncommitted**
+   `"We can't promise a check-in time yet. Keep your people on normal duties."`
+-  * `[IF d25.recvActor === 'Claire']` **Claire (Radio)** / `[IF d25.recvActor === 'Captain']` **Captain (Radio)**: "Northlight, we can't commit to a set check-in time yet—keep your crew on normal duties, and we'll raise you when we have firmer numbers. Over."
++  * `[IF d25.recvActor === 'CLAIRE']` **Claire (Radio)** / `[IF d25.recvActor === 'CAPTAIN']` **Captain (Radio)**: "Northlight, we can't commit to a set check-in time yet—keep your crew on normal duties, and we'll raise you when we have firmer numbers. Over."
+   * **Northlight Ops**: "Understood. We'll run on our standard station roster. Call us when you have firmer word."
+   * `[DEV NOTE ONLY: O25-RECV = UNRESOLVED (unconfirmed); do not create a scheduled callback commitment.]`
+ 
+@@ -662,19 +670,19 @@
+ The handset settles back into its cradle. The bridge goes quiet except for the steady vibration of the diesel underfoot.
+ 
+ * `[WHEN A1 — Receiving coordination arrangement confirmed]`
+-  * `[IF d25.recvActor === 'Claire']` Claire logs the agreed receiving window and tomorrow's review reminder in the communications log.
++  * `[IF d25.recvActor === 'CLAIRE']` Claire logs the agreed receiving window and tomorrow's review reminder in the communications log.
+     **Claire**: "They'll start planning staff around that window and narrow the pier call-out after tomorrow's check. If our arrival estimate shifts, we need to tell them quickly so they can adjust."
+-  * `[IF d25.recvActor === 'Captain']` You log the agreed receiving window and add a reminder to review the arrival estimate tomorrow. The station will begin scheduling around that slot and narrow the pier call-out tomorrow; any material shift requires prompt notice.
++  * `[IF d25.recvActor === 'CAPTAIN']` You log the agreed receiving window and add a reminder to review the arrival estimate tomorrow. The station will begin scheduling around that slot and narrow the pier call-out tomorrow; any material shift requires prompt notice.
+ 
+ * `[WHEN A2 / B1 / C1 — Tentative arrangement]`
+-  * `[IF d25.recvActor === 'Claire']` Claire jots a callback reminder beside tomorrow's date.
++  * `[IF d25.recvActor === 'CLAIRE']` Claire jots a callback reminder beside tomorrow's date.
+     **Claire**: "Their roster locks tomorrow evening. We'll need to call in an updated arrival estimate before then and confirm the receiving crew."
+-  * `[IF d25.recvActor === 'Captain']` You jot a reminder beside tomorrow's date to raise Northlight again. The provisional slot holds for now, but before their roster locks tomorrow evening you'll need to send an updated estimate and confirm.
++  * `[IF d25.recvActor === 'CAPTAIN']` You jot a reminder beside tomorrow's date to raise Northlight again. The provisional slot holds for now, but before their roster locks tomorrow evening you'll need to send an updated estimate and confirm.
+ 
+ * `[WHEN B2 / C2 — No arrangement reached]`
+-  * `[IF d25.recvActor === 'Claire']` Claire glances at the logbook; the receiving line is still blank.
++  * `[IF d25.recvActor === 'CLAIRE']` Claire glances at the logbook; the receiving line is still blank.
+     **Claire**: "The delivery still goes ahead as planned. Receiving crew isn't settled yet—we'll need to raise them again."
+-  * `[IF d25.recvActor === 'Captain']` The receiving line in the logbook remains blank. Delivery proceeds as planned, but a receiving crew still needs to be confirmed with Northlight.
++  * `[IF d25.recvActor === 'CAPTAIN']` The receiving line in the logbook remains blank. Delivery proceeds as planned, but a receiving crew still needs to be confirmed with Northlight.
+ 
+ **Choice**: `Continue` → `D25-06`.
+ 
+@@ -699,9 +707,15 @@
+ 
+ **Player-Facing Narration & Dialogue (Played per Actual Progressed Item)**:
+ 
++**Day 25 delayed discovery (conditional; shown only after an actual inspection)**
++`[DEV NOTE ONLY: WHEN day24CrateShiftOccurred === true && day24CrateShiftObserved === false && Marek actually inspects/verifies Hold 2 today (settled work event, not merely mandatory dispatch) && day23ChalkCrateBaseline.exists. Display once AFTER the actual inspection and BEFORE tool-securing completion feedback. The physical shift occurred on Day 24, but Marek cannot determine its precise time. Do not invent cargo damage, lost hours, morale changes or reposition the crate. Archive EV_D25_H2_DELAYED_OBSERVATION once; never retroactively grant the Captain Day-24 knowledge or a missed noon reassignment option.]`
++**Marek (Inspection Log)**: "Something here, Captain. H2-01 isn't quite where Sam marked it earlier. The line's still clear, but I can't tell you when it moved."
++**Inspection Record**: `Observed Day 25: H2-01 no longer aligned with the Day 23 reference mark. Time of movement unknown. No conclusion about instrument interiors.`
++
+ * `[IF Marek was assigned to C23-H2 today AND tool securing actually settled as TOOL_SECURE=DONE]`
+   * `[IF d25EntryH2 === 'NOT_INSPECTED']` **Marek**: "Checked down there today, Captain—turned out the third support bay had about six millimeters of lateral looseness. Tool bracing's done and logged now, though nobody's opened the crate to check the instruments inside."
+-  * `[ELSE]` **Marek**: "Hold 2 frame is bolted down tight, Captain. That account's settled—I'll be free tomorrow."
++  * `[ELSE IF state.cores.SEA_CHEST.resolved === true]` **Marek**: "Hold 2's braced and signed off. With the sea-chest already behind us, I might actually drink a hot mug of tea sitting down tomorrow—assuming nothing else decides to shake loose overnight."
++  * `[ELSE IF state.cores.SEA_CHEST.resolved !== true]` **Marek**: "Hold 2's braced and logged. One heavy job off the list, anyway. The sea-chest is still waiting below, so I'm not putting the coveralls away just yet."
+   `[DEV NOTE ONLY: Write c23H2 = TOOL_SECURED_RESOLVED only upon actual execution/sign-off; never auto-reset crate position; if uninspected before Day 25 morning, 6 mm may only be reported after work completes.]`
+ 
+ * `[IF Marek was assigned to C23-H2 today BUT tool securing did not actually sign off (defensive or future lawful incomplete path)]`

@@ -1,0 +1,149 @@
+{
+  "version": "1.4",
+  "authority": "Existing shared lifecycle and verified actual repository durations win for inherited stages; these are explicit inner fallback gameplay slots. All times ship-local minutes; nominal 09:00 start; progress based on elapsed compatible work, no automatic assignment=completion.",
+  "day24": {
+    "start": 540,
+    "end": 975
+  },
+  "day25": {
+    "start": 540,
+    "end": 1050
+  },
+  "stageDurationsMinutes": {
+    "HOLD2": {
+      "INSPECT_SUPPORTS": 150,
+      "TOOL_SECURE": 255,
+      "TEMPORARY_SECURE": "Existing shared optional stage only; never required for closure"
+    },
+    "SEA_CHEST": {
+      "CLEAN_FILTER": 300,
+      "CHECK_COOLING_FLOW": 105
+    },
+    "DECK_TIDY": {
+      "FORE_SCOPE": 180,
+      "SIDE_SCOPE": 210
+    },
+    "SHORELINE_VIS": {
+      "OBSERVE_AND_LOG": 390
+    },
+    "FRESHWATER_PLAN": {
+      "GATHER_AND_VERIFY": 420,
+      "CONFIRM_PLAN": 0
+    },
+    "COASTAL_RADIO": {
+      "RECONCILE_RECORDS": 450
+    },
+    "OPERATIONS": {
+      "COMPLETE_SCOPED_WORK": 390
+    },
+    "RECOVERY": {
+      "PREP_AND_EVENT_BOUND_CONVERSATION": 390
+    }
+  },
+  "conditionalWindows": {
+    "RECOVERY": "Completion requires relevant actual participant availability, preferably 17:00–17:30; otherwise keep incident open. No new primary slot.",
+    "water": "D25 16:00 measurement and verification if actually complete; confirm is player action, not automatic.",
+    "shoreline": "D24 15:30 settle if complete.",
+    "radio": "D25 16:30 settle if complete; both source messages already occurred.",
+    "technical": "Normal inherited work complete by D24/D25 15:45 (405 min), partial history skips previously signed stages; no earlier sign-off than actual stage completion, report at next settlement beat."
+  },
+  "initialScopeFacts": {
+    "24-O1": {
+      "available": true,
+      "id": "SCOPE_OPTICS_24",
+      "fact": "Two binocular sets, one night-glass and range accessories have no current serviceability entries."
+    },
+    "24-O2": {
+      "available": "unresolved technical core && unmet parts scope",
+      "id": "SCOPE_TECH_SPARES",
+      "fact": "Open repair sheet calls for shelf, count and specification check; use only actual open repair."
+    },
+    "24-O3": {
+      "available": true,
+      "id": "SCOPE_LOG_TIMES_24",
+      "fact": "Two handover entries lack a source/time cross-reference; both original sheets are onboard."
+    },
+    "24-O4": {
+      "available": true,
+      "id": "SCOPE_DRY_SMALL_24",
+      "fact": "Designated dry-storage batch of tags and wrappings awaiting sorting; no damage assumed."
+    },
+    "25-O1": {
+      "available": "pre-dispatch actual records scattered",
+      "id": "SCOPE_WORK_ZONES_25",
+      "fact": "D25 07:10 record plus onboard gazetteer and prior route notes, if received."
+    },
+    "25-O2": {
+      "available": "deck locations changed && !ledgerSynced",
+      "id": "SCOPE_SUPPLY_LEDGER_25",
+      "fact": "Actual new deck storage not reconciled."
+    },
+    "25-O3": {
+      "available": true,
+      "id": "SCOPE_CARGO_ACCESSORY_25",
+      "fact": "Unmatched external accessories/tags, distinct from 24-O4 dry storage batch; no opening crates."
+    },
+    "25-O4": {
+      "available": "unresolved technical core && unmet parts scope",
+      "id": "SCOPE_TECH_SPARES",
+      "fact": "Same scope as 24-O2 unless distinct actual need recorded."
+    }
+  },
+  "priority": [
+    "24-O1",
+    "24-O3",
+    "24-O4",
+    "24-O2",
+    "25-O1",
+    "25-O3",
+    "25-O2",
+    "25-O4"
+  ],
+  "outcomeFields": {
+    "24-O1": [
+      "readySetIds",
+      "backupSetIds",
+      "serviceabilityNotes",
+      "accessArrangement"
+    ],
+    "24-O2": [
+      "verifiedPartIds",
+      "locationNotes",
+      "technicalSpecVerified",
+      "stagedAccess"
+    ],
+    "24-O3": [
+      "reconciledEntryIds",
+      "sourceComplete",
+      "timeComplete",
+      "unresolvedEntries"
+    ],
+    "24-O4": [
+      "storedBatchIds",
+      "locationNotes",
+      "accessArrangement"
+    ],
+    "25-O1": [
+      "sourceRecordIds",
+      "validityAudited",
+      "localContextLinked",
+      "operationalScope"
+    ],
+    "25-O2": [
+      "syncedScopeIds",
+      "ledgerSynced",
+      "retrievalNotes"
+    ],
+    "25-O3": [
+      "matchedTagIds",
+      "accessoryLocationNotes",
+      "unmatchedIds"
+    ],
+    "25-O4": [
+      "verifiedPartIds",
+      "technicalSpecVerified",
+      "stagedAccess",
+      "unverifiedSpecIds"
+    ]
+  }
+}

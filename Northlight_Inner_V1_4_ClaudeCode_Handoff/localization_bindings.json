@@ -1,0 +1,141 @@
+{
+  "version": "1.4",
+  "note": "Parse literal {{key}} placeholders from actual zh/en text; original Outer metadata may be formatted as strings. Do not modify Outer catalog. Resolve actual values before render; missing required binding blocks that branch and is a test failure. Disabled features are never rendered.",
+  "bindings": {
+    "currentShipTimeDisplay": "actual clock format Day n HH:mm ST",
+    "gullCutConfirmedConditions": "latest observed config row observations[locale], not future record; current guard failure reason appended if any",
+    "gullCutUnknowns": "latest observed row unknowns[locale]",
+    "gullCutNextInfoSource": "next eligible review time + routine bridge check, not future result; if no WAIT and D24 next review D25 07:30",
+    "gullCutWaitDuration": "20 min only if WAIT20 offered; otherwise not available",
+    "gullCutMainDuration": "40 min approach+main crossing, onward 45 shown separately in map",
+    "sharedFilmRemaining": "actual campaign stock integer",
+    "overdueSingleCoreName": "localized actual single mandatory core name, only locked single",
+    "queuedCoreName": "localized unchosen overdue core name in individual record; list each actual overdue item independently at EOD",
+    "waterConfirmedReserve": "actual verified usable domestic L + measurement timestamp",
+    "waterRecentUsage": "216 L/day baseline or actual valid record + one-off batch separately",
+    "waterPassageBasis": "forecast arrival Day/time, measured-at time and remaining hours, actual X0 reference + 4980m; never target as forecast",
+    "waterRecheckTriggers": "arrival +6h; same-time shortfall 50 L; projected reserve below120 L; material change",
+    "normalArrivalReserve": "verified normal projected liters; negative is forecast deficit",
+    "deferredArrivalReserve": "verified wider projected liters or localized N/A if unavailable",
+    "arrivalReserveTarget": "120 L or active runtime override",
+    "waterSinglePlanSummary": "localized name of sole feasible current plan and projected liters",
+    "incidentSummary": "actual incident localized summary, no fabricated incident",
+    "involvedActorA": "actual crew localized display name",
+    "involvedActorB": "actual crew localized display name",
+    "recoveryExecutor": "actual eligible crew localized display name",
+    "recoveryPartner": "actual distinct participant localized display name",
+    "d25WorkSummary": "actual HOLD2 and SEA_CHEST remaining/completed stage labels with actor, no hidden knowledge",
+    "d25DeckSummary": "actual completed/remaining scope; due Day26",
+    "d25WaterSummary": "current state, verified projection or missing data, confirmed plan and deferred batch if applicable; due Day27",
+    "d25RadioSummary": "actual received and archived source IDs/active validity, supplemental report only if completed",
+    "d25GullCutSummary": "actual position, passed timestamp or held and next review, forecast if known",
+    "northernStarApprovedInnerReport": "disabled feature, never resolve or render in V1.4",
+    "coastalActivitySummary": "disabled feature, never resolve or render in V1.4"
+  },
+  "usage": {
+    "arrivalReserveTarget": [
+      "NL_SS_D25_05_034"
+    ],
+    "coastalActivitySummary": [
+      "NL_SS_D24_05_001"
+    ],
+    "currentShipTimeDisplay": [
+      "NL_SS_D24_07_004"
+    ],
+    "d25DeckSummary": [
+      "NL_SS_D25_08_003"
+    ],
+    "d25GullCutSummary": [
+      "NL_SS_D25_08_006"
+    ],
+    "d25RadioSummary": [
+      "NL_SS_D25_08_005"
+    ],
+    "d25WaterSummary": [
+      "NL_SS_D25_08_004"
+    ],
+    "d25WorkSummary": [
+      "NL_SS_D25_08_002"
+    ],
+    "deferredArrivalReserve": [
+      "NL_SS_D25_05_034"
+    ],
+    "gullCutConfirmedConditions": [
+      "NL_SS_D24_07_004",
+      "NL_SS_D25_01_006"
+    ],
+    "gullCutMainDuration": [
+      "NL_SS_D24_07_004"
+    ],
+    "gullCutNextInfoSource": [
+      "NL_SS_D24_07_004"
+    ],
+    "gullCutUnknowns": [
+      "NL_SS_D24_07_004",
+      "NL_SS_D25_01_006"
+    ],
+    "gullCutWaitDuration": [
+      "NL_SS_D24_07_004"
+    ],
+    "incidentSummary": [
+      "NL_SS_D24_04_014",
+      "NL_SS_D24_04_015",
+      "NL_SS_REC_R1_001",
+      "NL_SS_REC_R2_001",
+      "NL_SS_REC_R2_005"
+    ],
+    "involvedActorA": [
+      "NL_SS_REC_R2_001"
+    ],
+    "involvedActorB": [
+      "NL_SS_REC_R2_001"
+    ],
+    "normalArrivalReserve": [
+      "NL_SS_D25_05_034"
+    ],
+    "northernStarApprovedInnerReport": [
+      "NL_SS_D24_01_001"
+    ],
+    "overdueSingleCoreName": [
+      "NL_D25_01_005"
+    ],
+    "queuedCoreName": [
+      "NL_D25_06_007",
+      "NL_SS_D25_08_007"
+    ],
+    "recoveryExecutor": [
+      "NL_SS_REC_R1_001",
+      "NL_SS_REC_R2_001",
+      "NL_SS_REC_R2_005"
+    ],
+    "recoveryPartner": [
+      "NL_SS_REC_R1_001",
+      "NL_SS_REC_R2_005"
+    ],
+    "sharedFilmRemaining": [
+      "NL_D24_03_005",
+      "NL_D24_10_007",
+      "NL_D24_10_008",
+      "NL_D25_07_004",
+      "NL_D25_07_006",
+      "NL_SS_D24_03_005",
+      "NL_SS_D25_07_001",
+      "NL_SS_D25_07_002"
+    ],
+    "waterConfirmedReserve": [
+      "NL_SS_D25_05_011"
+    ],
+    "waterPassageBasis": [
+      "NL_SS_D25_05_011"
+    ],
+    "waterRecentUsage": [
+      "NL_SS_D25_05_011"
+    ],
+    "waterRecheckTriggers": [
+      "NL_SS_D25_05_011"
+    ],
+    "waterSinglePlanSummary": [
+      "NL_SS_D25_05_031"
+    ]
+  }
+}
