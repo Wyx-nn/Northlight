@@ -14,8 +14,8 @@
  *      the split) or `inner_`. An id that also exists in another content file is an error (pack.js reports it).
  *
  * [Inner V1.4 · Sherrard Sound Days 24–25, playable] GENERATED from the Inner V1.4 handoff package (19 beats, SS-D24-00 …
- * SS-D25-08): the bilingual string table (NL_SS_… ids) and, for the lines it reuses, the V3.3 catalogue as already
- * corrected in the Outer files (NL_D24_… / NL_D25_…). Every catalogue line carries `src: '<string id>'`; its text is
+ * SS-D25-08): the bilingual string table (NL_SS_… ids) and, for the lines it reuses, the V3.3 catalogue with the
+ * approved corrections of 2026-11-24 (NL_D24_… / NL_D25_…; see tools/route-inner/README.md). Every catalogue line carries `src: '<string id>'`; its text is
  * the catalogue text with the corrections of 2026-11-24 (Wheelhouse as the place, “grey”, typographic quotation marks,
  * no stage directions or developer codes). Do not reword these lines here.
  *   STATE. This file keeps no state and sets no flag except `inner_sam_photo_talk_d24` (the talk with Sam at Cape Wren
@@ -41,7 +41,7 @@
  *     NL_D24_02_010 (“used our only reassignment”): amendment 12-01, reassignment is never a resource.
  *     Recovery (R1 / R2, NL_SS_D24_04_014 / 015, NL_SS_REC_…, NL_SS_D25_08_010): no Incident story is approved.
  *     NL_SS_D24_05_021 / 022, NL_SS_D25_04_006: with the approved stage times the inspection and the filter are done by 14:00.
- *     NL_D24_00_002 / 003 / 004 and NL_D24_03_001: as on the Outer route, the opening plays straight through.
+ *     NL_D24_00_002 / 003 / 004 and NL_D24_03_001: the opening plays straight through.
  *   PLACEHOLDER WORDING TO REVIEW (not in the package): the result cards of the route's own tasks (inner_res_…), the
  *     record headings and texts (notes; the radio record quotes the runtime config's broadcasts), the record labels
  *     (inner_rec_…), the live-value phrasing (inner_val_…), photo captions for spots #1 and #2, the end card.
@@ -566,7 +566,7 @@ window.VOYAGE_CONTENT = {
     inner_d25_radio_note: { style: 'log', evidence: 'EV_SS_D25_RADIO_LOG', title: 'Local radio log', heading: 'Wheelhouse · Day 25 · 16:30', text: 'RECEIVED\n07:10 · North Shore work site: supply work is expected to finish at 15:00 today; changes will be reported.\n\nONBOARD GAZETTEER\nOld Shed = North Shore work site' }
   },
 
-  /* ── Dialogues. `src` = string id (NL_SS_… inner V1.4 table; NL_D24_… / NL_D25_… the V3.3 catalogue, as corrected in the Outer files). The Chinese file holds the same lines in the same order. ── */
+  /* ── Dialogues. `src` = string id (NL_SS_… inner V1.4 table; NL_D24_… / NL_D25_… the V3.3 catalogue with the approved corrections of 2026-11-24). The Chinese file holds the same lines in the same order. ── */
   dialogues: {
     /* SS-D24-00 · 06:15 */
     inner_d24_00_open: [
@@ -788,7 +788,7 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_SS_D25_01_006', text: 'Current passage conditions: {{gullCutConfirmedConditions}}. Still unconfirmed: {{gullCutUnknowns}}.' },
       { id: 'inner_d25_01_passage', kind: 'required', choice: [{ id: 'proceed', src: 'NL_SS_D25_01_007', when: ['state:gullcan.PROCEED'], text: 'Proceed through Gull Cut on the verified conditions.', do: [{ dayGull: 'PROCEED' }], then: [{ src: 'NL_SS_D25_01_010', text: 'Passage complete. The bow turns toward the next reach, and you record the actual transit time.' }] }, { id: 'hold', src: 'NL_SS_D25_01_009', when: ['state:gullcan.HOLD'], text: 'Remain on hold; log the delay and plan today’s work from the actual position.', do: [{ dayGull: 'HOLD' }] }] }
     ],
-    /* SS-D25-01 · the briefing: Marek by the lock he is under (NL_D25_01_005 with the Core named, as on the Outer route), then the day’s new work */
+    /* SS-D25-01 · the briefing: Marek by the lock he is under (NL_D25_01_005 with the Core named), then the day’s new work */
     inner_d25_01_brief: [
       { src: 'NL_D25_01_002', who: 'jonas', text: 'Morning, Captain. Steady night—log’s on the chart table.' },
       { src: 'NL_D25_01_003', if: ['state:lock=FREE'], who: 'marek', text: 'Hold 2 and the sea-chest are both wrapped up, Captain. I’m free for whatever else you need today.' },

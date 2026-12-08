@@ -1,6 +1,6 @@
 /* content/route-inner.zh.js */
 /* Northlight — Sherrard Sound（内海）: 简体中文。与 content/route-inner.js 的 id 一一对应；只放这条航线自己的文字。
-   文字取自 Inner V1.4 双语字符串表与 V3.3 双语字符串表（复用行按外海文件已校正的写法），请勿在此改写；名称按游戏已有写法统一（驾驶台、前甲板、2 号货舱、海底门、Cormorant 号、第 N 天）。 */
+   文字取自 Inner V1.4 双语字符串表与 V3.3 双语字符串表（复用行采用 2026-11-24 批准的校正写法），请勿在此改写；名称按游戏已有写法统一（驾驶台、前甲板、2 号货舱、海底门、Cormorant 号、第 N 天）。 */
 window.VOYAGE_I18N = { zh: {
   scenes: {
     d24_inner: {
