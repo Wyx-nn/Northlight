@@ -52,6 +52,14 @@ Wording that is not in the package (both languages):
 | `inner_photo_inner_photo_ss_d24_shore_cabin`, `inner_photo_inner_photo_ss_d24_cape_wren` | photo captions (spot #3 uses NL_SS_D25_02_008) |
 | hotspot labels without a string id (doors, stairs, ladder, coffee corner, photo wall, old parts box, Sam / Marek / Jonas), the Day 25 end card | scene controls |
 
+Editorial V2 (owner decisions 2026-12-08; inputs in `gen_inner.py`): result and summary wording edited as listed in the
+editorial integration report (`inner_res_*`, `inner_val_*`, the end card's Chinese). The freshwater plan is named by
+what it does ("keep the original water plan" / "postpone the spare-box cleaning; essential use stays as planned and the
+cleaning remains to be done"), not "normal" / "wider margin". No player-facing text names the internal passage points:
+the Gull Cut scene is "Gull Cut · holding area" and the held summary says "holding outside Gull Cut" (H0, E0, X0, W0 stay
+in the state and the tests). `zfix` drops the space between a Chinese character and 第 N 天 (spacing only; package and
+catalogue wording unchanged).
+
 Placeholder art (`src/art/route-inner.art.js`): `inner_gull` (Gull Cut schematic, no location marker), `inner_cape` (a
 neutral lighthouse), `inner_engine` (engine-room silhouette). Stand-ins: Foredeck = the route's sea view; night = the
 evening Wheelhouse. No route recordings.
@@ -89,7 +97,13 @@ ETA. DEC-05, COAST-01 and Recovery events stay disabled. Where the numbers live:
 Behaviour decided by the product owner on 2026-12-07 (not numbers): Cape Wren visibility vs the Day 24 photo opportunity;
 per-actor deck outcomes and ledger sync; 25-O2 eligibility; the sixth candidate; event-driven reassignment only.
 
-## Presentation for learners without maritime knowledge (recorded 2026-12-07; NOT implemented in this package)
+## Presentation for learners without maritime knowledge (recorded 2026-12-07; partly implemented 2026-12-08)
+
+Implemented with editorial V2: the plan summary and the Day 25 log summaries (`inner_val_*`) say what the plan does
+and what stays open. Still NOT implemented: moving the verified inputs and projections out of the results into the
+water record, and the Gull Cut status lead line. The first needs a shared change (records do not fill live values;
+only the results page's `when` line does) and both reorder approved package beats, so they wait for the owner.
+
 
 Audience: undergraduate business students. Simplify the domain, keep the decision. These changes need implementation and
 a bilingual editorial pass (Gemini first); the published integration candidate is unchanged by them.

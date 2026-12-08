@@ -15,6 +15,13 @@ PART = lambda sid, a, b: ('PART', sid, a, b)
 # what the Chinese always said (the decision is not taken back today). NL_D24_02_010, NL_D24_06_030 and NL_D24_06_031
 # (the used-up allowance) are no longer generated at all.
 OVR = {'NL_D24_06_021': ('If we pull Marek off now, there’s no changing it back today. Whatever stays unfinished will have to come first tomorrow morning.', '现在调走 Marek，今天就没法再改主意了。今天留下的活，明早得先处理。'),
+       # [editorial V2, owner decisions 2026-12-08] CONF-02: the dusk photo option closes back onto the Foredeck scene it was
+       # opened from, so it takes the wording of the other deck photo spot (NL_D24_03_007) instead of "Bridge Wing".
+       # CONF-03: the film is a live count and nothing records how the Mess wall looks, so the two lines for an empty pack
+       # keep only "all ten sheets" (the approved initial capacity) and drop the claim about a full photo wall.
+       'NL_D24_10_005': ('Skip Photo, Return to Deck', '先不拍，返回甲板'),
+       'NL_D24_10_010': ('All ten sheets gone. We’ll keep the rest of the trip in our heads.', '十张相纸全用光了，剩下的风景用眼睛记吧。'),
+       'NL_D25_07_009': ('All ten sheets used up. We’ll remember the approach by eye.', '十张相纸全拍完了，最后靠岸那段咱们用眼睛记吧。'),
        'NL_D24_03_016': ('Half a pot of strong early-morning coffee sits in the drip machine’s glass carafe, mugs hanging on their hooks while the grey-blue horizon lifts and falls outside the porthole.',
                          '滴滤咖啡机的玻璃壶里还剩半壶早起煮的浓咖啡，杯子稳稳挂在挂钩上，窗外灰蓝海平线正缓缓起伏。')}
 def who_of(sid):
@@ -215,7 +222,7 @@ PROMPTS = [
  ('outer_wall_empty', ('The board holds only a few empty pushpins and an old routing note.', '软木板上只留着几枚空图钉与一张旧航线备忘条。')),
  # the Reserve arrangement (approved 11-30 as a design addition; its wording is PROVISIONAL)
  ('outer_d24_arr_sam_passage', ('Ask Sam to pass the Hold 2 companionway this morning', '请 Sam 上午经过一趟 2 号货舱通道')),
- ('outer_d24_arr_sam_passage_note', ('Only while Sam stays in Reserve. Not an assignment: no task is done by it.', '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。')),
+ ('outer_d24_arr_sam_passage_note', ('Applies only while Sam stays in Reserve. Not an assignment—no task is completed by it.', '仅在 Sam 处于预备状态时生效。这不是派工，也不算完成任何任务。')),
  ('outer_d24_rec_sam_note', ('Sam’s cargo note · 10:30', 'Sam 的货物记录 · 10:30')),
  ('outer_d24_results_go', ('Continue', '继续')),
  ('outer_d25_results_when', ('Day 25 · {{dayResultsFrom}}–{{dayResultsTo}} ST', '第 25 天 · 船时 {{dayResultsFrom}}–{{dayResultsTo}}')),
@@ -290,7 +297,7 @@ pr_zh = ',\n'.join(f"    {key(i)}: {q(pr(v, 1))}" for i, v in PROMPTS)
 # ── notes: the text of the records this route's days file (id -> heading (en, zh), [(label (en, zh), string id)]) ──
 NOTES = [
  ('outer_d24_sam_cargo_note', 'EV_D24_SAM_CARGO_NOTE', ('Sam’s cargo note', 'Sam 的货物记录'), ('Hold 2 · Day 24 · 10:30 · Sam', '2 号货舱 · 第 24 天 · 10:30 · Sam'),
-  [(('OBSERVED', '观察到'), 'NL_D24_05_006'), (('POSSIBLE CONCERN', '可能的问题'), 'NL_D24_05_007'), (('UNKNOWN', '不知道'), 'NL_D24_05_008')]),
+  [(('OBSERVED', '观察到'), 'NL_D24_05_006'), (('POSSIBLE CONCERN', '可能的问题'), 'NL_D24_05_007'), (('UNKNOWN', '未知'), 'NL_D24_05_008')]),
  # [final review R3] Jonas's watch report (script D24-02: "surface watch observation only"). The body is the observation in
  # his approved line NL_D24_02_001, without the greeting and without his remark on the engine (literal text: not a catalogue id).
  ('outer_d24_jonas_watch_note', 'EV_D24_JONAS_D24', ('Jonas’s night watch report', 'Jonas 的夜班报告'), ('Wheelhouse · night watch · Jonas · reported Day 24, 07:45', '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告'),
