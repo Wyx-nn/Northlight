@@ -108,7 +108,8 @@ INNER = r"""() => { const K = VoyageCampaign, J = JSON.stringify, C = o => JSON.
   // C_PERSIST_NEXT_DAY: held through Day 25; no forecast is invented
   { const c = settled(); c.innerScenario('C_PERSIST_NEXT_DAY'); c.gull('ARRIVE'); c.gull('WAIT_1'); c.gull('WAIT_2'); c.gull('HOLD'); c.advance(); c.gull('REVIEW');
     const r = [opts(c), b(c.gull('PROCEED')), b(c.gull('HOLD')), G(c).phase, G(c).next_review, opts(c), K.capeView(c.read()), K.capePhoto(c.read())];
-    o.P = { r, fc: K.waterForecast(c.read(), M(25, 960)), ids: ids(c), valid: K.validate(c.read(), { bounds }).ok }; }
+    const sorted = v => (v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(sorted) : Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])));
+    o.P = { r, fc: K.waterForecast(c.read(), M(25, 960)), ids: ids(c), valid: K.validate(c.read(), { bounds }).ok, validSorted: K.validate(sorted(c.read()), { bounds }).ok }; }
   // a scenario cannot be chosen once the passage started, nor on another day, nor an unknown one
   { const c = settled(); c.gull('ARRIVE'); o.late = [b(c.innerScenario('B_TEMPORARY')), b(c.innerScenario('D_NOPE')), b(c.gull('JUMP')), b(c.localRadio('E99'))]; }
   // forged records are refused by validate
@@ -254,6 +255,7 @@ with sync_playwright() as p:
     ck('1b C_PERSIST: the Day 25 review offers only HOLD; held through Day 25, next review Day 26 07:30; no Cape view and no photo opportunity (still at H0); no forecast is made up (remaining null)',
        P['r'] == [['HOLD'], ['refused', 'NOT_AVAILABLE'], ['applied', None], 'HELD', M(26, 450), [], False, False] and P['fc'] == {'arrival': None, 'remaining_minutes': None} and P['valid']
        and P['ids'][-2:] == ['d25:gull:review', 'd25:gull:hold'], P)
+    ck('1b [12-07] the same held voyage, copied with every key sorted (the SaveGame canonical form), is still valid: the passage is compared by content, not key order', P['validSorted'] is True, P)
     ck('1b refusals: no scenario once the passage started (SCENARIO_FIXED); unknown scenario, action or radio record are UNKNOWN_OPPORTUNITY',
        i['late'] == [['refused', 'SCENARIO_FIXED'], ['refused', 'UNKNOWN_OPPORTUNITY'], ['refused', 'UNKNOWN_OPPORTUNITY'], ['refused', 'UNKNOWN_OPPORTUNITY']], i['late'])
     f = i['forged']
