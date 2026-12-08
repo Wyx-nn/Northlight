@@ -42,7 +42,7 @@ BASE = 'origin/main'
 # files, to shared code or to this file on such a branch still FAILS. A route-inner branch that does not contain the frozen
 # base FAILS (it cannot be compared). Outer Pelagic branches keep BASE. When the shared branch is merged into main, remove the
 # entry (route branches are then cut from main again) and check the whole combined change against main.
-ROUTE_BASE = {'inner': 'fa9bd505c93036a2a57169436ce2f35214b10d9b'}   # feature/inner-route-state at the end of the shared V1.4 work (2026-12-07)
+ROUTE_BASE = {'inner': None}   # [2026-12-08] feature/inner-route-state merged into main: Sherrard Sound is compared with BASE again (was fa9bd505c93036a2a57169436ce2f35214b10d9b)
 PIN_FILES = {'tests/route_boundaries.py', 'CLAUDE.md'}
 LEGACY_IDS = {'outer': ['d24_outer'], 'inner': ['d24_inner']}
 ROUTES = {'outer': 'Outer Pelagic', 'inner': 'Sherrard Sound'}

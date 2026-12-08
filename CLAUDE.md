@@ -129,8 +129,8 @@ Everything that happens only on Outer Pelagic or only on Sherrard Sound lives in
 story, scenery or recordings into a shared file, and never make one route's file mention the other route. If a route
 needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
 around it in a route file. A route may have a FROZEN comparison base (`ROUTE_BASE` in `tests/route_boundaries.py`, a full
-commit id of an unmerged shared branch, set in its own pin commit): Sherrard Sound V1.4 content is checked against the last
-commit of `feature/inner-route-state`. Remove the entry when that branch is merged, and check the combined change against main.
+commit id of an unmerged shared branch, set in its own pin commit). None is set now: the Sherrard Sound V1.4 base was removed
+when `feature/inner-route-state` was merged (2026-12-08); every route branch is compared with origin/main again.
 `content/route-outer.js` and `.zh.js` are GENERATED from the V3.3 string catalogue (lines carry `src: '<string id>'`):
 do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`, whose README lists the wording that
 is NOT from the catalogue; the catalogue itself is not in the repository). Outer Pelagic is playable from `d24_outer` to
