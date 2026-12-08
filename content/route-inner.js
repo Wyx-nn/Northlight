@@ -721,6 +721,7 @@ window.VOYAGE_CONTENT = {
     ],
     /* SS-D24-07 · what the latest check supports, and the status line (values: the passage record and the authored check) */
     inner_d24_07_status: [
+      { id: 'inner_gull_lead', text: '{{gullCutVerdict}}' },
       { src: 'NL_SS_D24_07_027', if: ['state:gullmain'], who: 'claire', text: 'The current check supports passage. The bend blocks our view, but we have no new restriction.' },
       { src: 'NL_SS_D24_07_024', if: ['!state:gullmain'], who: 'claire', text: 'The observations aren’t enough to support the original plan yet. Let’s stay here.' },
       { src: 'NL_SS_D24_07_025', if: ['state:gullcan.WAIT_1'], who: 'claire', text: 'We can watch for another twenty minutes. I’ll report changes straight away, though we may learn nothing new.' },
@@ -785,6 +786,7 @@ window.VOYAGE_CONTENT = {
     ],
     /* SS-D25-01 · the 07:30 review after a held night (shown only then). Holding does not move the ship */
     inner_d25_01_review: [
+      { id: 'inner_gull_lead', text: '{{gullCutVerdict}}' },
       { src: 'NL_SS_D25_01_006', text: 'Current passage conditions: {{gullCutConfirmedConditions}}. Still unconfirmed: {{gullCutUnknowns}}.' },
       { id: 'inner_d25_01_passage', kind: 'required', choice: [{ id: 'proceed', src: 'NL_SS_D25_01_007', when: ['state:gullcan.PROCEED'], text: 'Proceed through Gull Cut on the verified conditions.', do: [{ dayGull: 'PROCEED' }], then: [{ src: 'NL_SS_D25_01_010', text: 'Passage complete. The bow turns toward the next reach, and you record the actual transit time.' }] }, { id: 'hold', src: 'NL_SS_D25_01_009', when: ['state:gullcan.HOLD'], text: 'Remain on hold; log the delay and plan today’s work from the actual position.', do: [{ dayGull: 'HOLD' }] }] }
     ],
@@ -1075,6 +1077,11 @@ window.VOYAGE_CONTENT = {
     inner_val_water_deferred: '; cleaning batch deferred and outstanding',
     inner_val_radio_sum_done: '{n} local broadcast(s) received and sorted.',
     inner_val_radio_sum_none: 'no local watch assigned; {n} broadcast(s) logged, safety warnings received as usual.',
+    inner_val_gull_verdict_open_wait: 'Passage is permitted on the current check. Going now or waiting another {wait} is your decision.',
+    inner_val_gull_verdict_open_hold: 'Passage is permitted on the current check. Going now or staying on hold is your decision.',
+    inner_val_gull_verdict_open: 'Passage is permitted on the current check.',
+    inner_val_gull_verdict_closed_wait: 'Passage is not permitted on the current check, so the ship has to hold here. Another check is possible after {wait}.',
+    inner_val_gull_verdict_closed_hold: 'Passage is not permitted on the current check, and no further check is possible today, so the ship stays on hold. Next review: {next}.',
     inner_val_gull_sum_passed: 'passed; cleared the exit at Day {day} {time} ST.',
     inner_val_gull_sum_held: 'holding outside Gull Cut; next review Day {day} {time} ST.',
     inner_gull_obs_ev_ss_gull_a_normal_24_980: 'Both entrance reference marks are visible; the latest position check agrees with the chart. The local mist does not obscure the marks used by this passage plan.',

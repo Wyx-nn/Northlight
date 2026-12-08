@@ -207,7 +207,12 @@ D('inner_d24_07_arrive',
   L('NL_SS_D24_07_023', 'state:seen.EV_SS_D24_SHORELINE_LOG', '!' + by('SHORELINE_VIS', 'CLAIRE')),
   L('NL_SS_D24_07_003', '!state:seen.EV_SS_D24_SHORELINE_LOG'),
   comment='SS-D24-07 · arrival at H0 (the passage’s own time; 16:20 baseline)')
-STATUS = [L('NL_SS_D24_07_027', 'state:gullmain'), L('NL_SS_D24_07_024', '!state:gullmain'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_1'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_2'), L('NL_SS_D24_07_004')]
+# [DEC-ED-02] the conclusion first: whether passage is permitted now, and what the player may still decide (go or wait /
+# go or stay on hold) or what the conditions impose (hold here; no further check today). Worded by the route's
+# inner_val_gull_verdict_* prompts, chosen by dayflow from the options the passage really offers; then Claire's
+# reading and the status line with the observations and the basis.
+LEAD = N('inner_gull_lead', en='{{gullCutVerdict}}', zh='{{gullCutVerdict}}')
+STATUS = [LEAD, L('NL_SS_D24_07_027', 'state:gullmain'), L('NL_SS_D24_07_024', '!state:gullmain'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_1'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_2'), L('NL_SS_D24_07_004')]
 D('inner_d24_07_status', *STATUS, comment='SS-D24-07 · what the latest check supports, and the status line (values: the passage record and the authored check)')
 def gull_choice(cid, review=True):
     after_wait = [L('NL_SS_D24_07_011'), L('NL_SS_D24_07_012', 'state:gullmain', 'state:gullchange'), L('NL_SS_D24_07_014', 'state:gullmain', '!state:gullchange'), L('NL_SS_D24_07_026', '!state:gullmain')]
@@ -248,7 +253,7 @@ D('inner_d24_10_jonas',
 # ═════════════ DAY 25 ═════════════
 D('inner_d25_01_open', L('NL_SS_D25_01_001', 'state:transited'), L('NL_SS_D25_01_005', '!state:transited', nowho=True), comment='SS-D25-01 · the morning, by where the ship really is')
 D('inner_d25_01_review',
-  L('NL_SS_D25_01_006'),
+  LEAD, L('NL_SS_D25_01_006'),
   C('inner_d25_01_passage',
     O('proceed', 'NL_SS_D25_01_007', when=['state:gullcan.PROCEED'], do=[{'dayGull': 'PROCEED'}], then=[L('NL_SS_D25_01_010')]),
     O('hold', 'NL_SS_D25_01_009', when=['state:gullcan.HOLD'], do=[{'dayGull': 'HOLD'}])),
@@ -445,6 +450,12 @@ VAL = {
   'water_sum_resolved': ('signed off: {mode}{deferred}.', '已签认：{mode}{deferred}。'), 'water_sum_none': ('—', '—'),
   'water_mode_normal': ('original water plan kept', '维持原用水计划'), 'water_mode_wider_margin': ('spare-box cleaning postponed', '推迟备用周转箱清洗'), 'water_deferred': ('; cleaning batch deferred and outstanding', '；清洗批次延后、待办'),
   'radio_sum_done': ('{n} local broadcast(s) received and sorted.', '收到并整理本地广播 {n} 条。'), 'radio_sum_none': ('no local watch assigned; {n} broadcast(s) logged, safety warnings received as usual.', '未安排本地广播值守；日志记录 {n} 条，安全警告照常接收。'),
+  # [DEC-ED-02] the passage status in one sentence, before the observations: permitted or not, and whose decision is left
+  'gull_verdict_open_wait': ('Passage is permitted on the current check. Going now or waiting another {wait} is your decision.', '按当前核查，可以通航。现在进入，还是再等 {wait}，由你决定。'),
+  'gull_verdict_open_hold': ('Passage is permitted on the current check. Going now or staying on hold is your decision.', '按当前核查，可以通航。现在通过，还是继续待航，由你决定。'),
+  'gull_verdict_open': ('Passage is permitted on the current check.', '按当前核查，可以通航。'),
+  'gull_verdict_closed_wait': ('Passage is not permitted on the current check, so the ship has to hold here. Another check is possible after {wait}.', '按当前核查，暂不具备通航条件，船只能在此待航。{wait}后可以再查一次。'),
+  'gull_verdict_closed_hold': ('Passage is not permitted on the current check, and no further check is possible today, so the ship stays on hold. Next review: {next}.', '按当前核查，暂不具备通航条件，今天也无法再查，船继续待航。下次复核：{next}。'),
   'gull_sum_passed': ('passed; cleared the exit at Day {day} {time} ST.', '已通过，第 {day} 天船时 {time} 驶出水道。'),
   'gull_sum_held': ('holding outside Gull Cut; next review Day {day} {time} ST.', '在 Gull Cut 外待航；下次复核第 {day} 天船时 {time}。'),
 }

@@ -112,6 +112,17 @@ read-only). The record exists only after a verification with a passage forecast,
 figures; “no feasible plan” keeps its own line (NL_SS_D25_05_033) and gets no lead. One feasible plan is confirmed
 (confirm / leave), two keep both choices. Water rules, thresholds and settlement are unchanged.
 
+DEC-ED-02 (owner decision 2026-12-08), Gull Cut: the SS-D24-07 status and the Day 25 07:30 review open with one
+sentence (`inner_gull_lead`, text `{{gullCutVerdict}}` from `inner_val_gull_verdict_*`, chosen by dayflow from the
+options the passage really offers now): whether passage is permitted, and what is the player's decision (go now or
+wait / go now or stay on hold) or what the conditions impose (hold here; no further check today, next review). A
+permitted passage is never said to be required; a forced hold is never offered as a choice. Then Claire's reading
+and the package status line (NL_SS_D24_07_004 / NL_SS_D25_01_006) with the observations and the basis, unchanged.
+Gull Cut rules, events and timeline are unchanged.
+
+DEC-ED-03 (owner decision 2026-12-08): Jonas's watch record (`inner_d24_jonas_note`) is a short summary of what his
+report says (observed, engine state, not known), no longer his two lines word for word.
+
 
 Audience: undergraduate business students. Simplify the domain, keep the decision. These changes need implementation and
 a bilingual editorial pass (Gemini first); the published integration candidate is unchanged by them.

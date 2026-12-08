@@ -531,6 +531,11 @@
   Wv.gullCutNextInfoSource = () => { const g = gullNow(), a = K.active(), w = K.gullOptions(a).find(o => /^WAIT_/.test(o)); if (!g) return '';
     return w ? PV('gull_next_wait', { time: hm(g.minute + K.INNER.gull.wait) }) : PV('gull_next_review', { day: a.voyage.day + 1, time: hm(K.INNER.gull.review) }); };
   Wv.gullCutWaitDuration = () => (K.gullOptions(K.active()).some(o => /^WAIT_/.test(o)) ? PV('minutes', { n: K.INNER.gull.wait }) : PV('na'));
+  // [DEC-ED-02] the passage status first, from the options the passage really offers now (K.gullOptions): permitted or
+  // not, and what is left to the player (go or wait / go or stay on hold) or imposed (hold, next review). Read-only.
+  Wv.gullCutVerdict = () => { const a = K.active(), g = gullNow(); if (!a || !g) return ''; const o = K.gullOptions(a), go = o.includes('PROCEED'), w = o.some(x => /^WAIT_/.test(x)), h = o.includes('HOLD');
+    const key = go ? (w ? 'open_wait' : h ? 'open_hold' : 'open') : (w ? 'closed_wait' : 'closed_hold');
+    return PV('gull_verdict_' + key, { wait: PV('minutes', { n: K.INNER.gull.wait }), next: PV('ship_time', { day: a.voyage.day + 1, time: hm(K.INNER.gull.review) }) }); };
   Wv.gullCutMainDuration = () => PV('minutes', { n: K.INNER.gull.approach + K.INNER.gull.transit });
   Wv.waterConfirmedReserve = () => { const p = plan(); return p ? PV('water_reserve', { l: p.measured.l, time: hm(p.measured.at) }) : PV('na'); };
   Wv.waterRecentUsage = () => PV('water_usage', { l: K.INNER.water.use_l_per_day, batch: K.INNER.water.batch.l });

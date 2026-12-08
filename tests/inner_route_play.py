@@ -101,7 +101,8 @@ with sync_playwright() as p:
        L['inner_d24_05_progress'] == ['NL_SS_D24_05_007', 'NL_SS_D24_05_009', 'NL_SS_D24_05_010']
        and L['inner_d24_06_results'] == ['NL_SS_D24_06_047', 'NL_SS_D24_06_048', 'NL_D24_08_009', 'NL_SS_D24_06_008', 'NL_SS_D24_06_013', 'NL_SS_D24_06_014', 'NL_SS_OP_D24_O1_INTRO', 'NL_SS_OP_D24_O1_CAP'], [L['inner_d24_05_progress'], L['inner_d24_06_results']])
     ck('A_NORMAL D24-07 Gull Cut at 16:20: the shoreline notes (Claire), the check supports passage, the 20-minute wait is offered, the status line; PROCEED (approach, transit, exit); then W0 at 17:45',
-       L['inner_d24_07_arrive'] == ['NL_SS_D24_07_001', 'NL_SS_D24_07_002'] and L['inner_d24_07_status'] == ['NL_SS_D24_07_027', 'NL_SS_D24_07_025', 'NL_SS_D24_07_004'] and ['inner_d24_gull', ['proceed', 'wait1', 'review'], 'proceed'] in A['choices']
+       L['inner_d24_07_arrive'] == ['NL_SS_D24_07_001', 'NL_SS_D24_07_002'] and L['inner_d24_07_status'] == ['inner_gull_lead', 'NL_SS_D24_07_027', 'NL_SS_D24_07_025', 'NL_SS_D24_07_004']
+       and any('Passage is permitted on the current check. Going now or waiting another 20 min is your decision.' in t for t in A['seen']) and ['inner_d24_gull', ['proceed', 'wait1', 'review'], 'proceed'] in A['choices']
        and A['state']['route_state']['SHERRARD_SOUND']['gull']['events'][-1]['end'] == 24 * 1440 + 1065, [L['inner_d24_07_status'], A['choices']])
     ck('A_NORMAL D24-08/09: Claire\'s summary (repairs clear, deck cleared); the way out is Cape Wren at dusk (Day 24 at W0); the lighthouse, Claire, Marek; the photograph is taken by the player\'s own choice (one sheet: 9 left)',
        L['inner_d24_08_summary'] == ['NL_SS_D24_08_001'] and ['inner_d24_summary', ['cape'], 'cape'] in A['choices'] and L['inner_d24_09_cape'] == ['NL_SS_D24_09_001', 'NL_D24_10_002', 'NL_D24_10_003']
@@ -125,7 +126,10 @@ with sync_playwright() as p:
        [c[1:] for c in C['choices'] if c[0] == 'inner_d24_gull'] == [[['wait1', 'review'], 'wait1'], [['wait2', 'review'], 'wait2'], [['review', 'hold'], 'hold']]
        and L['inner_d24_07_decide'] == ['0wait1.0', '0wait1.3', '0wait2.0', '0wait2.3', '0hold.0', '0hold.1'] and L['inner_d24_09_plain'] == ['NL_SS_D24_09_012'] and 'inner_d24_dusk' not in C['visited'] and BAD_SEEN(C), [C['choices'], L.get('inner_d24_09_plain')])
     ck('C_RECOVER Day 25: the held morning, the 07:30 review (both marks visible again), PROCEED: X0 at 08:10, the briefing, W0 at 08:55 before the 09:00 board; the Cape is in view at the board but its Day 24 photograph is not offered on Day 25 and nothing was granted',
-       L['inner_d25_01_open'] == ['NL_SS_D25_01_005'] and L['inner_d25_01_review'] == ['NL_SS_D25_01_006', '1proceed.0'] and C['ledger'][C['ledger'].index('advance:25') + 1:C['ledger'].index('d25:dispatch:morning')] == ['d25:localradio:e25_local_01', 'd25:localradio:e25_alias', 'd25:gull:review', 'd25:gull:proceed', 'd25:gull:onward']
+       L['inner_d25_01_open'] == ['NL_SS_D25_01_005'] and L['inner_d25_01_review'] == ['inner_gull_lead', 'NL_SS_D25_01_006', '2proceed.0']
+       and any('Passage is permitted on the current check. Going now or staying on hold is your decision.' in t for t in C['seen'])
+       and any('Passage is not permitted on the current check, so the ship has to hold here. Another check is possible after 20 min.' in t for t in C['seen'])
+       and any('Passage is not permitted on the current check, and no further check is possible today, so the ship stays on hold. Next review: Day 25 07:30 ST.' in t for t in C['seen']) and C['ledger'][C['ledger'].index('advance:25') + 1:C['ledger'].index('d25:dispatch:morning')] == ['d25:localradio:e25_local_01', 'd25:localradio:e25_alias', 'd25:gull:review', 'd25:gull:proceed', 'd25:gull:onward']
        and C['boards'][25]['cape'] is True and C['boards'][25]['capephoto'] is False and C['photos'] == [] and 'photo:inner_photo_ss_d24_cape_wren' not in C['ledger'], [L['inner_d25_01_review'], C['ledger']])
     ck('C_RECOVER water: the forecast from the 08:10 crossing (75.2 h) leaves one workable plan, the wider margin (63.5 / 123.5 L): the summary names it in plain words (postpone the spare-box cleaning; editorial V2) and only it is confirmable; confirming defers the cleaning batch; the log says so',
        L['inner_d25_05_water'] == ['NL_SS_D25_05_031'] and ['inner_d25_results', ['confirm_wider', 'leave'], 'confirm_wider'] in C['choices'] and any('123.5 L' in t and 'postpone the spare-box cleaning' in t for t in C['seen'])
@@ -135,7 +139,8 @@ with sync_playwright() as p:
     P = run(br, 'A', 'C_PERSIST_NEXT_DAY', 'zh', [['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS'], ['CAPTAIN', '24-O1'], ['MAREK', 'HOLD2']], [['CAPTAIN', 'FRESHWATER_PLAN'], ['SAM', 'COASTAL_RADIO'], ['CLAIRE', '25-O1']])
     L = P['lines']
     ck('C_PERSIST (Chinese): the 07:30 review offers only to stay on hold; the water verification stays incomplete (no forecast: nothing projected, no plan to confirm); the log is the held log (still outside Gull Cut, water open) with its own closing line',
-       [c[1:] for c in P['choices'] if c[0] == 'inner_d25_morning'] == [[['hold'], 'hold']] and 'NL_SS_D25_05_022' in L['inner_d25_05_results'] and not L.get('inner_d25_05_water') and 'inner_d25_water_lead' not in L['inner_d25_05_results'] and P['water_record'] is None
+       [c[1:] for c in P['choices'] if c[0] == 'inner_d25_morning'] == [[['hold'], 'hold']]
+       and any('按当前核查，暂不具备通航条件，今天也无法再查，船继续待航。下次复核：第 26 天 船时 07:30。' in t for t in P['seen']) and 'NL_SS_D25_05_022' in L['inner_d25_05_results'] and not L.get('inner_d25_05_water') and 'inner_d25_water_lead' not in L['inner_d25_05_results'] and P['water_record'] is None
        and L['inner_d25_08_log'] == ['NL_SS_D25_08_012', 'NL_SS_D25_08_002', 'NL_SS_D25_08_003', 'NL_SS_D25_08_004', 'NL_SS_D25_08_005', 'NL_SS_D25_08_006', 'NL_SS_D25_08_009', 'NL_SS_D25_08_013']
        and P['state']['route_state']['SHERRARD_SOUND']['d26']['passage']['phase'] == 'HELD' and BAD_SEEN(P) and any('第 26 天船时 07:30' in t for t in P['seen']), [P['choices'], L['inner_d25_08_log'], P['bad'][:2]])
     # ── plan C: both repairs open, Chinese ──

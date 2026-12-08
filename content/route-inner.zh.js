@@ -181,6 +181,7 @@ window.VOYAGE_I18N = { zh: {
       { text: '常规值班的记录在这儿，没有额外岸线报告。' }
     ],
     inner_d24_07_status: [
+      { text: '{{gullCutVerdict}}' },
       { text: '按现在核到的情况，可以走。弯后看不全是地形挡着，没有新的限制。' },
       { text: '现在这份观察还不够，原来的进法暂时用不了。先留在这里。' },
       { text: '可以在这里再看一轮变化。有新情况马上报，不过也可能还是这样。' },
@@ -235,6 +236,7 @@ window.VOYAGE_I18N = { zh: {
       { text: '第 25 天。昨晚在 Gull Cut 外侧待航耗去了时间。船仍在等待合法通航窗口，今天的航程安排需要重新核对。' }
     ],
     inner_d25_01_review: [
+      { text: '{{gullCutVerdict}}' },
       { text: '当前通航条件：{{gullCutConfirmedConditions}}。仍未确认：{{gullCutUnknowns}}。' },
       { choice: { proceed: { text: '按现已核实的条件通过 Gull Cut。', then: [{ text: '通航完成，船头转向下一段水道。你在日志中记下实际通过时间。' }] }, hold: { text: '继续待航；记录延期，按新的船位安排今日工作。' } } }
     ],
@@ -510,6 +512,11 @@ window.VOYAGE_I18N = { zh: {
     inner_val_water_deferred: '；清洗批次延后、待办',
     inner_val_radio_sum_done: '收到并整理本地广播 {n} 条。',
     inner_val_radio_sum_none: '未安排本地广播值守；日志记录 {n} 条，安全警告照常接收。',
+    inner_val_gull_verdict_open_wait: '按当前核查，可以通航。现在进入，还是再等 {wait}，由你决定。',
+    inner_val_gull_verdict_open_hold: '按当前核查，可以通航。现在通过，还是继续待航，由你决定。',
+    inner_val_gull_verdict_open: '按当前核查，可以通航。',
+    inner_val_gull_verdict_closed_wait: '按当前核查，暂不具备通航条件，船只能在此待航。{wait}后可以再查一次。',
+    inner_val_gull_verdict_closed_hold: '按当前核查，暂不具备通航条件，今天也无法再查，船继续待航。下次复核：{next}。',
     inner_val_gull_sum_passed: '已通过，第 {day} 天船时 {time} 驶出水道。',
     inner_val_gull_sum_held: '在 Gull Cut 外待航；下次复核第 {day} 天船时 {time}。',
     inner_gull_obs_ev_ss_gull_a_normal_24_980: '两处入口导标均清楚可辨，最近船位核对与海图一致；入口雾带没有覆盖本次计划使用的参考标志。',
