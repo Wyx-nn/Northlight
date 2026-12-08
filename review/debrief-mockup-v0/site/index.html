@@ -1,0 +1,510 @@
+<title>The Wake of Your Decisions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an evening chart-table desk. One dark shell (header 72 / scrolling pane / footer 68), content ≤ 1200px,
+   cream ship's papers for records, amber ink for the one action that matters. Demo controls live outside the shell. */
+:root {
+  --shell: #19292B; --panel: #28393B; --panel-2: #213234; --ink: #263638; --paper: #EAE3CE; --paper-2: #E2D9BF;
+  --text: #E9E4D6; --muted: #B5C4BE; --amber: #CBB68B; --amber-ink: #8A6B2E; --rule: #536563;
+  --c-evidence: #9FB8BC; --c-decision: #CBB68B; --c-work: #9CBFA6; --c-constraint: #D2A780; --c-forecast: #B9B2C9;
+  --f-serif: 'Alegreya', Georgia, 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  --f-body: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'PingFang SC', 'Noto Sans SC', monospace;
+  color-scheme: dark;
+}
+:root:lang(zh) { --f-body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Atkinson Hyperlegible', system-ui, sans-serif; --f-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'Alegreya', serif; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--shell); color: var(--text); font-family: var(--f-body); font-size: 18px; line-height: 1.5; display: flex; flex-direction: column;
+  padding-left: max(0px, env(safe-area-inset-left, 0px)); padding-right: max(0px, env(safe-area-inset-right, 0px)); }
+button, textarea, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+/* demo strip: outside the player's shell */
+.demo { flex: none; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding-block: 8px; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  background: #111D1E; border-bottom: 1px dashed var(--rule); font-family: var(--f-mono); font-size: 12.5px; letter-spacing: .04em; color: var(--muted); }
+.demo .tag { text-transform: uppercase; color: var(--amber); }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+.seg button { background: none; border: 0; padding: 4px 10px; cursor: pointer; color: var(--muted); font-family: var(--f-mono); font-size: 12.5px; }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--text); }
+.demo .note { flex: 1 1 260px; min-width: 0; }
+
+/* the player shell */
+.shell { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: linear-gradient(115deg, var(--panel-2) 0%, var(--shell) 55%); }
+.bar { flex: none; height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--rule); }
+.wrap { width: 100%; max-width: 1296px; margin: 0 auto; padding-inline: max(16px, min(56px, 4vw)); }
+.brand { font-family: var(--f-mono); font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.brand b { color: var(--text); font-weight: 500; }
+.pager { font-family: var(--f-mono); font-size: 13px; letter-spacing: .1em; color: var(--muted); display: flex; gap: 18px; align-items: center; }
+.pager .dots { display: flex; gap: 6px; }
+.pager .dots i { width: 22px; height: 3px; background: var(--rule); display: block; }
+.pager .dots i.on { background: var(--amber); }
+.pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; scroll-behavior: smooth; }
+.pane .wrap { padding-block: 36px 48px; }
+.foot { flex: none; min-height: 68px; border-top: 1px solid var(--rule); display: flex; align-items: center; }
+.foot .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-block: 10px; }
+.foot .mid { flex: 1 1 auto; text-align: center; font-size: 14px; color: var(--muted); min-width: 0; }
+
+/* type */
+.eyebrow { font-family: var(--f-mono); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--amber); margin: 0 0 6px; }
+h1 { font-family: var(--f-serif); font-weight: 500; font-size: clamp(30px, 3vw, 40px); line-height: 1.12; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--f-serif); font-weight: 500; font-size: 24px; line-height: 1.2; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 62ch; margin: 10px 0 0; }
+.meta { font-family: var(--f-mono); font-size: 13px; letter-spacing: .08em; color: var(--muted); }
+.label { font-family: var(--f-mono); font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.headrow { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 28px; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 4px; border: 1px solid var(--rule); background: transparent; padding: 10px 18px; cursor: pointer; font-size: 16px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--amber); color: #1B2627; border-color: var(--amber); font-weight: 700; }
+.btn.primary:hover { background: #D8C59C; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.link { background: none; border: 0; padding: 0; color: var(--amber); cursor: pointer; font-size: 15.5px; border-bottom: 1px dotted currentColor; }
+.paper .link { color: var(--amber-ink); }
+
+/* papers */
+.paper { background: var(--paper); color: var(--ink); border-radius: 2px; box-shadow: 0 10px 26px rgba(0,0,0,.28); padding: 22px 24px; }
+.paper .label { color: #6B6650; }
+.record { white-space: pre-line; font-family: var(--f-mono); font-size: 14.5px; line-height: 1.6; letter-spacing: .01em; }
+.record h4 { margin: 0 0 8px; font-size: 12.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--amber-ink); font-weight: 500; }
+.src { font-family: var(--f-mono); font-size: 12px; color: #6B6650; margin-top: 10px; }
+
+/* 01 · route strip + timeline */
+.strip { margin: 6px 0 26px; }
+.strip svg { width: 100%; height: auto; display: block; max-height: 170px; }
+.timeline { display: grid; gap: 24px; position: relative; padding-top: 30px; }
+.timeline::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 1px; background: var(--rule); }
+.tcard { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.tcard::before { content: ""; position: absolute; top: -26px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--shell); border: 2px solid var(--amber); }
+.tcard h3 { margin: 0; font-family: var(--f-serif); font-weight: 500; font-size: 19px; line-height: 1.25; }
+.tcard p { margin: 0; color: var(--muted); font-size: 16.5px; }
+.tcard .link { align-self: flex-start; margin-top: 2px; }
+.tcard.open::before { background: var(--amber); }
+.recslot { margin-top: 24px; }
+
+/* 02 · replay */
+.replay { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.col { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.knew p { margin: 0; }
+.sketch { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
+.rows { display: grid; grid-template-columns: 1fr auto; gap: 6px 18px; font-family: var(--f-mono); font-size: 14.5px; margin-top: 12px; }
+.rows .v { text-align: right; font-variant-numeric: tabular-nums; }
+.rows .sep { grid-column: 1 / -1; border-top: 1px dashed #B6AD8E; margin: 4px 0; }
+.decision { border: 1px solid var(--rule); border-radius: 4px; padding: 22px 24px; background: rgba(18, 30, 31, .45); display: flex; flex-direction: column; gap: 16px; }
+.chosen { border-left: 3px solid var(--amber); padding-left: 14px; }
+.chosen strong { display: block; font-family: var(--f-serif); font-weight: 500; font-size: 21px; line-height: 1.25; }
+.chosen .meta { display: block; margin-top: 4px; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+legend { font-family: var(--f-serif); font-size: 20px; line-height: 1.3; margin-bottom: 8px; padding: 0; }
+.opt { display: flex; gap: 12px; align-items: flex-start; padding: 9px 12px; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font-size: 16.5px; }
+.opt:hover { border-color: var(--rule); }
+.opt input { accent-color: var(--amber); margin-top: 5px; flex: none; }
+.opt.sel { border-color: var(--rule); background: rgba(203,182,139,.08); }
+textarea { width: 100%; min-height: 76px; resize: vertical; background: rgba(10, 20, 21, .5); border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; font-size: 16px; line-height: 1.45; }
+textarea::placeholder { color: #8FA19B; }
+.actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.quiet { font-size: 14px; color: var(--muted); margin: 0; }
+.reveal { margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--rule); scroll-margin-top: 16px; }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 14px; }
+.side { border: 1px solid var(--rule); border-radius: 4px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.side.actual { border-color: var(--amber); }
+.side.model { border-style: dashed; }
+.side .tagline { font-family: var(--f-mono); font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; }
+.side.actual .tagline { color: var(--amber); }
+.side.model .tagline { color: var(--c-forecast); }
+.side .what { font-family: var(--f-serif); font-size: 19px; line-height: 1.3; }
+.side p { margin: 0; font-size: 16.5px; }
+.side .fine { font-size: 14px; color: var(--muted); }
+.insight { margin-top: 22px; max-width: 70ch; font-family: var(--f-serif); font-style: italic; font-size: 20px; line-height: 1.45; color: var(--text); border-left: 2px solid var(--amber); padding-left: 16px; }
+
+/* 03 · systems view */
+.graphwrap { border: 1px solid var(--rule); border-radius: 4px; background: rgba(12, 22, 23, .45); padding: 10px; overflow-x: auto; }
+.graph { display: block; width: 100%; min-width: 760px; height: auto; }
+.graph .node { cursor: pointer; }
+.graph .node rect.box { fill: #1D2C2E; stroke-width: 1.6; }
+.graph .node:hover rect.box, .graph .node:focus rect.box { fill: #253739; }
+.graph .node.sel rect.box { fill: #2C3F41; stroke-width: 3; }
+.graph .node:focus { outline: none; }
+.graph .node:focus-visible rect.focus { stroke: var(--text); stroke-width: 2; fill: none; }
+.graph text { font-family: var(--f-body); fill: var(--text); }
+.graph .nl { font-size: 17px; }
+.graph .nv { font-size: 14px; fill: var(--muted); font-family: var(--f-mono); }
+.graph .el { font-size: 12.5px; fill: var(--muted); font-family: var(--f-mono); letter-spacing: .06em; }
+.below { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; margin-top: 20px; align-items: start; }
+.legend { display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; color: var(--muted); }
+.legend span { display: flex; align-items: center; gap: 10px; }
+.legend svg { flex: none; }
+.detail { min-height: 120px; }
+.detail .paper { padding: 18px 20px; }
+.detail p { margin: 0 0 8px; }
+.conclude { margin: 26px 0 8px; font-family: var(--f-serif); font-size: 20px; line-height: 1.45; max-width: 72ch; }
+.thought { max-width: 760px; margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+.thought label { font-family: var(--f-serif); font-size: 20px; }
+
+/* 04 · transfer */
+.transfer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.transfer .paper h2 { color: var(--ink); margin-bottom: 10px; }
+.transfer .paper p { margin: 0; font-size: 17.5px; line-height: 1.55; }
+.principles { margin-top: 6px; }
+.principles .opt { color: var(--text); }
+.status { font-size: 14.5px; color: var(--amber); min-height: 1.4em; }
+
+/* entry / cover / closing */
+.centre { max-width: 760px; margin: 0 auto; padding-block: min(9vh, 80px); display: flex; flex-direction: column; gap: 18px; }
+.centre h1 { font-size: clamp(36px, 4.2vw, 54px); }
+.boundary { font-family: var(--f-mono); font-size: 13px; letter-spacing: .08em; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 14px; }
+.wake { width: 100%; max-width: 560px; height: auto; display: block; margin: 8px 0; }
+
+@media (max-width: 1100px) { .below { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  .replay, .compare, .transfer { grid-template-columns: 1fr; }
+  .timeline { grid-template-columns: 1fr !important; padding-top: 0; padding-left: 24px; }
+  .timeline::before { left: 4px; right: auto; top: 0; bottom: 0; width: 1px; height: auto; }
+  .tcard::before { top: 6px; left: -24px; }
+}
+</style>
+
+<div class="demo" role="region" aria-label="Demo controls">
+  <span class="tag" data-s="DB.UI.demo_label"></span>
+  <span class="seg" id="fixtures" role="group"></span>
+  <span class="seg" id="langs" role="group" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="zh" aria-pressed="false">中文</button>
+  </span>
+  <span class="note" data-s="DB.UI.demo_config"></span>
+</div>
+
+<div class="shell">
+  <header class="bar"><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;gap:16px">
+    <div class="brand"><b>Northlight</b> · <span data-s="DB.UI.subtitle"></span></div>
+    <div class="pager" id="pager"></div>
+  </div></header>
+  <main class="pane" id="pane" tabindex="-1"></main>
+  <footer class="foot"><div class="wrap" id="foot"></div></footer>
+</div>
+
+<script>
+'use strict';
+/* ── data: localization (data/strings.json, DB.* ids), illustrative histories (data/fixtures.json), reused game record
+   texts (data/records.json). Nothing here is live game state; nothing is stored or sent. ────────────────────── */
+const S = { lang: 'en', fx: null, screen: 'entry', drafts: {}, openRec: null, sel: null };
+let STR = {}, CASES = {}, FIX = [], REC = {};
+const missing = new Set(), unresolved = new Set();
+window.__debrief = { missing, unresolved, state: S };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function t(id, vars) {
+  const e = STR[id]; if (!e) { missing.add(id); return ''; }
+  let s = e[S.lang] || e.en || '';
+  s = s.replace(/\{\{(\w+)\}\}/g, (m, k) => (vars && vars[k] != null ? vars[k] : (unresolved.add(id + ':' + k), m)));
+  return s;
+}
+const L = (o) => (o ? (o[S.lang] || o.en || '') : '');
+const fx = () => FIX.find(f => f.id === S.fx);
+const caseOf = f => CASES[f.primaryCase];
+const draft = () => (S.drafts[S.fx] = S.drafts[S.fx] || { reason: null, note: '', revealed: false, showModel: false, showInsight: false, mapNote: '', transfer: '', principles: [], openPrinciples: false });
+const day = d => t('DB.UI.day', { day: d });
+const time = h => t('DB.UI.time', { time: h });
+const dur = () => (S.lang === 'zh' ? '75 小时 10 分钟' : fx().water.remainingDuration);   // the fixture's 75 h 10 min, written in the reader's language
+const litres = x => (Number.isInteger(x) ? x : x.toFixed(1));
+
+/* per history: which timeline item opens which record, and the schematic of the route so far */
+const RECORD_AT = { outer_reassign: { 0: 'EV_D23_H2_CRATE_REFERENCE', 2: 'EV_D24_SAM_CARGO_NOTE' }, inner_recovered_water: { 1: 'EV_SS_D24_GULL_CUT', 3: 'WATER' }, outer_prevention: { 0: 'EV_D23_H2_CRATE_REFERENCE' } };
+const PLACE = { meridian: { en: 'Point Meridian', zh: 'Meridian 岬' }, northlight: { en: 'Northlight', zh: 'Northlight 研究站' } };
+
+/* ── records ─────────────────────────────────────────────────────────────────────────────────────── */
+function waterRows(withProjections, withStatus) {   // withStatus: only after the decision (the timeline record), never in “what you knew then”
+  const w = fx().water;
+  let h = `<div class="rows">
+    <span>${esc(t('DB.UI.water_measured', { litres: w.measuredLitres, time: day(25) + ' ' + time('16:00') }))}</span><span class="v"></span>
+    <span>${esc(t('DB.UI.water_use', { litres: w.usePerDayLitres }))}</span><span class="v"></span>
+    <span>${esc(t('DB.UI.forecast_hours', { duration: dur() }))}</span><span class="v"></span>
+    <span>${esc(t('DB.UI.cleaning_use', { litres: w.batchLitres }))}</span><span class="v"></span>
+    <span class="sep"></span>
+    <span>${esc(t('DB.I04.target', { target: w.targetLitres }))}</span><span class="v"></span>`;
+  if (withProjections) h += `<span class="sep"></span>
+    <span>${esc(t('DB.I04.normal'))} · ${esc(t('DB.I04.projection', { reserve: litres(w.normalProjectionLitres) }))}</span><span class="v">${withStatus ? esc(t('DB.UI.value_none')) : ''}</span>
+    <span>${esc(t('DB.I04.wider'))} · ${esc(t('DB.I04.projection', { reserve: litres(w.deferredProjectionLitres) }))}</span><span class="v">${withStatus ? esc(t('DB.UI.value_confirmed')) : ''}</span>`;
+  return h + `</div><p class="src">${esc(t('DB.UI.forecast_note'))}</p>`;
+}
+function recordHTML(id) {
+  if (id === 'WATER') return `<div class="paper record-paper"><div class="record"><h4>${esc(t('DB.F.IN.4.title'))}</h4></div>${waterRows(true, true)}<p class="src">${esc(t('DB.UI.demo_config'))}</p></div>`;
+  const r = REC[id]; if (!r) return `<div class="paper"><p>${esc(t('DB.UI.no_records'))}</p></div>`;
+  if (r.entries) return `<div class="paper"><div class="record"><h4>${esc(L(r.heading))}</h4>${r.entries.map(e => `<p style="margin:0 0 12px"><b>${esc(day(e.day) + ' · ' + time(e.time))}</b>\n${esc(L(e.obs))}\n<span style="color:#6B6650">${esc(L(e.unk))}</span></p>`).join('')}</div><p class="src">${esc(t('DB.UI.source', { source: r.source }))}</p></div>`;
+  return `<div class="paper"><div class="record"><h4>${esc(L(r.heading))}</h4>${esc(L(r.text))}</div><p class="src">${esc(t('DB.UI.source', { source: r.source }))}</p></div>`;
+}
+
+/* ── screens ─────────────────────────────────────────────────────────────────────────────────────── */
+function routeStrip(f) {
+  const inner = f.route === 'SHERRARD_SOUND', W = 1200, Y = 92, mer = L(PLACE.meridian), nl = L(PLACE.northlight);
+  // schematic only: no coordinates, unequal spacing on purpose (it is not a measure of distance or time)
+  const pts = inner ? [[80, mer, day(23)], [520, 'H0', day(24)], [640, 'X0', ''], [760, 'W0 · Gull Cut', day(25)]] : [[80, mer, day(23)], [470, '', day(24)], [800, '', day(25)]];
+  const last = pts[pts.length - 1][0];
+  let s = `<svg viewBox="0 0 ${W} 160" role="img" aria-label="${esc(t('DB.UI.p1'))}">`;
+  s += `<path d="M${pts[0][0]},${Y} C ${pts[0][0] + 200},${Y - 26} ${last - 260},${Y + 22} ${last},${Y}" fill="none" stroke="#CBB68B" stroke-width="3"/>`;
+  s += `<path d="M${last},${Y} C ${last + 120},${Y - 18} ${1040},${Y - 18} 1110,${Y - 6}" fill="none" stroke="#B5C4BE" stroke-width="2" stroke-dasharray="7 8"/>`;
+  pts.forEach(([x, name, d], i) => {
+    const end = i === pts.length - 1;
+    s += `<circle cx="${x}" cy="${Y}" r="${end ? 9 : 6}" fill="${end ? '#CBB68B' : '#19292B'}" stroke="#CBB68B" stroke-width="2"/>`;
+    if (d) s += `<text x="${x}" y="${Y - 26}" text-anchor="middle" class="t-day">${esc(d)}</text>`;
+    if (name) s += `<text x="${x}" y="${Y + 34}" text-anchor="middle" class="t-place">${esc(name)}</text>`;
+  });
+  s += `<circle cx="1110" cy="${Y - 6}" r="8" fill="none" stroke="#B5C4BE" stroke-width="2"/><text x="1110" y="${Y + 28}" text-anchor="middle" class="t-place t-future">${esc(nl)}</text>`;
+  return s + `<style>.t-day{font:500 13px var(--f-mono);letter-spacing:.12em;fill:#CBB68B;text-transform:uppercase}.t-place{font:15px var(--f-body);fill:#E9E4D6}.t-future{fill:#B5C4BE}</style></svg>`;
+}
+function screen1() {
+  const f = fx(), at = RECORD_AT[f.id] || {};
+  const cards = f.timeline.map((it, i) => `<article class="tcard${S.openRec === i ? ' open' : ''}">
+      <h3>${esc(t(it.title))}</h3><p>${esc(t(it.body))}</p>
+      ${at[i] ? `<button type="button" class="link" data-rec="${i}" aria-expanded="${S.openRec === i}">${esc(t(S.openRec === i ? 'DB.UI.hide_details' : 'DB.UI.details'))}</button>` : ''}
+    </article>`).join('');
+  return `<div class="headrow"><div><p class="eyebrow">${esc(t('DB.UI.p1'))}</p><h1>${esc(t('DB.UI.p1_intro'))}</h1></div>
+      <p class="meta">${esc(t(f.route === 'SHERRARD_SOUND' ? 'DB.UI.route_inner' : 'DB.UI.route_outer'))}</p></div>
+    <div class="strip">${routeStrip(f)}</div>
+    <div class="timeline" style="grid-template-columns:repeat(${f.timeline.length}, minmax(0,1fr))">${cards}</div>
+    <div class="recslot" id="recslot">${S.openRec != null && at[S.openRec] ? recordHTML(at[S.openRec]) : ''}</div>`;
+}
+function crateSketch() {
+  // what Sam's papers show: a crate and the earlier chalk reference (dashed). No offset is drawn: the record gives none.
+  return `<svg class="sketch" viewBox="0 0 520 170" role="img" aria-label="H2-01">
+    <line x1="40" y1="140" x2="480" y2="140" stroke="#6B6650" stroke-width="1.5"/>
+    <rect x="190" y="52" width="140" height="88" fill="#D9CDAE" stroke="#4A4635" stroke-width="2"/>
+    <line x1="190" y1="52" x2="330" y2="140" stroke="#4A4635" stroke-width="1"/><line x1="330" y1="52" x2="190" y2="140" stroke="#4A4635" stroke-width="1"/>
+    <text x="260" y="44" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="14" fill="#4A4635">H2-01</text>
+    <line x1="182" y1="152" x2="182" y2="30" stroke="#8A6B2E" stroke-width="2" stroke-dasharray="6 6"/>
+    <text x="174" y="164" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="12" fill="#8A6B2E">${esc(S.lang === 'zh' ? '第 23 天 粉笔线' : 'Day 23 chalk line')}</text>
+  </svg>`;
+}
+function knewThen(f) {
+  const c = f.primaryCase;
+  let body = `<p>${esc(t('DB.' + c + '.context'))}</p>`;
+  if (c === 'O02') body += crateSketch();
+  if (c === 'I04') body += waterRows(true);
+  const recs = (f.evidence || []).filter(id => REC[id]);
+  const links = recs.map(id => `<button type="button" class="link" data-rec2="${id}" aria-expanded="${S.openRec === id}">${esc(L(REC[id].heading))}</button>`).join(' &nbsp; ');
+  return `<section class="col knew"><p class="label">${esc(t('DB.UI.then'))}</p><div class="paper">${body}
+      ${recs.length ? `<p class="src" style="margin-top:14px">${esc(t('DB.UI.optional_source'))}</p><div class="actions" style="margin-top:6px">${links}</div>` : ''}</div>
+      ${typeof S.openRec === 'string' && recs.includes(S.openRec) ? recordHTML(S.openRec) : ''}</section>`;
+}
+function screen2() {
+  const f = fx(), c = f.primaryCase, C = caseOf(f), d = draft(), dt = f.decisionTime;
+  const chosen = c === 'S05' ? `${esc(t(f.actualDecisionId))}<span class="meta">${esc(t('DB.F.PRE.2.body'))}</span>` : esc(t(f.actualDecisionId));
+  const reasons = C.reasonIds.map(id => `<label class="opt${d.reason === id ? ' sel' : ''}"><input type="radio" name="reason" id="r-${id.replace(/\./g, '-')}" value="${id}"${d.reason === id ? ' checked' : ''}><span>${esc(t(id))}</span></label>`).join('');
+  let h = `<div class="headrow"><div><p class="eyebrow">${esc(t('DB.UI.p2'))}</p><h1>${esc(t('DB.' + c + '.title'))}</h1></div>
+      <p class="meta">${esc(day(dt.day))} · ${esc(time(dt.time))}</p></div>
+    <div class="replay">${knewThen(f)}
+      <section class="col"><p class="label">${esc(t('DB.UI.actual'))}</p><div class="decision">
+        <div class="chosen"><strong>${chosen}</strong><span class="meta">${esc(t('DB.UI.actual_choice'))}</span></div>
+        <fieldset><legend>${esc(t('DB.' + c + '.question'))}</legend>${reasons}</fieldset>
+        <textarea id="note-${f.id}" data-field="note" placeholder="${esc(t('DB.UI.reason_placeholder'))}" aria-label="${esc(t('DB.UI.optional'))}">${esc(d.note)}</textarea>
+        <div class="actions"><button type="button" class="btn primary" data-act="compare"${d.reason ? '' : ' disabled'}>${esc(t('DB.UI.compare'))}</button>
+          <button type="button" class="link" data-act="skip">${esc(t('DB.UI.skip'))}</button></div>
+        <p class="quiet">${esc(t('DB.UI.no_grade'))}</p></div></section></div>`;
+  if (d.revealed) h += reveal(f);
+  return h;
+}
+function reveal(f) {
+  const c = f.primaryCase, d = draft(), w = f.water;
+  let actual, other = '';
+  if (c === 'O02') {
+    actual = `<p class="what">${esc(t(f.actualDecisionId))}</p><p>${esc(t(f.actualResultId))}</p>`;
+    other = d.showModel ? `<div class="side model"><span class="tagline">${esc(t('DB.UI.alternative'))}</span><p class="what">${esc(t(f.alternativeDecisionId))}</p><p>${esc(t(f.alternativeResultId))}</p><p class="fine">${esc(t('DB.UI.alternative_note'))}</p></div>`
+      : `<div class="side model" style="justify-content:center"><button type="button" class="link" data-act="model">${esc(t('DB.UI.show_model'))}</button></div>`;
+  } else if (c === 'I04') {
+    actual = `<p class="what">${esc(t('DB.I04.wider'))} · ${esc(t('DB.UI.value_confirmed'))}</p><p>${esc(t('DB.I04.projection', { reserve: litres(w.deferredProjectionLitres) }))}</p><p>${esc(t('DB.UI.remaining'))}: ${esc(t(f.actualResultId))}</p>`;
+    other = `<div class="side model"><span class="tagline">${esc(t('DB.I04.normal'))} · ${esc(t('DB.UI.value_none'))}</span><p>${esc(t('DB.I04.projection', { reserve: litres(w.normalProjectionLitres) }))}</p><p>${esc(t(f.alternativeResultId))}</p><p class="fine">${esc(t('DB.UI.forecast_note'))}</p></div>`;
+  } else {
+    actual = `<p>${esc(t(f.actualResultId))}</p>`;
+    other = `<div class="side model" style="border-style:dotted"><p class="fine" style="font-size:16px">${esc(t('DB.UI.no_counterfactual'))}</p></div>`;
+  }
+  return `<section class="reveal" id="reveal"><p class="eyebrow">${esc(t(c === 'O02' ? 'DB.UI.actual_vs_model' : 'DB.UI.actual_result'))}</p>
+    <div class="compare"><div class="side actual"><span class="tagline">${esc(t('DB.UI.actual_result'))}</span>${actual}</div>${other}</div>
+    <div class="actions" style="margin-top:20px"><button type="button" class="link" data-act="insight" aria-expanded="${d.showInsight}">${esc(t(d.showInsight ? 'DB.UI.hide_insight' : 'DB.UI.show_insight'))}</button></div>
+    ${d.showInsight ? `<p class="insight">${esc(t('DB.' + c + '.insight'))}</p>` : ''}</section>`;
+}
+
+/* 03 · the relationship graph: node positions per history; edges from the fixture (solid: recorded, dashed: projection) */
+const LAYOUT = {
+  outer_reassign: { w: 1210, h: 460, at: { ref: [110, 110], report: [360, 110], open: [360, 340], noon: [610, 225], h2: [860, 110], sc: [860, 340], lock: [1100, 340] } },
+  inner_recovered_water: { w: 1210, h: 470, at: { hold: [110, 105], transit: [110, 345], forecast: [360, 225], normal: [660, 95], wider: [660, 355], chosen: [890, 355], clean: [1100, 225] } },
+  outer_prevention: { w: 1210, h: 300, at: { early: [200, 150], free: [605, 150], options: [1010, 150] } }
+};
+const NW = 200, NH = 70;
+const TYPE_COL = { evidence: 'var(--c-evidence)', decision: 'var(--c-decision)', work: 'var(--c-work)', constraint: 'var(--c-constraint)', forecast: 'var(--c-forecast)' };
+function glyph(type, x, y) {   // shape as well as colour, so the legend does not rely on colour alone
+  const c = TYPE_COL[type];
+  if (type === 'evidence') return `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="none" stroke="${c}" stroke-width="2"/>`;
+  if (type === 'decision') return `<path d="M${x},${y - 8} L${x + 8},${y} L${x},${y + 8} L${x - 8},${y} Z" fill="${c}"/>`;
+  if (type === 'work') return `<circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`;
+  if (type === 'constraint') return `<path d="M${x - 7},${y + 6} L${x},${y - 7} L${x + 7},${y + 6} Z" fill="none" stroke="${c}" stroke-width="2"/>`;
+  return `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="3 2"/>`;
+}
+function wrapLabel(s, max) {   // two lines at most; CJK breaks anywhere, Latin at spaces
+  if (s.length <= max) return [s];
+  if (/[\u4e00-\u9fff]/.test(s)) return [s.slice(0, max), s.slice(max)];
+  const words = s.split(' '); let a = '';
+  while (words.length && (a + ' ' + words[0]).trim().length <= max) a = (a + ' ' + words.shift()).trim();
+  return [a, words.join(' ')];
+}
+function nodeValues(f, n) {   // the figure on a projection node, and for the plan that does not meet the target, that it is not available
+  return n.value ? [n.value].concat(n.id === 'normal' ? [t('DB.UI.value_none')] : []) : [];
+}
+const nodeH = (lab, vals) => Math.max(NH, 34 + (lab.length + vals.length) * 20);
+function graph(f) {
+  const G = f.graph, P = LAYOUT[f.id];
+  const pos = id => P.at[id];
+  let s = `<svg class="graph" viewBox="0 0 ${P.w} ${P.h}" role="group" aria-label="${esc(t('DB.UI.p3'))}">
+    <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B5C4BE"/></marker></defs>`;
+  const lines = n => wrapLabel(t(n.label), S.lang === 'zh' ? 10 : 22), hOf = id => { const n = G.nodes.find(x => x.id === id); return nodeH(lines(n), nodeValues(f, n)); };
+  G.edges.forEach(e => {
+    const [x1, y1] = pos(e.from), [x2, y2] = pos(e.to);
+    const dx = x2 - x1, dy = y2 - y1, k = Math.min((NW / 2 + 6) / Math.abs(dx || 1e-9), (Math.max(hOf(e.from), hOf(e.to)) / 2 + 6) / Math.abs(dy || 1e-9));
+    const sx = x1 + dx * k, sy = y1 + dy * k, ex = x2 - dx * k, ey = y2 - dy * k;
+    s += `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#B5C4BE" stroke-width="1.8"${e.dashed ? ' stroke-dasharray="7 6"' : ''} marker-end="url(#arr)"/>`;
+    if (e.dashed) { const mx = (sx + ex) / 2, my = (sy + ey) / 2; s += `<rect x="${mx - 52}" y="${my - 13}" width="104" height="22" fill="#162425"/><text class="el" x="${mx}" y="${my + 3}" text-anchor="middle">${esc(t('DB.UI.legend_forecast'))}</text>`; }
+  });
+  G.nodes.forEach(n => {
+    const [x, y] = pos(n.id), lab = lines(n), vals = nodeValues(f, n), sel = S.sel === n.id, NHn = nodeH(lab, vals);
+    const dash = n.type === 'forecast' ? ' stroke-dasharray="5 4"' : '';
+    const ly = y - (lab.length + vals.length - 1) * 10 + 6;
+    s += `<g class="node${sel ? ' sel' : ''}" tabindex="0" role="button" aria-pressed="${sel}" data-node="${n.id}"><title>${esc(t(n.label))}</title>
+      <rect class="box" x="${x - NW / 2}" y="${y - NHn / 2}" width="${NW}" height="${NHn}" rx="${n.type === 'work' ? 14 : 3}" stroke="${TYPE_COL[n.type]}"${dash}/>
+      <rect class="focus" x="${x - NW / 2 - 5}" y="${y - NHn / 2 - 5}" width="${NW + 10}" height="${NHn + 10}" rx="6" stroke="none" fill="none"/>
+      ${glyph(n.type, x - NW / 2 + 16, y - NHn / 2 + 16)}
+      ${lab.map((l, i) => `<text class="nl" x="${x + 8}" y="${ly + i * 20}" text-anchor="middle">${esc(l)}</text>`).join('')}
+      ${vals.map((v, i) => `<text class="nv" x="${x + 8}" y="${ly + (lab.length + i) * 20}" text-anchor="middle">${esc(v)}</text>`).join('')}</g>`;
+  });
+  return s + `</svg>`;
+}
+const DETAIL = {
+  outer_reassign: { ref: () => recordHTML('EV_D23_H2_CRATE_REFERENCE'), report: () => recordHTML('EV_D24_SAM_CARGO_NOTE'), open: () => para('DB.O02.context'),
+    noon: () => para('DB.F.OUT.3.body', 'DB.UI.actual_choice'), h2: () => para('DB.O02.move_actual'), sc: () => para('DB.F.OUT.4.body'), lock: () => para('DB.F.OUT.5.body', null, 'DB.S04.insight') },
+  inner_recovered_water: { hold: () => para('DB.F.IN.2.body', 'DB.UI.actual_not_choice') + recordHTML('EV_SS_D24_GULL_CUT'), transit: () => para('DB.F.IN.3.body'),
+    forecast: () => paper(`<p>${esc(t('DB.I03.context'))}</p><p>${esc(t('DB.I03.forecast', { duration: dur(), time: time('16:00') }))}</p><p class="src">${esc(t('DB.I03.insight'))}</p>`),
+    normal: () => paper(`<p><b>${esc(t('DB.I04.projection', { reserve: litres(fx().water.normalProjectionLitres) }))}</b></p><p>${esc(t('DB.I04.infeasible'))}</p><p class="src">${esc(t('DB.UI.forecast_note'))}</p>`),
+    wider: () => paper(`<p><b>${esc(t('DB.I04.projection', { reserve: litres(fx().water.deferredProjectionLitres) }))}</b></p><p>${esc(t('DB.I04.target', { target: fx().water.targetLitres }))}</p><p class="src">${esc(t('DB.UI.forecast_note'))}</p>`),
+    chosen: () => para('DB.F.IN.4.body', 'DB.UI.actual_choice'), clean: () => para('DB.I04.deferred') },
+  outer_prevention: { early: () => para('DB.F.PRE.1.body') + para('DB.F.PRE.2.body'), free: () => para('DB.F.PRE.3.body'), options: () => para('DB.S05.context', null, 'DB.S05.insight') }
+};
+function paper(inner) { return `<div class="paper">${inner}</div>`; }
+function para(id, tagId, noteId) { return paper(`${tagId ? `<p class="label">${esc(t(tagId))}</p>` : ''}<p>${esc(t(id))}</p>${noteId ? `<p class="src">${esc(t(noteId))}</p>` : ''}`); }
+function screen3() {
+  const f = fx(), c = f.primaryCase, d = draft(), n = f.graph.nodes.find(x => x.id === S.sel);
+  const types = [...new Set(f.graph.nodes.map(x => x.type))];
+  const legend = types.map(ty => `<span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${glyph(ty, 11, 11)}</svg>${esc(t('DB.UI.legend_' + ty))}</span>`).join('')
+    + (f.graph.edges.some(e => e.dashed) ? `<span><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#B5C4BE" stroke-width="2" stroke-dasharray="6 5"/></svg>${esc(t('DB.UI.legend_forecast'))}</span>` : '');
+  return `<div class="headrow"><div><p class="eyebrow">${esc(t('DB.UI.p3'))}</p><h1>${esc(t('DB.UI.p3_intro'))}</h1></div></div>
+    <div class="graphwrap">${graph(f)}</div>
+    <div class="below"><div class="legend" aria-label="Legend">${legend}</div>
+      <div class="detail" aria-live="polite">${n ? `<p class="label">${esc(t(n.label))} · ${esc(t('DB.UI.legend_' + n.type))}</p>${DETAIL[f.id][n.id]()}` : `<p class="quiet">${esc(t('DB.UI.optional_source'))}</p>`}</div></div>
+    <p class="conclude">${esc(t('DB.' + c + '.link'))}</p>
+    <div class="thought"><label for="map-${f.id}">${esc(t(c === 'S05' ? 'DB.UI.map_prompt_alt' : 'DB.UI.map_prompt'))}</label>
+      <textarea id="map-${f.id}" data-field="mapNote" placeholder="${esc(t('DB.UI.reflect_placeholder'))}">${esc(d.mapNote)}</textarea></div>`;
+}
+function screen4() {
+  const f = fx(), d = draft(), k = f.transfer;
+  const pr = [1, 2, 3, 4, 5].map(i => { const id = 'DB.UI.principle' + i, on = d.principles.includes(id);
+    return `<label class="opt${on ? ' sel' : ''}"><input type="checkbox" id="pr-${f.id}-${i}" value="${id}"${on ? ' checked' : ''}><span>${esc(t(id))}</span></label>`; }).join('');
+  return `<div class="headrow"><div><p class="eyebrow">${esc(t('DB.UI.p4'))}</p><h1>${esc(t('DB.UI.p4_intro'))}</h1></div></div>
+    <div class="transfer">
+      <article class="paper"><h2>${esc(t('DB.UI.transfer_' + k + '_title'))}</h2><p>${esc(t('DB.UI.transfer_' + k + '_body'))}</p></article>
+      <div class="col"><label for="tr-${f.id}" style="font-family:var(--f-serif);font-size:21px;line-height:1.35">${esc(t('DB.UI.transfer_prompt_' + k))}</label>
+        <textarea id="tr-${f.id}" data-field="transfer" style="min-height:130px" placeholder="${esc(t('DB.UI.reflect_placeholder'))}">${esc(d.transfer)}</textarea>
+        <div class="principles"><button type="button" class="link" data-act="principles" aria-expanded="${d.openPrinciples}">${esc(t('DB.UI.principles'))}</button>
+          ${d.openPrinciples ? `<p class="quiet" style="margin:10px 0 6px">${esc(t('DB.UI.principle_intro'))}</p><fieldset>${pr}</fieldset>` : ''}</div>
+        <div class="actions"><button type="button" class="btn" data-act="copy">${esc(t('DB.UI.copy'))}</button><span class="status" id="copystatus" role="status"></span></div>
+        <p class="quiet">${esc(t('DB.UI.transfer_saved'))}</p>
+        <textarea id="copyfallback" hidden readonly aria-label="${esc(t('DB.UI.copy'))}"></textarea></div></div>`;
+}
+function entry() {
+  return `<div class="centre"><p class="eyebrow">${esc(t('DB.UI.subtitle'))}</p><h1>${esc(t('DB.UI.title'))}</h1>
+    ${wakeSVG()}<p class="lede" style="font-size:19px">${esc(t('DB.UI.intro'))}</p><p class="lede">${esc(t('DB.UI.scope'))}</p>
+    <div class="actions" style="margin-top:8px"><button type="button" class="btn primary" data-go="p1">${esc(t('DB.UI.start'))}</button><button type="button" class="btn" data-go="cover">${esc(t('DB.UI.later'))}</button></div>
+    <p class="boundary">${esc(t('DB.UI.no_grade'))}</p></div>`;
+}
+function cover() {   // a neutral stand-in for the Voyage Review this debrief is entered from (the mockup has no game behind it)
+  return `<div class="centre"><p class="eyebrow">${esc(t('DB.UI.exit'))}</p><p class="lede">${esc(t('DB.UI.scope'))}</p>
+    <div class="actions"><button type="button" class="btn primary" data-go="entry">${esc(t('DB.UI.entry'))}</button></div></div>`;
+}
+function closing() {
+  const f = fx();
+  return `<div class="centre"><p class="eyebrow">${esc(t('DB.UI.subtitle'))}</p><h1>${esc(t('DB.UI.finish_title'))}</h1>${wakeSVG()}
+    <p class="lede" style="font-size:19px">${esc(t('DB.UI.finish_body'))}</p>
+    ${f.photoIds && f.photoIds.length ? '' : ''}
+    <div class="actions"><button type="button" class="btn" data-go="cover">${esc(t('DB.UI.exit'))}</button></div>
+    <p class="boundary">${esc(t('DB.UI.finish_note'))}</p></div>`;
+}
+function wakeSVG() {   // the ship's wake: a quiet mark, not a measure of anything
+  return `<svg class="wake" viewBox="0 0 560 70" aria-hidden="true"><path d="M8,40 C120,12 220,62 330,34 S500,24 540,30" fill="none" stroke="#CBB68B" stroke-width="2"/><path d="M8,48 C120,22 220,70 330,42 S500,32 540,38" fill="none" stroke="#536563" stroke-width="1.2" stroke-dasharray="5 7"/><path d="M536,22 l14,8 l-14,8 z" fill="#CBB68B"/></svg>`;
+}
+
+/* ── shell: header pager, footer, rendering ─────────────────────────────────────────────────────── */
+const ORDER = ['p1', 'p2', 'p3', 'p4'];
+function render(focus) {
+  document.documentElement.lang = S.lang === 'zh' ? 'zh-CN' : 'en';
+  document.querySelectorAll('[data-s]').forEach(n => { n.textContent = t(n.dataset.s); });
+  document.getElementById('fixtures').setAttribute('aria-label', t('DB.UI.demo_label'));
+  document.getElementById('fixtures').innerHTML = FIX.map(f => `<button type="button" data-fx="${f.id}" aria-pressed="${S.fx === f.id}">${esc(t(f.label))}</button>`).join('');
+  document.querySelectorAll('#langs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === S.lang)));
+  const i = ORDER.indexOf(S.screen);
+  document.getElementById('pager').innerHTML = i < 0 ? '' : `<span>${esc(t('DB.UI.page', { page: i + 1 }))}</span><span class="dots">${ORDER.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span>`;
+  const view = { entry, cover, close: closing, p1: screen1, p2: screen2, p3: screen3, p4: screen4 }[S.screen];
+  const pane = document.getElementById('pane');
+  pane.innerHTML = `<div class="wrap">${view()}</div>`;
+  const foot = document.getElementById('foot');
+  if (i < 0) foot.innerHTML = `<span></span><span class="mid">${esc(t('DB.UI.title'))}</span><span></span>`;
+  else foot.innerHTML = `<button type="button" class="btn" data-go="${i ? ORDER[i - 1] : 'entry'}">← ${esc(t('DB.UI.back'))}</button>
+      <span class="mid">${esc(t('DB.UI.' + ORDER[i]))}</span>
+      ${i < 3 ? `<button type="button" class="btn primary" data-go="${ORDER[i + 1]}">${esc(t('DB.UI.next'))} →</button>` : `<button type="button" class="btn primary" data-go="close">${esc(t('DB.UI.finish'))}</button>`}`;
+  if (focus) { pane.scrollTop = 0; const h = pane.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+}
+function go(screen) { S.screen = screen; S.openRec = null; S.sel = null; render(true); }
+
+function copyText() {
+  const f = fx(), d = draft(), c = f.primaryCase, lines = [t('DB.UI.title') + ' · ' + t(f.label), ''];
+  lines.push(t('DB.' + c + '.question'), d.reason ? '— ' + t(d.reason) : '—'); if (d.note.trim()) lines.push(d.note.trim());
+  lines.push('', t(c === 'S05' ? 'DB.UI.map_prompt_alt' : 'DB.UI.map_prompt'), d.mapNote.trim() || '—');
+  lines.push('', t('DB.UI.transfer_' + f.transfer + '_title'), t('DB.UI.transfer_prompt_' + f.transfer), d.transfer.trim() || '—');
+  if (d.principles.length) lines.push('', t('DB.UI.principles'), ...d.principles.map(p => '· ' + t(p)));
+  return lines.join('\n');
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button, [data-node]'); if (!b) return;
+  if (b.dataset.fx) { S.fx = b.dataset.fx; S.openRec = null; S.sel = null; render(false); return; }
+  if (b.dataset.lang) { S.lang = b.dataset.lang; render(false); return; }
+  if (b.dataset.go) { go(b.dataset.go); return; }
+  if (b.dataset.rec != null) { const i = Number(b.dataset.rec); S.openRec = S.openRec === i ? null : i; render(false); const r = document.getElementById('recslot'); if (S.openRec != null && r) r.scrollIntoView({ block: 'nearest' }); return; }
+  if (b.dataset.rec2) { S.openRec = S.openRec === b.dataset.rec2 ? null : b.dataset.rec2; render(false); return; }
+  if (b.dataset.node) { S.sel = S.sel === b.dataset.node ? null : b.dataset.node; render(false); const g = document.querySelector(`[data-node="${S.sel}"]`); if (g) g.focus({ preventScroll: true }); return; }
+  const d = draft();
+  switch (b.dataset.act) {
+    case 'compare': case 'skip': if (b.dataset.act === 'skip') d.reason = null; d.revealed = true; render(false); { const r = document.getElementById('reveal'); if (r) r.scrollIntoView({ block: 'start' }); } break;
+    case 'model': d.showModel = true; render(false); break;
+    case 'insight': d.showInsight = !d.showInsight; render(false); break;
+    case 'principles': d.openPrinciples = !d.openPrinciples; render(false); break;
+    case 'copy': {
+      const text = copyText(), st = document.getElementById('copystatus');
+      const fail = () => { st.textContent = t('DB.UI.copy_fail'); const ta = document.getElementById('copyfallback'); ta.hidden = false; ta.value = text; ta.focus(); ta.select(); };
+      try { navigator.clipboard.writeText(text).then(() => { st.textContent = t('DB.UI.copied'); }, fail); } catch (x) { fail(); }
+      break; }
+  }
+});
+document.addEventListener('keydown', e => { const n = e.target.closest && e.target.closest('[data-node]'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); n.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+document.addEventListener('change', e => {
+  const d = draft();
+  if (e.target.name === 'reason') { d.reason = e.target.value; render(false); const sel = document.querySelector(`input[value="${d.reason}"]`); if (sel) sel.focus(); }
+  if (e.target.type === 'checkbox') { const v = e.target.value; d.principles = e.target.checked ? [...new Set(d.principles.concat(v))] : d.principles.filter(x => x !== v); render(false); const c = document.querySelector(`input[value="${v}"]`); if (c) c.focus(); }
+});
+document.addEventListener('input', e => { const f = e.target.dataset && e.target.dataset.field; if (f) draft()[f] = e.target.value; });
+
+Promise.all(['strings', 'fixtures', 'records'].map(n => fetch('data/' + n + '.json').then(r => r.json()))).then(([s, f, r]) => {
+  STR = s.strings; CASES = Object.fromEntries(s.cases.map(c => [c.id, c])); FIX = f.fixtures; REC = r;
+  // optional start view for review links: #<a|b|c>-<screen>-<en|zh>, e.g. #b-p2-zh (a, b, c = the three histories in order)
+  const h = (location.hash || '').slice(1), m = /^([abc])?-?(entry|cover|p1|p2|p3|p4|close)?-?(en|zh)?$/.exec(h) || [];
+  S.fx = m[1] ? FIX['abc'.indexOf(m[1])].id : FIX[0].id; S.screen = m[2] || 'entry'; S.lang = m[3] || (/^zh/.test(navigator.language || '') ? 'zh' : 'en');
+  render(false);
+}).catch(err => { document.getElementById('pane').innerHTML = '<div class="wrap"><p>Could not load the mockup data (data/*.json): ' + esc(err.message) + '</p></div>'; });
+</script>
