@@ -1,0 +1,2611 @@
+{
+ "version": "1.2-reconciled",
+ "status": "Reconciled 2026-12-08: V1.1 baseline + Gemini V2 style where V1.1 made no targeted change + corrections + V0.2 addendum (not owner-approved)",
+ "source_basis": [
+  "Inner V1.4 handoff original ZIP, Integration Contract §§3–6A, DECISIONS_CN, runtime config and EN/CN scripts",
+  "Outer V3.3 bundled Integration Contract §§1–5 and reachability matrix Step3",
+  "December 1 no-shared-quota amendment; December 8 Claire per-scope ledger amendment and W0 separation"
+ ],
+ "strings": {
+  "DB.UI.title": {
+   "en": "The Wake of Your Decisions",
+   "zh": "航迹与回望",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.subtitle": {
+   "en": "Day 25 · Captain’s reflection",
+   "zh": "第 25 天 · 船长复盘",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.intro": {
+   "en": "Look back at what shaped the voyage so far—and consider what you might handle differently next time.",
+   "zh": "回看哪些决定塑造了这段航程，也想想下一次你会怎样权衡。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.scope": {
+   "en": "The voyage is still underway. This review covers only the decisions made so far.",
+   "zh": "航程仍在继续，本次复盘只回顾截至目前的决定。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.entry": {
+   "en": "Review your voyage",
+   "zh": "复盘这段航程",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.later": {
+   "en": "Not now",
+   "zh": "稍后再看",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.start": {
+   "en": "Start reflection",
+   "zh": "开始复盘",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.p1": {
+   "en": "Your voyage",
+   "zh": "航程回溯",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.p2": {
+   "en": "A decision worth revisiting",
+   "zh": "值得重看的决定",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.p3": {
+   "en": "How decisions connect",
+   "zh": "决定如何相互牵动",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.p4": {
+   "en": "Beyond the ship",
+   "zh": "走出航海情境",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.p1_intro": {
+   "en": "Trace the moments that narrowed—or opened—your later choices.",
+   "zh": "看看哪些节点改变了后面的选择空间。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.p2_intro": {
+   "en": "Step back to the moment just before you made this call.",
+   "zh": "回到你作出这个决定之前。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.p3_intro": {
+   "en": "See what changed, what remained unfinished, and how that shaped the next decision.",
+   "zh": "看看什么发生了变化，什么还没完成，以及它们如何影响下一次决定。",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.p4_intro": {
+   "en": "Apply the same lens to a different kind of decision.",
+   "zh": "换一个场景，试试同样的思考方式。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.day": {
+   "en": "Day {{day}}",
+   "zh": "第 {{day}} 天",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.time": {
+   "en": "{{time}} ST",
+   "zh": "船时 {{time}}",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.page": {
+   "en": "{{page}} of 4",
+   "zh": "第 {{page}} / 4 页",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.route_outer": {
+   "en": "Outer Pelagic",
+   "zh": "Outer Pelagic 外海航线",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.route_inner": {
+   "en": "Sherrard Sound",
+   "zh": "Sherrard Sound 内海航线",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.then": {
+   "en": "What you knew then",
+   "zh": "当时掌握的信息",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.later_known": {
+   "en": "What you learned later",
+   "zh": "后来才知道的信息",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.actual": {
+   "en": "Your actual decision",
+   "zh": "你的实际决定",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.actual_result": {
+   "en": "What happened next",
+   "zh": "随后的结果",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.alternative": {
+   "en": "What the other option could have led to",
+   "zh": "另一种选择可能带来的结果",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.alternative_note": {
+   "en": "These are possible immediate work outcomes under the game rules, not the final voyage result.",
+   "zh": "这是根据游戏规则推演的直接工作结果，并非最终航程结局。",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.remaining": {
+   "en": "Still open",
+   "zh": "仍未解决",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.available": {
+   "en": "Available to you",
+   "zh": "当时可获得",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.opened": {
+   "en": "Opened by you",
+   "zh": "你主动查阅过",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.not_opened": {
+   "en": "Not opened",
+   "zh": "你未主动打开",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.delivered": {
+   "en": "Reported to you",
+   "zh": "已向你报告",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.unknown": {
+   "en": "Not established by the record",
+   "zh": "现有记录无法确认",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.details": {
+   "en": "View record",
+   "zh": "查看记录",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.hide_details": {
+   "en": "Hide record",
+   "zh": "收起记录",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.more": {
+   "en": "More context",
+   "zh": "展开背景",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.less": {
+   "en": "Less context",
+   "zh": "收起背景",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.compare": {
+   "en": "Examine the trade-off",
+   "zh": "对照取舍",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.show_insight": {
+   "en": "See the connection",
+   "zh": "查看其中联系",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.hide_insight": {
+   "en": "Hide note",
+   "zh": "收起说明",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.why": {
+   "en": "What mattered most to you at the time?",
+   "zh": "当时你最看重什么？",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.other": {
+   "en": "Another reason",
+   "zh": "其他原因",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.unsure": {
+   "en": "Not sure / don’t remember",
+   "zh": "不确定 / 记不清了",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.reason_placeholder": {
+   "en": "Add a note, if you like…",
+   "zh": "如果愿意，可以补充几句……",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.skip": {
+   "en": "Skip",
+   "zh": "跳过此题",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.back": {
+   "en": "Back",
+   "zh": "返回",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.next": {
+   "en": "Continue",
+   "zh": "继续",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.exit": {
+   "en": "Return to voyage review",
+   "zh": "返回航程回顾",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.optional": {
+   "en": "Optional",
+   "zh": "可选",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.source": {
+   "en": "Source: {{source}}",
+   "zh": "来源：{{source}}",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.no_counterfactual": {
+   "en": "The record does not show how another choice would have played out.",
+   "zh": "现有记录不足以确定另一种选择会带来什么结果。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.no_case": {
+   "en": "There isn’t enough in the log to reconstruct this decision reliably. Let’s look at the ones we can verify.",
+   "zh": "现有记录不足以可靠还原这个决定，我们先看其他有据可查的节点。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.no_link": {
+   "en": "Not enough recorded evidence to establish a causal link.",
+   "zh": "现有记录不足以确认因果联系。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.no_records": {
+   "en": "No additional records available.",
+   "zh": "暂无其他记录可查。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.no_grade": {
+   "en": "This is a reflection, not a test—there is no score.",
+   "zh": "这是一次反思，不是测验，不设分数。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.legend_evidence": {
+   "en": "Information",
+   "zh": "信息",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.legend_decision": {
+   "en": "Decision",
+   "zh": "决定",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.legend_work": {
+   "en": "Work outcome",
+   "zh": "工作结果",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.legend_constraint": {
+   "en": "Constraint / open obligation",
+   "zh": "约束 / 待办事项",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.legend_forecast": {
+   "en": "Projection",
+   "zh": "预测",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.map_prompt": {
+   "en": "Which connection was hardest to see coming?",
+   "zh": "哪一层联系最难提前预见？",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.map_prompt_alt": {
+   "en": "What did that earlier decision make possible later?",
+   "zh": "那个较早的决定，为后来留出了什么空间？",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.reflect_prompt": {
+   "en": "What would you check, prioritize, or rethink?",
+   "zh": "你会先核查什么、优先保住什么，或重新考虑什么？",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.reflect_placeholder": {
+   "en": "Jot down a few thoughts…",
+   "zh": "写下几句想法……",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.principles": {
+   "en": "What’s worth carrying forward?",
+   "zh": "哪些做法值得带到下一次？",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.principle_intro": {
+   "en": "Choose any that feel useful to you.",
+   "zh": "勾选对你有用的条目即可。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.principle1": {
+   "en": "Set a baseline before conditions change.",
+   "zh": "在条件变化前，先建立可对照的基准。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.principle2": {
+   "en": "Keep observations, estimates, and unknowns separate.",
+   "zh": "把实测、估算和未知分开看。",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.principle3": {
+   "en": "Check what each decision leaves unresolved.",
+   "zh": "每次决定后，都看清它还留下了什么未完成事项。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.principle4": {
+   "en": "Reassess when key evidence or assumptions shift.",
+   "zh": "当关键证据或前提变化时，及时重新评估计划。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.principle5": {
+   "en": "Weigh future work and commitments before allocating people.",
+   "zh": "安排人手前，把后续工作和已作出的承诺一并考虑进去。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.copy": {
+   "en": "Copy reflection",
+   "zh": "复制复盘内容",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.copied": {
+   "en": "Copied",
+   "zh": "已复制",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.copy_fail": {
+   "en": "Couldn’t copy automatically—select and copy the text directly.",
+   "zh": "未能自动复制，请选中文字手动复制。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.finish": {
+   "en": "Finish reflection",
+   "zh": "结束复盘",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.finish_title": {
+   "en": "The wake continues",
+   "zh": "航迹仍在延伸",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.finish_body": {
+   "en": "The decisions you’ve made have shaped the next leg of the voyage. The rest is still ahead.",
+   "zh": "你作出的决定已经影响了下一段航程，剩下的路仍在前方。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.finish_note": {
+   "en": "End of the playable prototype · The voyage resumes on Day 26.",
+   "zh": "试玩原型到此告一段落 · 航程将在第 26 天继续。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.photo_title": {
+   "en": "Moments from your voyage",
+   "zh": "航程留影",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.photo_empty": {
+   "en": "No photographs were taken on this voyage.",
+   "zh": "这段航程没有拍摄照片。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.demo_label": {
+   "en": "Illustrative voyage · mockup only",
+   "zh": "示例航程 · 仅供演示",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.demo_outer": {
+   "en": "Outer · revised plan",
+   "zh": "外海 · 调整计划",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.demo_inner": {
+   "en": "Inner · overnight holding",
+   "zh": "内海 · 跨夜待航",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.demo_prevent": {
+   "en": "Outer · early maintenance",
+   "zh": "外海 · 提前完工",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.demo_config": {
+   "en": "Illustrative scenario for preview only; not a final voyage outcome.",
+   "zh": "仅作预设情境演示，不代表最终航程结果。",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.forecast_note": {
+   "en": "Projected reserve—not water measured on arrival.",
+   "zh": "这是预计余量，不是抵港时的实测存量。",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.optional_source": {
+   "en": "Revisit the original record if you’d like.",
+   "zh": "如果想核对细节，可以回看原始记录。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.transfer_specialist_title": {
+   "en": "Two days before launch",
+   "zh": "产品发布前两天",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.transfer_specialist_body": {
+   "en": "Your only technical specialist is working on an integration fix when a new QC report flags a possible safety defect elsewhere. The evidence is incomplete, and delaying either task carries real cost.",
+   "zh": "你唯一的技术专家正在处理系统集成问题，这时一份新质检报告提示另一处可能存在安全隐患。证据还不完整，推迟哪一边都有代价。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.transfer_wait_title": {
+   "en": "When a delivery slips",
+   "zh": "交付计划生变",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.transfer_wait_body": {
+   "en": "A supplier cannot confirm a critical shipment. A delay may leave your team short of resources. Postponing a nonessential preparation task could free up resources, but that work would still need to be done.",
+   "zh": "供应商无法确认一批关键物资的交付时间。延误可能让团队的资源吃紧。推迟一项非必要的准备工作可以腾出资源，但之后仍要补做。",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.transfer_info_title": {
+   "en": "Two reports, one decision",
+   "zh": "两份报告，一个决定",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.transfer_info_body": {
+   "en": "Your team has an older status report and a newer update from another department. They may describe the same work under different labels. You need to decide what is solid enough to rely on before committing resources.",
+   "zh": "团队收到一份较早的状态报告和另一部门发来的新更新。它们可能指向同一项工作，只是叫法不同。在投入资源前，你需要先判断哪些信息足够可靠。",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.transfer_prompt_specialist": {
+   "en": "What would justify moving your specialist to the new issue, given the work that would be left unfinished?",
+   "zh": "考虑到原任务可能无法完成，什么情况会让你决定调派技术专家？",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.transfer_prompt_wait": {
+   "en": "If the delivery is delayed, which other plans would you review, and why?",
+   "zh": "如果交付延误，你会重新检查哪些计划？为什么？",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.transfer_prompt_info": {
+   "en": "What would you need to verify before making a commitment?",
+   "zh": "在作出承诺之前，你需要先核实什么？",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S01.title": {
+   "en": "One specialist, competing demands",
+   "zh": "一位技师，多项工作",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S01.context": {
+   "en": "More than one job needed the same specialist. Assigning him to one meant leaving the other open.",
+   "zh": "当时不止一项工作需要同一位专业船员。将他派去其中一项，另一项就只能暂时空着。",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S01.question": {
+   "en": "What made one job take priority for you in that moment?",
+   "zh": "那一刻，是什么让你将其中一项排在前面？",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S01.insight": {
+   "en": "Picking a priority doesn’t make the other need disappear—a workable plan still has to account for what stays open.",
+   "zh": "确定先后并不会消除另一项需求；稳妥的安排还需要考虑留下来的工作。",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S01.link": {
+   "en": "Limited specialist time → priority assignment → unfinished work.",
+   "zh": "有限的专业人力 → 优先派工 → 未完成的工作。",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S01.reason1": {
+   "en": "How serious the problem could become.",
+   "zh": "问题一旦恶化可能带来的后果。",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S01.reason2": {
+   "en": "Urgency and how much time was left.",
+   "zh": "紧迫程度和剩余时间。",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S01.reason3": {
+   "en": "Whether the specialist could actually finish the job.",
+   "zh": "这位专家能否真正完成该项工作。",
+   "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S01.actual": {
+   "en": "You assigned {{actor}} to {{task}}.",
+   "zh": "你派 {{actor}} 去处理 {{task}}。",
+   "when": "Confirmed assignment",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S01.remaining": {
+   "en": "{{task}} was still unfinished at {{time}}.",
+   "zh": "截至 {{time}}，{{task}} 仍未完成。",
+   "when": "Actual remaining stage, not inferred from assignment",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S02.title": {
+   "en": "Do the work, or learn more first?",
+   "zh": "先动手，还是先摸清情况？",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S02.context": {
+   "en": "Gathering information and getting work done drew from the same crew and the same clock.",
+   "zh": "收集信息和执行工作，争的是同一批人手、同一段时间。",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S02.question": {
+   "en": "Which information felt worth spending a crew member’s shift to get?",
+   "zh": "哪些信息让你觉得值得投入一位船员的整个班次去查？",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S02.insight": {
+   "en": "Information can help you decide what to do next, confirm a plan, or reveal a need to change it. Gathering it may mean postponing other work.",
+   "zh": "信息可以帮助你决定下一步、确认原计划，或发现需要调整的地方。但收集信息也可能意味着推迟其他工作。",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S02.link": {
+   "en": "Assignment → new information or deferred work → later decision context.",
+   "zh": "派工 → 获得信息或延后工作 → 后续决策局面。",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S02.reason1": {
+   "en": "Information that could change a later decision.",
+   "zh": "可能改变后续决定的信息。",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S02.reason2": {
+   "en": "Information to confirm whether a job was actually needed.",
+   "zh": "用来确认某项工作是否必要的信息。",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S02.reason3": {
+   "en": "I prioritized getting work done instead.",
+   "zh": "我当时更优先考虑先把工作做完。",
+   "when": "Actual board offered both information and execution work with meaningful crew competition.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.title": {
+   "en": "Unfinished work doesn’t reset overnight",
+   "zh": "未完成的工作会留到明天",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.context": {
+   "en": "Ending a shift does not remove unfinished work from the next day’s workload.",
+   "zh": "一天的工作结束后，未完成的任务仍会占用之后的时间和人手。",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S03.question": {
+   "en": "When you set that plan, how far ahead were you thinking about tomorrow’s board?",
+   "zh": "当时作安排时，你在多大程度上考虑了第二天的任务？",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.insight": {
+   "en": "Deferring work isn’t automatically a mistake—it’s simply a claim you’re placing on tomorrow’s crew and time.",
+   "zh": "把工作往后放未必是错的，只是提前占用了明天的人手和时间。",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.link": {
+   "en": "Unfinished stage → carried obligation → next day’s workload.",
+   "zh": "未完阶段 → 跨日遗留 → 次日人力需求。",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.reason1": {
+   "en": "I knew the task would carry over.",
+   "zh": "我预料到这项任务会延续到明天。",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.reason2": {
+   "en": "I expected we’d have enough capacity tomorrow.",
+   "zh": "我预计明天人手转得开。",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S03.reason3": {
+   "en": "I focused on what needed to be done that day.",
+   "zh": "我主要考虑的是当天需要完成的工作。",
+   "when": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S03.remaining": {
+   "en": "{{task}} carried into Day {{day}} with {{stage}} still open.",
+   "zh": "{{task}} 延续至第 {{day}} 天，{{stage}} 仍未完成。",
+   "when": "Actual transition record",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S04.title": {
+   "en": "When earlier choices narrow the board",
+   "zh": "先前的安排收窄了今天的选择",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S04.context": {
+   "en": "The maintenance deadline had arrived, so Marek had to work on one of the remaining technical jobs.",
+   "zh": "维修期限已到，Marek 必须处理仍未完成的技术维修。",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S04.question": {
+   "en": "Which earlier decision or constraint did the most to put you here?",
+   "zh": "此前哪个决定或约束最直接地造成了现在的局面？",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S04.insight": {
+   "en": "Earlier decisions and work outcomes can limit what you are able to choose later.",
+   "zh": "之前的决定和工作结果可能限制之后的行动选择。",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S04.link": {
+   "en": "Earlier work → technical jobs still open at their deadline → mandatory assignment.",
+   "zh": "此前的工作安排 → 到期仍未完成的技术维修 → 强制派工。",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change); corrected no internal term “Core” (V0.2 review: no schema ids)"
+  },
+  "DB.S04.reason1": {
+   "en": "Another job had to come first.",
+   "zh": "当时有另一项工作必须先完成。",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S04.reason2": {
+   "en": "Working conditions shifted.",
+   "zh": "船上的工作条件发生了变化。",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S04.reason3": {
+   "en": "I chose to push the work back earlier.",
+   "zh": "之前主动选择把这项工作留到以后。",
+   "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S04.single": {
+   "en": "Marek was locked to {{task}}.",
+   "zh": "Marek 必须负责 {{task}}。",
+   "when": "LOCKED_SINGLE",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S04.dual": {
+   "en": "With both technical jobs still open, you had to choose which one Marek would take.",
+   "zh": "两项技术维修都仍未完成，你只能二选一先派 Marek 处理。",
+   "when": "LOCKED_DUAL_CHOOSE",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S05.title": {
+   "en": "What finishing early opened up",
+   "zh": "提前完工留出的余地",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S05.context": {
+   "en": "Both inherited technical jobs were signed off before Day 25, so Marek no longer had a mandatory assignment.",
+   "zh": "两项遗留技术维修在第 25 天前都已完成，因此 Marek 无需接受强制派工。",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "V1.1 targeted revision (kept); corrected Chinese spacing as in the game (第 N 天, 2 号货舱)"
+  },
+  "DB.S05.question": {
+   "en": "What did clearing that maintenance early make possible later?",
+   "zh": "提前把维修收尾，为后面的安排留出了什么可能？",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.S05.insight": {
+   "en": "One possible benefit of completing work early is retaining more options later, even if no incident occurs.",
+   "zh": "提前完成工作的一项潜在好处，是为之后保留更多选择，即使没有发生事故。",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.S05.link": {
+   "en": "Early sign-off → no mandatory lock → open assignment options.",
+   "zh": "提前签结 → 免于强制锁定 → 保留派工自由。",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S05.reason1": {
+   "en": "More flexibility with our only specialist.",
+   "zh": "能更灵活地调配船上唯一的专业技师。",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S05.reason2": {
+   "en": "Room to cover another real task.",
+   "zh": "能匀出人手去顾另一项实际工作。",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S05.reason3": {
+   "en": "Less unfinished work hanging over the board.",
+   "zh": "减少了需要一直跟进的未完成事项。",
+   "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O01.title": {
+   "en": "A mark that made change visible",
+   "zh": "让变化现形的一道标记",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O01.context": {
+   "en": "Sam marked crate H2-01’s starting position, giving later eyes something concrete to compare against.",
+   "zh": "Sam 提前标出了 H2-01 货箱的原位，后来再看时才有了明确的对照。",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O01.question": {
+   "en": "What made that later observation actually useful?",
+   "zh": "为什么后来那次观察真正派上了用场？",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.O01.insight": {
+   "en": "A baseline turns a hunch into an observable change—though it still doesn’t explain the cause or prove damage.",
+   "zh": "有了参照，变化才说得清；但它本身既解释不了原因，也证明不了仪器受损。",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O01.link": {
+   "en": "Verified baseline + later observation → evidence of change.",
+   "zh": "可靠参照 + 后续观察 → 变化证据。",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O01.reason1": {
+   "en": "It gave us an earlier mark to compare against.",
+   "zh": "有先前的标记可以对照。",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.O01.reason2": {
+   "en": "It showed a shift in position, without guessing at what’s inside.",
+   "zh": "它只确认了位置移动，没有臆断箱内状况。",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.O01.reason3": {
+   "en": "It gave me a concrete reason to look closer.",
+   "zh": "它为进一步核查提供了实据。",
+   "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.O02.title": {
+   "en": "Would you change the plan?",
+   "zh": "要不要中途改派？",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.O02.context": {
+   "en": "Sam reported that H2-01 had shifted slightly beyond his chalk mark. The support had not yet been secured with tools. The instruments inside had not been checked, and Marek was working on the sea-chest.",
+   "zh": "Sam 报告 H2-01 货箱略微偏离了粉笔标记。支架还未完成工具加固，箱内仪器尚未核实，Marek 正在维修海底门。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O02.question": {
+   "en": "What weighed most when you decided whether to redirect Marek?",
+   "zh": "决定是否改派 Marek 时，你最看重什么？",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.insight": {
+   "en": "Redirecting Marek can address one risk while leaving work unfinished elsewhere. Keeping the plan may also be reasonable. Consider what the new evidence justifies and what each option leaves open.",
+   "zh": "改派 Marek 可以处理一项风险，却可能留下另一项未完成的工作。维持原计划也可能合理。关键是新证据是否足以支持调整，以及各自会留下什么问题。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O02.link": {
+   "en": "Reported shift → noon reassessment → stage outcomes → later mandatory work (if any).",
+   "zh": "位移报告 → 午间重估 → 阶段结果 → 后续强制派工（如触发）。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.reason1": {
+   "en": "The new report changed how I read the cargo risk.",
+   "zh": "新报告改变了我对货物风险的判断。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.reason2": {
+   "en": "Deferring the remaining cooling-system check would leave work unfinished.",
+   "zh": "推迟剩余的冷却系统检查，会留下未完成的维修工作。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O02.reason3": {
+   "en": "What might happen if the support stayed loose.",
+   "zh": "支架继续松动可能带来的后果。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.reason4": {
+   "en": "How much was still uncertain in the report.",
+   "zh": "现有报告里仍有不少不确定因素。",
+   "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.keep": {
+   "en": "Keep Marek on the sea-chest.",
+   "zh": "让 Marek 继续完成海底门维护。",
+   "when": "Actual KEEP or eligible modelled alternative",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.move": {
+   "en": "Redirect Marek to Hold 2.",
+   "zh": "将 Marek 改派至 2 号货舱。",
+   "when": "Actual REASSIGN or eligible modelled alternative",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.keep_model": {
+   "en": "Sea-chest maintenance can wrap up; the Hold 2 support stays unsecured.",
+   "zh": "海底门维护可以收尾；2 号货舱支架仍未加固。",
+   "when": "Verified 1B immediate modelled alternative only",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.move_model": {
+   "en": "The cleaned filter stage holds; Hold 2 can be secured, leaving the cooling-flow check open.",
+   "zh": "已清好的滤网阶段保留；2 号货舱可以加固，但冷却水流检查仍待完成。",
+   "when": "Verified 1B immediate modelled alternative only",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.keep_actual": {
+   "en": "Sea-chest maintenance finished; Hold 2 stayed unsecured.",
+   "zh": "海底门维护已完成；2 号货舱支架仍未加固。",
+   "when": "Only actual recorded outcomes match",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O02.move_actual": {
+   "en": "Hold 2 was tool-secured; the cooling-flow check stayed open.",
+   "zh": "2 号货舱已完成工具加固；冷却水流检查仍未完成。",
+   "when": "Only actual recorded outcomes match",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O03.title": {
+   "en": "A change you only learned about later",
+   "zh": "后来才发现的变化",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O03.context": {
+   "en": "When you made the earlier decision, no movement had been reported. Marek only spotted the mismatch against the chalk mark during later work.",
+   "zh": "早先作决定时，你尚未收到货箱位移报告；直到 Marek 后来下舱工作，才发现货箱偏离了参照线。",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O03.question": {
+   "en": "Given what you knew at the time, would you change how you arranged checks or keep the original plan?",
+   "zh": "根据当时掌握的信息，你会调整检查安排，还是维持原计划？",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O03.insight": {
+   "en": "Something happening and knowing it happened are two different things—and spotting it late can’t tell you when it moved.",
+   "zh": "变化发生了，与我们是否知道它发生了，是两回事；事后才发现，也无法反推它究竟何时移动。",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O03.link": {
+   "en": "Earlier blind spot → later observation → updated decision context.",
+   "zh": "早先信息盲区 → 后来实际观察 → 新的决策局面。",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O03.reason1": {
+   "en": "Arrange a check near Hold 2 if crew time allows.",
+   "zh": "如果人手允许，安排一次货舱附近的检查。",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O03.reason2": {
+   "en": "Set a time to review the original reference.",
+   "zh": "安排合适的时间复查原有标记。",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O03.reason3": {
+   "en": "Keep crew on their other work, given the information available then.",
+   "zh": "根据当时的信息，继续让船员完成其他工作。",
+   "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.O04.title": {
+   "en": "A deadline isn’t an estimate",
+   "zh": "交付期限不等于到达估计",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.context": {
+   "en": "Northlight needs a realistic window to line up a receiving crew. A delivery deadline only says when you’re due—not when you’ll actually arrive.",
+   "zh": "研究站需要预计到达时间来排接船人手；交付期限只说明何时到期，说不清船究竟何时靠岸。",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.question": {
+   "en": "What makes an arrival estimate solid enough to share over the radio?",
+   "zh": "一份到达估计需要具备什么条件，才足以在电台里对外通报？",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.insight": {
+   "en": "Checking the passage doesn’t automatically yield a verified window—share what you actually have, limits included.",
+   "zh": "核对过航程，不等于就拿到了已核实的到港时间窗；沟通时应如实说明掌握的信息及其局限。",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.link": {
+   "en": "ETA on hand at the call → what receiving arrangements are viable.",
+   "zh": "通话时掌握的 ETA → 可行的接船协调安排。",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.reason1": {
+   "en": "An up-to-date check of distance and progress.",
+   "zh": "核对过最新的已走航程与进度。",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.reason2": {
+   "en": "Clear assumptions about remaining conditions.",
+   "zh": "对剩余航段条件与假设有明确依据。",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.O04.reason3": {
+   "en": "Being upfront about what’s still uncertain.",
+   "zh": "明确说明仍不确定的部分。",
+   "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.no_window": {
+   "en": "Passage reviewed, but no reliable arrival window was available at the call.",
+   "zh": "航程已核对，但通话时仍没有可靠的到港时间窗。",
+   "when": "Reviewed before call AND no valid window",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.not_done": {
+   "en": "The passage review wasn’t finished when the call went out.",
+   "zh": "通话时，航程核对尚未完成。",
+   "when": "Actual pending or absent review, distinguish details",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O04.verified": {
+   "en": "The logged arrival window at the call was {{window}}.",
+   "zh": "通话时记录在日志中的到港时间窗为 {{window}}。",
+   "when": "Valid approved window actually available; DEC-02 currently gated",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.title": {
+   "en": "Your promise becomes someone else’s schedule",
+   "zh": "你的承诺会成为他人的排班依据",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.context": {
+   "en": "Northlight has to pull staff off station work based on whatever timing the ship gives them.",
+   "zh": "Northlight 需要根据船上报出的时间，从站内抽调人手接船。",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.question": {
+   "en": "What did you consider before agreeing to a receiving arrangement?",
+   "zh": "同意这套接船安排前，你考虑了什么？",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.insight": {
+   "en": "Communication doesn’t just report risk—it creates obligations for both sides, which is why honesty about uncertainty and follow-up matters.",
+   "zh": "通联不只是通报风险，还会为双方带来新的义务；因此不确定性与后续跟进同样重要。",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.link": {
+   "en": "Information at the call → agreed arrangement → open commitments.",
+   "zh": "通话时的信息 → 达成的安排 → 已记录的承诺。",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.reason1": {
+   "en": "How reliable our numbers actually were.",
+   "zh": "我们掌握的数字到底有多可靠。",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.reason2": {
+   "en": "What the station would have to rearrange on their end.",
+   "zh": "研究站那边需要为此调动哪些人手。",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.reason3": {
+   "en": "Whether we could follow through on the callback.",
+   "zh": "我们后面能否按约定回电跟进。",
+   "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.commit": {
+   "en": "You agreed to {{commitment}} (currently {{status}}).",
+   "zh": "你同意了 {{commitment}}，当前状态：{{status}}。",
+   "when": "Only recorded commitment",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.O05.no_commit": {
+   "en": "Contact was made, with no follow-up commitment logged.",
+   "zh": "已建立通联，但未记录进一步承诺。",
+   "when": "Actual B2/C2 or equivalent no-commit outcome",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I01.title": {
+   "en": "Seeing the shore isn’t clearance",
+   "zh": "看见岸，不等于具备通航条件",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I01.context": {
+   "en": "A visible landmark helps confirm position, but passing Gull Cut also depends on current passage conditions and operational checks.",
+   "zh": "可见地标能帮你确认船位，但能否通过 Gull Cut，还要看眼下的通航条件与操作核查是否满足。",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I01.question": {
+   "en": "Which information helped establish whether passage was permitted?",
+   "zh": "哪些信息帮助你判断当时是否具备通航条件？",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I01.insight": {
+   "en": "Different facts support different claims—clear sightlines alone don’t establish that a passage is open.",
+   "zh": "不同证据支持不同结论；单凭肉眼看得见，说明不了水道已经具备通航条件。",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I01.link": {
+   "en": "Observation + passage conditions → lawful options.",
+   "zh": "现场观测 + 通航条件 → 合法选项。",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I01.reason1": {
+   "en": "Ship position and visible reference marks.",
+   "zh": "船位与可见的参照地标。",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I01.reason2": {
+   "en": "The latest passage conditions.",
+   "zh": "最新的通航条件。",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I01.reason3": {
+   "en": "Operational readiness and what was permitted.",
+   "zh": "船上准备状态与允许采取的行动。",
+   "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I02.title": {
+   "en": "Waiting shifts the picture",
+   "zh": "等待之后，局面可能改变",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I02.context": {
+   "en": "Holding outside Gull Cut kept the clock running. A later check could open new options, though waiting never guaranteed better conditions.",
+   "zh": "在 Gull Cut 外待航时，时间仍在推进。后续复核或许会打开新选项，但等待从来不保证条件会转好。",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I02.question": {
+   "en": "What new information would prompt you to review whether the ship could proceed?",
+   "zh": "什么新信息会让你重新评估船是否可以继续前进？",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I02.insight": {
+   "en": "Waiting still costs time, even when it’s the only safe call. Reassess on the latest valid facts—never assume the clock alone will fix it.",
+   "zh": "即使非等不可，等待同样会产生时间成本。每次复核都应依据最新有效信息，而不是寄望时间本身解决问题。",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I02.link": {
+   "en": "Holding interval → elapsed time → recheck → available actions.",
+   "zh": "实际待航 → 已耗时间 → 条件复核 → 可行行动。",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I02.reason1": {
+   "en": "A new report changing whether transit is open.",
+   "zh": "改变通航条件的新报告。",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I02.reason2": {
+   "en": "Tightening time or resource margins.",
+   "zh": "剩余时间或资源余量的变化。",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I02.reason3": {
+   "en": "The next scheduled check of conditions.",
+   "zh": "到了下一次计划复核的时间。",
+   "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I02.held": {
+   "en": "After the review, the ship remained in the holding area outside Gull Cut.",
+   "zh": "复核后，船仍在 Gull Cut 外的待航水域。",
+   "when": "Actual H0",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I02.resumed": {
+   "en": "Updated conditions opened the passage, and the ship cleared Gull Cut.",
+   "zh": "条件更新后允许通航，船随后通过了 Gull Cut。",
+   "when": "Actual X0 recorded after review",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I02.forced": {
+   "en": "Immediate transit wasn’t permitted; holding was the only safe option available.",
+   "zh": "当时无法立即通航，待航是唯一可采取的安全选项。",
+   "when": "Only when actual legal options establish this; no voluntary-choice claim",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I03.title": {
+   "en": "A delay can affect more than the schedule",
+   "zh": "延误影响的不只是航期",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I03.context": {
+   "en": "A delay can mean more time at sea. The updated forecast may change how much water and other resources the ship will need.",
+   "zh": "航程延误可能意味着在海上停留更久。新的航程预测可能改变淡水等资源的需求。",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I03.question": {
+   "en": "When a voyage is delayed, what other plans might need to be reviewed?",
+   "zh": "航程延误后，除了时间安排，还有哪些计划可能需要重新评估？",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I03.insight": {
+   "en": "When a plan’s assumptions change, related plans may need to change too. A schedule update can affect resources, unfinished work and commitments.",
+   "zh": "一个计划的前提发生变化，相关计划也可能需要调整。航期变化会影响资源、未完成的工作和已作出的承诺。",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I03.link": {
+   "en": "Transit delay → updated passage forecast → downstream resource plan.",
+   "zh": "实际延误 → 剩余航程预测更新 → 受影响的资源计划。",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I03.reason1": {
+   "en": "How much of our resources we may need, and how much will be left.",
+   "zh": "还需要多少资源，以及预计能剩下多少。",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I03.reason2": {
+   "en": "Remaining prep and maintenance schedules.",
+   "zh": "剩余工作与靠泊前准备安排。",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I03.reason3": {
+   "en": "Commitments or estimates already sent out.",
+   "zh": "已经对外沟通的信息与安排。",
+   "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I03.forecast": {
+   "en": "Remaining passage forecast logged at {{time}}: {{duration}}.",
+   "zh": "{{time}} 记录的剩余航程预测：{{duration}}。",
+   "when": "Actual forecast exists",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I03.unknown": {
+   "en": "No reliable remaining passage forecast was on hand yet.",
+   "zh": "当时尚未形成可靠的剩余航程预测。",
+   "when": "Forecast absent",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I04.title": {
+   "en": "Will we have enough water?",
+   "zh": "淡水还够用吗？",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.context": {
+   "en": "The crew checked whether the current water plan would leave enough in reserve at arrival. Postponing eligible cleaning could save water for the voyage, but the cleaning would still need to be done.",
+   "zh": "船员核对了原用水计划，看看抵港时预计能否留下足够的备用淡水。推迟符合条件的清洗工作可以节约用水，但之后仍需完成清洗。",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.question": {
+   "en": "What mattered most when you reviewed the water plan?",
+   "zh": "核对用水计划时，你最看重什么？",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.insight": {
+   "en": "A longer voyage can change how much water is needed. Deferring nonessential work can preserve resources, but it creates work for later. The estimates may change again if conditions change.",
+   "zh": "航程延长可能增加用水需求。推迟非必要工作可以保留资源，但工作仍要在之后完成。如果情况再变，预计用水也需要重新核对。",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.link": {
+   "en": "Updated voyage plan → expected water left → feasible plan → work completed or deferred.",
+   "zh": "航程预测更新 → 预计剩余淡水 → 可行安排 → 工作完成或延期。",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.reason1": {
+   "en": "Leaving enough water in reserve at arrival.",
+   "zh": "预计抵港时能留下足够的备用淡水。",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.reason2": {
+   "en": "Getting preparation work finished before arrival.",
+   "zh": "赶在靠岸前把准备工作收尾。",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I04.reason3": {
+   "en": "How reliable the crew’s estimate was.",
+   "zh": "船员给出的预计结果是否可靠。",
+   "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.normal": {
+   "en": "Keep the original water plan",
+   "zh": "维持原用水计划",
+   "when": "Applicable option",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.wider": {
+   "en": "Postpone spare-box cleaning",
+   "zh": "推迟备用周转箱清洗",
+   "when": "Eligible deferrable batch only",
+   "basis": "V1.1 targeted revision (kept); corrected the game’s term “spare boxes” (V1.1 §8: use descriptions already introduced in gameplay)"
+  },
+  "DB.I04.projection": {
+   "en": "Expected water left at arrival: {{reserve}} L",
+   "zh": "预计抵港时剩余淡水：{{reserve}} 升",
+   "when": "Actual computed projection",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.target": {
+   "en": "Water we aim to keep in reserve: {{target}} L",
+   "zh": "计划保留的备用淡水：{{target}} 升",
+   "when": "Actual configured target",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.infeasible": {
+   "en": "Expected reserve is below the target. This plan is not available under current conditions.",
+   "zh": "预计剩余淡水低于储备目标，按目前条件不可确认此方案。",
+   "when": "Computed infeasible",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.deferred": {
+   "en": "Cleaning remains pending; spare boxes aren’t ready for use yet.",
+   "zh": "该批清洗仍未完成，备用周转箱暂不可用。",
+   "when": "Actual deferred batch",
+   "basis": "V1.1 = Gemini V2; corrected the game’s term “spare boxes” (V1.1 §8: use descriptions already introduced in gameplay)"
+  },
+  "DB.I04.missing": {
+   "en": "The crew did not yet have enough verified information to confirm a water plan.",
+   "zh": "船员还没有足够的可靠信息来确认用水计划。",
+   "when": "Actual insufficient data",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.none_feasible": {
+   "en": "Neither plan was expected to leave enough water in reserve.",
+   "zh": "两种方案预计都无法达到淡水储备目标。",
+   "when": "Actual verified no feasible plan",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I04.no_confirm": {
+   "en": "No viable plan was confirmed at this point.",
+   "zh": "此时尚未确认可行方案。",
+   "when": "Actual absence of confirmation",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.title": {
+   "en": "Work done—records still open?",
+   "zh": "器材收好了，记录也同步了吗？",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.context": {
+   "en": "Stowing equipment and updating the formal ledger go together, but they aren’t the same job—and different crew members finish different parts of it.",
+   "zh": "整理器材和更新正式记录密切相关，但并不是同一件事；交给不同船员，留下的成果也各不相同。",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.question": {
+   "en": "When assigning this job, which outcome would help the next shift most?",
+   "zh": "安排这项工作时，哪种成果对下一班最有帮助？",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.insight": {
+   "en": "The same task can produce different kinds of useful results. Assign people for the result you need, and consider whether any follow-up will remain.",
+   "zh": "同一项任务可能产生不同类型的成果。根据实际需要安排人员，并考虑之后是否还有工作需要完成。",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I05.link": {
+   "en": "Assigned crew & scope → deck access / ledger status → follow-up work.",
+   "zh": "执行人与范围 → 取用状况 / 台账状态 → 后续收尾。",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.reason1": {
+   "en": "Equipment that’s easy to reach on deck.",
+   "zh": "甲板上实际取用顺手。",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.reason2": {
+   "en": "Accurate counts and locations in the formal ledger.",
+   "zh": "正式记录中的位置和数量准确对应。",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.reason3": {
+   "en": "Keeping another crew member free for a different job.",
+   "zh": "把另一位船员留给其他工作。",
+   "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I05.synced": {
+   "en": "The records match the equipment locations for the areas actually completed.",
+   "zh": "已整理区域的器材位置与记录一致。",
+   "when": "Actual per-scope ledger status",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I05.unsynced": {
+   "en": "The records still need updating for equipment that was moved.",
+   "zh": "已挪动器材的位置仍需更新到记录中。",
+   "when": "Actual unsynced changed scope",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.I05.o2": {
+   "en": "Supply Access Ledger Sync opened as an available task.",
+   "zh": "“物资取用记录核对”随之成为可选任务。",
+   "when": "Actual 25-O2 eligibility/board",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I06.title": {
+   "en": "Information has a shelf life",
+   "zh": "信息也有有效期",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.context": {
+   "en": "A local notice pinned an activity to a specific place and window. A newer broadcast can supersede it—and two local names only point to the same site if a record actually links them.",
+   "zh": "近岸通告说明了特定时间与地点的活动。新广播可能更新旧消息；两个当地名称是否指同一地点，也需要依据来确认。",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.question": {
+   "en": "How would you decide which notice is safe to rely on?",
+   "zh": "面对多份通告，你会怎样判断该以哪一份为准？",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.insight": {
+   "en": "Information only holds in context. A newer valid notice can replace an older one—provided it actually covers the same situation.",
+   "zh": "信息离不开时效与适用边界。新的有效通告可以取代旧通告，但前提是它指向的确实是同一片水域。",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.link": {
+   "en": "Received notice + timestamp + source check → usable picture.",
+   "zh": "实际接收 + 时间戳 + 来源核对 → 当前可用信息。",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.reason1": {
+   "en": "When it was issued and whether it’s still active.",
+   "zh": "发布时间，以及当前是否仍在有效期内。",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.reason2": {
+   "en": "Whether the locations and local names actually match.",
+   "zh": "位置与当地名称是否指同一地点。",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.reason3": {
+   "en": "The source—and what the notice actually proves.",
+   "zh": "消息来源，以及这份通告究竟能确认什么。",
+   "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I06.updated": {
+   "en": "Logged activity window shifted from {{old_time}} to {{new_time}}.",
+   "zh": "记录中的作业时段已由 {{old_time}} 更新为 {{new_time}}。",
+   "when": "Both notices actually received and matched",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.I06.expired": {
+   "en": "No longer active as of {{time}}.",
+   "zh": "截至 {{time}}，这份通告已过期。",
+   "when": "Actual validity expired",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.I06.alias": {
+   "en": "Onboard reference confirmed the two local names refer to the same site.",
+   "zh": "船上参考资料确认两个当地名称指向同一作业点。",
+   "when": "Actual source and alias reconciled",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.1.title": {
+   "en": "Day 23 · Sam sets a baseline",
+   "zh": "第 23 天 · Sam 建立参照",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.1.body": {
+   "en": "Sam inspected Hold 2 and marked H2-01’s position. You did not send Marek to the hold during the late-assignment window, leaving both technical jobs unfinished.",
+   "zh": "Sam 检查了 2 号货舱并标出 H2-01 的位置。你没有在临时派工窗口派 Marek 去货舱，两项技术维修仍未完成。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "V1.1 targeted revision (kept); corrected Chinese spacing as in the game (第 N 天, 2 号货舱)"
+  },
+  "DB.F.OUT.2.title": {
+   "en": "Day 24 · Morning dispatch",
+   "zh": "第 24 天 · 晨间派工",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.2.body": {
+   "en": "You assigned Marek to the sea-chest and sent Sam to log offshore swell.",
+   "zh": "你派 Marek 维护海底门，派 Sam 观测外海涌浪。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.3.title": {
+   "en": "Day 24 · 10:30 / 12:00",
+   "zh": "第 24 天 · 10:30 / 12:00",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.3.body": {
+   "en": "Sam reported H2-01 had shifted past the mark; at noon, you redirected Marek to Hold 2.",
+   "zh": "Sam 报告 H2-01 偏出标线；正午时你将 Marek 改派至 2 号货舱。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.4.title": {
+   "en": "Day 24 · Work settlement",
+   "zh": "第 24 天 · 下午结算",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.4.body": {
+   "en": "The filter stage signed off at 14:00 and Hold 2 was braced by 17:30. The cooling-flow check remained open.",
+   "zh": "14:00 滤网阶段签结，17:30 货舱支架加固完成；冷却水流检查仍待完成。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.5.title": {
+   "en": "Day 25 · Mandatory assignment",
+   "zh": "第 25 天 · 强制派工",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.OUT.5.body": {
+   "en": "Marek was locked to the remaining sea-chest work.",
+   "zh": "Marek 必须接手剩余的海底门维护。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.IN.1.title": {
+   "en": "Day 23 · Sherrard Sound",
+   "zh": "第 23 天 · 内海航线",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.IN.1.body": {
+   "en": "You chose the coastal route.",
+   "zh": "你选择了内海航线。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.F.IN.2.title": {
+   "en": "Day 24 · Holding at Gull Cut",
+   "zh": "第 24 天 · Gull Cut 待航",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.IN.2.body": {
+   "en": "Conditions did not permit transit, so the ship waited overnight outside Gull Cut.",
+   "zh": "当时不具备通航条件，船在 Gull Cut 外等待了一夜。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.F.IN.3.title": {
+   "en": "Day 25 · 07:30 review",
+   "zh": "第 25 天 · 07:30 复核",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.IN.3.body": {
+   "en": "Updated conditions permitted transit. The ship passed Gull Cut at 08:10 and reached the Cape Wren observation area at 08:55.",
+   "zh": "条件更新后允许通航，船于 08:10 通过 Gull Cut，08:55 抵达 Cape Wren 可观察水域。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.F.IN.4.title": {
+   "en": "Day 25 · Freshwater plan",
+   "zh": "第 25 天 · 淡水安排",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.IN.4.body": {
+   "en": "With the longer passage estimate, the original water plan fell short of the reserve target. You confirmed postponing the spare-box cleaning, leaving that work for later.",
+   "zh": "航程预测延长后，原用水计划预计无法达到储备目标。你确认推迟备用周转箱清洗，把这项工作留到之后。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "V1.1 targeted revision (kept); corrected the game’s term “spare boxes” (V1.1 §8: use descriptions already introduced in gameplay)"
+  },
+  "DB.F.PRE.1.title": {
+   "en": "Day 23 · Sea-chest signed off",
+   "zh": "第 23 天 · 海底门签结",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.PRE.1.body": {
+   "en": "Marek finished the sea-chest while Sam inspected Hold 2. You stayed with the original plan.",
+   "zh": "Marek 完成海底门维护，Sam 检查 2 号货舱，你维持了原计划。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.PRE.2.title": {
+   "en": "Day 24 · Hold 2 secured",
+   "zh": "第 24 天 · 2 号货舱加固",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.PRE.2.body": {
+   "en": "You assigned Marek to complete the structural bracing.",
+   "zh": "你派 Marek 完成了结构加固。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.PRE.3.title": {
+   "en": "Day 25 · Open morning board",
+   "zh": "第 25 天 · 上午派工自由",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.F.PRE.3.body": {
+   "en": "Both inherited technical jobs were completed before the deadline, so Marek was no longer required to take a mandatory maintenance assignment.",
+   "zh": "两项遗留技术维修都在期限前完成，因此 Marek 不再受到强制维修派工的限制。",
+   "when": "Mockup fixture only; never hardcode to live voyage",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.node_reference": {
+   "en": "Baseline marked",
+   "zh": "建立参照",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.node_open": {
+   "en": "Support not yet secured",
+   "zh": "支架尚未加固",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.node_observation": {
+   "en": "New observation",
+   "zh": "新观察",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_reassess": {
+   "en": "Noon reassessment",
+   "zh": "午间重估",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_secured": {
+   "en": "Hold 2 support secured",
+   "zh": "2 号货舱支架已加固",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept); corrected Chinese spacing as in the game (第 N 天, 2 号货舱)"
+  },
+  "DB.UI.node_cooling": {
+   "en": "Cooling check open",
+   "zh": "冷却检查待办",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_lock": {
+   "en": "Mandatory shift",
+   "zh": "强制派工",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_holding": {
+   "en": "Overnight hold",
+   "zh": "跨夜待航",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_recheck": {
+   "en": "Conditions updated",
+   "zh": "条件更新",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_transit": {
+   "en": "Passage cleared",
+   "zh": "实际通航",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_forecast": {
+   "en": "Longer time at sea",
+   "zh": "预计在海上停留更久",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.node_normal": {
+   "en": "Original plan",
+   "zh": "原用水计划",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.node_wider": {
+   "en": "More water in reserve",
+   "zh": "保留更多淡水",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.node_clean": {
+   "en": "Cleaning pending",
+   "zh": "清洗待办",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_early": {
+   "en": "Early sign-off",
+   "zh": "提前完工",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.node_free": {
+   "en": "No mandatory assignment",
+   "zh": "无需强制派工",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.node_choice": {
+   "en": "Options kept open",
+   "zh": "保留后续余地",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.value_none": {
+   "en": "Unavailable",
+   "zh": "不可用",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.value_unknown": {
+   "en": "Unknown",
+   "zh": "未知",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.value_pending": {
+   "en": "Pending",
+   "zh": "待完成",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.value_confirmed": {
+   "en": "Confirmed",
+   "zh": "已确认",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.value_closed": {
+   "en": "Completed",
+   "zh": "已完成",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.actual_not_choice": {
+   "en": "Required by conditions at the time",
+   "zh": "受当时条件所限",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.actual_choice": {
+   "en": "Your chosen option",
+   "zh": "你选择了这一项",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.show_model": {
+   "en": "See the other option",
+   "zh": "查看另一种选择",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.review_journal": {
+   "en": "Open Captain’s Journal",
+   "zh": "查看船长手记",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.forecast_hours": {
+   "en": "Remaining passage forecast: {{duration}}",
+   "zh": "剩余航程预测：{{duration}}",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.water_measured": {
+   "en": "Measured usable reserve: {{litres}} L at {{time}}",
+   "zh": "{{time}} 实测可用储量：{{litres}} 升",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.water_use": {
+   "en": "Expected daily use: {{litres}} L/day",
+   "zh": "预计日耗：{{litres}} 升/日",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.cleaning_use": {
+   "en": "Deferrable cleaning batch: {{litres}} L",
+   "zh": "可延期清洗批次：{{litres}} 升",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.UI.case_context": {
+   "en": "Context",
+   "zh": "当时情境",
+   "when": "Always",
+   "basis": "Gemini V2 style adopted (V1.1 had no targeted change)"
+  },
+  "DB.UI.actual_vs_model": {
+   "en": "What happened / What could have happened",
+   "zh": "实际结果 / 另一种可能",
+   "when": "Always",
+   "basis": "V1.1 targeted revision (kept)"
+  },
+  "DB.UI.transfer_saved": {
+   "en": "This reflection is yours to keep.",
+   "zh": "这份复盘归你自己留存。",
+   "when": "Always",
+   "basis": "V1.1 = Gemini V2"
+  },
+  "DB.S05.knew1": {
+   "en": "Sea-chest maintenance was already complete.",
+   "zh": "海底门维护此前已经完成。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): S05 pre-decision context (Day 24 09:00)"
+  },
+  "DB.S05.knew2": {
+   "en": "Hold 2 still needed its support secured with tools.",
+   "zh": "2 号货舱支架仍需用工具加固。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): S05 pre-decision context"
+  },
+  "DB.S05.knew3": {
+   "en": "Marek was available to take on the remaining work.",
+   "zh": "Marek 可以接手剩下的这项工作。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): S05 pre-decision context"
+  },
+  "DB.S05.question_then": {
+   "en": "What mattered most when you assigned Marek to the remaining Hold 2 work?",
+   "zh": "派 Marek 处理 2 号货舱剩下的工作时，你最看重什么？",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): S05 question asked before the outcome is shown (DB.S05.question refers to the later outcome)"
+  },
+  "DB.S05.rule": {
+   "en": "The general rule: technical work still open at its deadline must be assigned to Marek first. This voyage never reached that point.",
+   "zh": "一般规则：到期仍未完成的技术维修必须优先派给 Marek。这段航程没有走到这一步。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): S05 comparison: the rule only, not an invented adverse path"
+  },
+  "DB.UI.rule_compare": {
+   "en": "For comparison: the general rule",
+   "zh": "对照：一般规则",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): S05 comparison panel heading"
+  },
+  "DB.O02.deferred_note": {
+   "en": "The filter stage was finished and signed first. The cooling-flow check had not started, so it was postponed, not interrupted.",
+   "zh": "滤网阶段先完成并签结。冷却水流检查当时还没开始，因此是被推迟，而不是中途中断。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): O02: deferred remaining stage vs interrupted stage"
+  },
+  "DB.I04.plain_original": {
+   "en": "Original water plan: expected to leave less than the reserve target at arrival.",
+   "zh": "原用水计划：预计抵港时剩余淡水低于储备目标。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 default view (qualitative)"
+  },
+  "DB.I04.plain_postpone": {
+   "en": "Postponing the spare-box cleaning: expected to keep the reserve target.",
+   "zh": "推迟备用周转箱清洗：预计能守住储备目标。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 default view"
+  },
+  "DB.I04.plain_essential": {
+   "en": "Drinking, hygiene and safety use stay as planned.",
+   "zh": "饮用、卫生和安全用水照旧。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 default view; from NL_SS_D25_05_019"
+  },
+  "DB.I04.only_plan": {
+   "en": "Only one plan was workable under this forecast. You confirmed it.",
+   "zh": "按这次预测只有一种方案可行，你确认了它。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04: confirmation of the sole feasible plan, not a free choice"
+  },
+  "DB.UI.actual_confirmed": {
+   "en": "Confirmed: the only workable plan",
+   "zh": "已确认：唯一可行的方案",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 decision tag (instead of “Your chosen option”)"
+  },
+  "DB.UI.unavailable_compare": {
+   "en": "For comparison only: this plan was not available.",
+   "zh": "仅作对照：这一方案当时不可选。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 comparison panel heading"
+  },
+  "DB.UI.water_record": {
+   "en": "Water record (figures)",
+   "zh": "淡水记录（详细数据）",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 disclosure, closed by default"
+  },
+  "DB.UI.water_record_hide": {
+   "en": "Hide the figures",
+   "zh": "收起详细数据",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): I04 disclosure"
+  },
+  "DB.UI.see_outcome": {
+   "en": "See what happened",
+   "zh": "查看后来的结果",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 2 state A → B (always available; answering is optional)"
+  },
+  "DB.UI.back_to_decision": {
+   "en": "Back to your decision",
+   "zh": "回到你的决定",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 2 state B → A"
+  },
+  "DB.UI.add_note": {
+   "en": "Add a note",
+   "zh": "补充几句",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): optional free-text toggle"
+  },
+  "DB.UI.write_more": {
+   "en": "Write a longer note",
+   "zh": "写下更多想法",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 optional free text"
+  },
+  "DB.UI.not_to_scale": {
+   "en": "Schematic, not to scale: spacing shows order, not distance or time.",
+   "zh": "示意图，不按比例：间距只表示先后，不代表距离或时间。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 strip caption"
+  },
+  "DB.UI.ahead": {
+   "en": "Ahead",
+   "zh": "前方",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1: destination not reached"
+  },
+  "DB.UI.rel_actual": {
+   "en": "Recorded link",
+   "zh": "有记录的关联",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link type"
+  },
+  "DB.UI.rel_info": {
+   "en": "Information used",
+   "zh": "依据的信息",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link type"
+  },
+  "DB.UI.rel_projection": {
+   "en": "Projection",
+   "zh": "推算",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link type"
+  },
+  "DB.UI.rel_next": {
+   "en": "Next connection",
+   "zh": "下一条联系",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 stepper"
+  },
+  "DB.UI.rel_prev": {
+   "en": "Previous",
+   "zh": "上一条",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 stepper"
+  },
+  "DB.UI.rel_all": {
+   "en": "Show the whole map",
+   "zh": "显示完整关系图",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 stepper"
+  },
+  "DB.UI.rel_steps": {
+   "en": "Step through",
+   "zh": "逐条查看",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 stepper"
+  },
+  "DB.UI.rel_count": {
+   "en": "Connection {{n}} of {{total}}",
+   "zh": "第 {{n}} / {{total}} 条联系",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 stepper"
+  },
+  "DB.UI.rel_hint": {
+   "en": "Select a numbered connection or a box to read what it means.",
+   "zh": "选择带编号的联系或方框，查看它的含义。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3"
+  },
+  "DB.UI.unavailable_tag": {
+   "en": "Not available",
+   "zh": "当时不可选",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 node tag for the infeasible plan"
+  },
+  "DB.UI.transfer_lean": {
+   "en": "Which way would you lean first?",
+   "zh": "你会先倾向哪一种做法？",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 light interaction (no right answer, not scored)"
+  },
+  "DB.UI.transfer_lean_note": {
+   "en": "There is no right answer. Pick one, or skip.",
+   "zh": "没有标准答案。选一个，或者跳过。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4"
+  },
+  "DB.UI.transfer_specialist_opt1": {
+   "en": "Move the specialist to the new issue now",
+   "zh": "立刻调派专家处理新问题",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_specialist_opt2": {
+   "en": "Keep them on the current fix",
+   "zh": "让专家继续手头的修复",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_specialist_opt3": {
+   "en": "Take a closer look at the report first",
+   "zh": "先把质检报告看清楚",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_wait_opt1": {
+   "en": "Wait for the supplier’s confirmation",
+   "zh": "等待供应商确认",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_wait_opt2": {
+   "en": "Go ahead with the current plan",
+   "zh": "按原计划推进",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_wait_opt3": {
+   "en": "Postpone the nonessential task now",
+   "zh": "现在就推迟那项非必要工作",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_info_opt1": {
+   "en": "Work from the newer update",
+   "zh": "以较新的更新为准",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_info_opt2": {
+   "en": "Hold the commitment until the reports agree",
+   "zh": "等两份报告对上再作承诺",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.UI.transfer_info_opt3": {
+   "en": "Ask both departments what each report covers",
+   "zh": "问清两个部门各自的报告指什么",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 4 lean option"
+  },
+  "DB.F.OUT.1.short": {
+   "en": "Baseline marked",
+   "zh": "建立参照",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.OUT.2.short": {
+   "en": "Morning dispatch",
+   "zh": "晨间派工",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.OUT.3.short": {
+   "en": "Shift reported · noon change",
+   "zh": "位移报告 · 午间改派",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.OUT.4.short": {
+   "en": "Hold 2 secured",
+   "zh": "2 号货舱加固",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.OUT.5.short": {
+   "en": "Mandatory assignment",
+   "zh": "强制派工",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.IN.1.short": {
+   "en": "Route chosen",
+   "zh": "选择航线",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.IN.2.short": {
+   "en": "Overnight hold",
+   "zh": "跨夜待航",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.IN.3.short": {
+   "en": "Through Gull Cut",
+   "zh": "通过 Gull Cut",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.IN.4.short": {
+   "en": "Water plan confirmed",
+   "zh": "确认用水安排",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.PRE.1.short": {
+   "en": "Sea-chest signed off",
+   "zh": "海底门签结",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.PRE.2.short": {
+   "en": "Hold 2 secured",
+   "zh": "2 号货舱加固",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.F.PRE.3.short": {
+   "en": "No mandatory assignment",
+   "zh": "无需强制派工",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 1 short label"
+  },
+  "DB.REL.outer_reassign.ref_report": {
+   "en": "Sam’s Day 23 chalk line made the change visible. It did not cause the crate to move.",
+   "zh": "Sam 第 23 天画的粉笔线让变化看得出来，但它不是货箱移动的原因。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.outer_reassign.report_noon": {
+   "en": "Sam’s 10:30 report was the new information at the noon decision.",
+   "zh": "Sam 10:30 的报告是正午决定时的新信息。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.outer_reassign.open_noon": {
+   "en": "The Hold 2 support was still waiting for tool securing, and only Marek could do that work.",
+   "zh": "2 号货舱支架仍待工具加固，而这项工作只有 Marek 能做。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.outer_reassign.noon_h2": {
+   "en": "After the reassignment, Marek tool-secured the Hold 2 support by 17:30.",
+   "zh": "改派后，Marek 在 17:30 前完成了 2 号货舱支架的工具加固。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.outer_reassign.noon_sc": {
+   "en": "The filter stage was signed at 14:00. The cooling-flow check had not started and was postponed.",
+   "zh": "滤网阶段在 14:00 签结。冷却水流检查尚未开始，被推迟了。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link (deferred, not interrupted)"
+  },
+  "DB.REL.outer_reassign.sc_lock": {
+   "en": "The sea-chest work was still open at its deadline, so on Day 25 Marek had to take it.",
+   "zh": "海底门剩余工作到期仍未完成，第 25 天 Marek 必须接手。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.inner_recovered_water.hold_forecast": {
+   "en": "Holding overnight used time, which pushed back the remaining passage forecast.",
+   "zh": "跨夜待航耗去了时间，剩余航程的预测随之后延。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.inner_recovered_water.transit_forecast": {
+   "en": "The actual crossing on Day 25 became the starting point of the new forecast.",
+   "zh": "第 25 天的实际通过时间成为新预测的起点。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.inner_recovered_water.forecast_normal": {
+   "en": "With the longer forecast, the original plan was projected to leave less than the reserve target.",
+   "zh": "预测拉长后，原用水计划预计低于储备目标。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link (projection)"
+  },
+  "DB.REL.inner_recovered_water.forecast_wider": {
+   "en": "Postponing the spare-box cleaning was projected to keep the reserve target.",
+   "zh": "推迟备用周转箱清洗，预计可以守住储备目标。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link (projection)"
+  },
+  "DB.REL.inner_recovered_water.wider_chosen": {
+   "en": "It was the only workable plan, and you confirmed it.",
+   "zh": "这是唯一可行的方案，你确认了它。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.inner_recovered_water.chosen_clean": {
+   "en": "The cleaning was postponed, not cancelled: it still has to be done.",
+   "zh": "清洗只是推迟，并未取消，之后仍要完成。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.outer_prevention.early_free": {
+   "en": "Both technical jobs were signed off before their deadline, so no mandatory assignment applied on Day 25.",
+   "zh": "两项技术维修都在期限前签结，第 25 天因此没有强制派工。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  },
+  "DB.REL.outer_prevention.free_options": {
+   "en": "With no mandatory assignment, Marek’s Day 25 shift could go to any work he was qualified for.",
+   "zh": "没有强制派工，Marek 第 25 天的班次可以安排给他能胜任的任何工作。",
+   "when": "Mockup V0.2 presentation",
+   "basis": "NEW in V0.2 (addendum; needs final bilingual review): Screen 3 link"
+  }
+ },
+ "cases": [
+  {
+   "id": "S01",
+   "route": "shared",
+   "eligibility": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+   "source": "D23 assignment/revision records; actual candidate eligibility and results",
+   "transfer": "specialist",
+   "reasonIds": [
+    "DB.S01.reason1",
+    "DB.S01.reason2",
+    "DB.S01.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.S01.actual",
+    "DB.S01.remaining"
+   ]
+  },
+  {
+   "id": "S02",
+   "route": "shared",
+   "eligibility": "Actual board offered both information and execution work with meaningful crew competition.",
+   "source": "Day 23 weather/radio/H2; later day dispatch and evidence acquisition",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.S02.reason1",
+    "DB.S02.reason2",
+    "DB.S02.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": []
+  },
+  {
+   "id": "S03",
+   "route": "shared",
+   "eligibility": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+   "source": "Core stage completion and day entry snapshots",
+   "transfer": "specialist",
+   "reasonIds": [
+    "DB.S03.reason1",
+    "DB.S03.reason2",
+    "DB.S03.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.S03.remaining"
+   ]
+  },
+  {
+   "id": "S04",
+   "route": "shared",
+   "eligibility": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+   "source": "Day25 lock snapshot and actual chosen assignment",
+   "transfer": "specialist",
+   "reasonIds": [
+    "DB.S04.reason1",
+    "DB.S04.reason2",
+    "DB.S04.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.S04.single",
+    "DB.S04.dual"
+   ]
+  },
+  {
+   "id": "S05",
+   "route": "shared",
+   "eligibility": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+   "source": "Day23/24 stage history; Day25 FREE",
+   "transfer": "specialist",
+   "reasonIds": [
+    "DB.S05.reason1",
+    "DB.S05.reason2",
+    "DB.S05.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": []
+  },
+  {
+   "id": "O01",
+   "route": "outer",
+   "eligibility": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+   "source": "EV_D23_H2_CRATE_REFERENCE + EV_D24_SAM_CARGO_NOTE or EV_D25_H2_DELAYED_OBSERVATION",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.O01.reason1",
+    "DB.O01.reason2",
+    "DB.O01.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": []
+  },
+  {
+   "id": "O02",
+   "route": "outer",
+   "eligibility": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+   "source": "EV_D24_SAM_CARGO_NOTE; day24 noon transaction; stage settlement",
+   "transfer": "specialist",
+   "reasonIds": [
+    "DB.O02.reason1",
+    "DB.O02.reason2",
+    "DB.O02.reason3",
+    "DB.O02.reason4",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.O02.keep",
+    "DB.O02.move",
+    "DB.O02.keep_model",
+    "DB.O02.move_model",
+    "DB.O02.keep_actual",
+    "DB.O02.move_actual"
+   ]
+  },
+  {
+   "id": "O03",
+   "route": "outer",
+   "eligibility": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+   "source": "EV_D25_H2_DELAYED_OBSERVATION and authenticated reference",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.O03.reason1",
+    "DB.O03.reason2",
+    "DB.O03.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": []
+  },
+  {
+   "id": "O04",
+   "route": "outer",
+   "eligibility": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+   "source": "O24-ETA actual report; eta_at_call",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.O04.reason1",
+    "DB.O04.reason2",
+    "DB.O04.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.O04.no_window",
+    "DB.O04.not_done",
+    "DB.O04.verified"
+   ]
+  },
+  {
+   "id": "O05",
+   "route": "outer",
+   "eligibility": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+   "source": "O25-RECV day_radio and commitments",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.O05.reason1",
+    "DB.O05.reason2",
+    "DB.O05.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.O05.commit",
+    "DB.O05.no_commit"
+   ]
+  },
+  {
+   "id": "I01",
+   "route": "inner",
+   "eligibility": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+   "source": "Gull Cut current evidence and H0/E0/X0 logs",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.I01.reason1",
+    "DB.I01.reason2",
+    "DB.I01.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": []
+  },
+  {
+   "id": "I02",
+   "route": "inner",
+   "eligibility": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+   "source": "Gull Cut wait intervals, time-stamped facts, legal options, subsequent transit",
+   "transfer": "wait",
+   "reasonIds": [
+    "DB.I02.reason1",
+    "DB.I02.reason2",
+    "DB.I02.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.I02.held",
+    "DB.I02.resumed",
+    "DB.I02.forced"
+   ]
+  },
+  {
+   "id": "I03",
+   "route": "inner",
+   "eligibility": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+   "source": "Gull Cut actual times; remaining forecast version; water plan inputs",
+   "transfer": "wait",
+   "reasonIds": [
+    "DB.I03.reason1",
+    "DB.I03.reason2",
+    "DB.I03.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.I03.forecast",
+    "DB.I03.unknown"
+   ]
+  },
+  {
+   "id": "I04",
+   "route": "inner",
+   "eligibility": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+   "source": "25-C4 water plan, actual measurement, forecast, feasible alternatives and batch eligibility",
+   "transfer": "wait",
+   "reasonIds": [
+    "DB.I04.reason1",
+    "DB.I04.reason2",
+    "DB.I04.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.I04.normal",
+    "DB.I04.wider",
+    "DB.I04.projection",
+    "DB.I04.target",
+    "DB.I04.infeasible",
+    "DB.I04.deferred",
+    "DB.I04.missing",
+    "DB.I04.none_feasible",
+    "DB.I04.no_confirm"
+   ]
+  },
+  {
+   "id": "I05",
+   "route": "inner",
+   "eligibility": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+   "source": "24-C3/25-C3 and 25-O2 work scope; actor outcome per latest amendment",
+   "transfer": "specialist",
+   "reasonIds": [
+    "DB.I05.reason1",
+    "DB.I05.reason2",
+    "DB.I05.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.I05.synced",
+    "DB.I05.unsynced",
+    "DB.I05.o2"
+   ]
+  },
+  {
+   "id": "I06",
+   "route": "inner",
+   "eligibility": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+   "source": "E25-LOCAL-01/02 and E25-ALIAS if actually known; actor report",
+   "transfer": "info",
+   "reasonIds": [
+    "DB.I06.reason1",
+    "DB.I06.reason2",
+    "DB.I06.reason3",
+    "DB.UI.other",
+    "DB.UI.unsure"
+   ],
+   "variantIds": [
+    "DB.I06.updated",
+    "DB.I06.expired",
+    "DB.I06.alias"
+   ]
+  }
+ ]
+}
