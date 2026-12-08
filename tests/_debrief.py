@@ -41,7 +41,7 @@ def low(x): return re.sub(r'\s+', ' ', x or '').lower()
 def has(text, *needles): return all(low(n) in low(text) for n in needles)
 PANE = "(() => { const p = document.querySelector('#debrief .dbf-pane'); return p ? p.innerText : ''; })()"
 DSNAP = """() => { const a = VoyageCampaign.active(), ls = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== 'voyage.proto.settings' && !k.startsWith('voyage.session.')) ls[k] = localStorage.getItem(k); } } catch (e) {}
-  return { campaign: JSON.stringify(a), flags: JSON.stringify(Voyage.state.flags), persistent: JSON.stringify(Voyage.persistent || null), d23: JSON.stringify(VoyageDays.S.d23), storage: JSON.stringify(ls), events: Voyage.log.events.length }; }"""
+  return { campaign: JSON.stringify(a), flags: JSON.stringify(Voyage.state.flags), persistent: JSON.stringify(Voyage.persistent || null), d23: JSON.stringify(VoyageDays.S.d23), storage: JSON.stringify(Object.keys(ls).sort().map(k => [k, ls[k]])), events: Voyage.log.events.length }; }"""
 
 def walk(pg, tag, shots=True):
     """Continue on the end card → the Debrief; every screen in turn. Returns the text of each screen."""

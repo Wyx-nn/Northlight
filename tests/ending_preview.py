@@ -56,7 +56,7 @@ def to_end(pg, r, d24, d25):
 SNAP = """() => { const K = window.VoyageCampaign, a = K && K.active(), S = window.VoyageSave ? VoyageSave.status() : null, ls = {};
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== 'voyage.proto.settings' && !k.startsWith('voyage.session.')) ls[k] = localStorage.getItem(k); } } catch (e) {}   // left out: the language preference (the player's own setting) and the session log's debounced copy of the event log, whose new entries are checked below
   return { campaign: a ? JSON.stringify(a) : null, flags: JSON.stringify(Voyage.state.flags), persistent: JSON.stringify(Voyage.persistent || null), scene: Voyage.state.scene, day: Voyage.day(),
-    save: S ? JSON.stringify({ enabled: S.enabled, state: S.state, saved: S.saved, generation: S.generation, voyage: S.voyage_id }) : null, storage: JSON.stringify(ls),
+    save: S ? JSON.stringify({ enabled: S.enabled, state: S.state, saved: S.saved, generation: S.generation, voyage: S.voyage_id }) : null, storage: JSON.stringify(Object.keys(ls).sort().map(k => [k, ls[k]])),
     photos: a ? JSON.stringify(a.shared.photography) : null, events: Voyage.log.events.length }; }"""
 EP = "document.getElementById('ending-preview')"
 def ep_text(pg): return pg.evaluate(f"{EP} && !{EP}.hidden ? {EP}.innerText.replace(/\\s+/g, ' ').trim() : ''")
@@ -97,7 +97,7 @@ def route_checks(pg, errs, r, saved):
     ck(f'I {L} Stay closes the question and keeps the ending open', not pg.query_selector('.ep-confirm') and view(pg) == 'a')
     s1 = pg.evaluate(SNAP)
     diff = [k for k in s0 if s0[k] != s1[k] and k != 'events']
-    if 'storage' in diff: a0, a1 = json.loads(s0['storage']), json.loads(s1['storage']); diff.append(sorted(k for k in set(a0) | set(a1) if a0.get(k) != a1.get(k)))
+    if 'storage' in diff: a0, a1 = dict(json.loads(s0['storage'])), dict(json.loads(s1['storage'])); diff.append(sorted(k for k in set(a0) | set(a1) if a0.get(k) != a1.get(k)))
     new = pg.evaluate(f"Voyage.log.events.slice({s0['events']}).map(e => e.type)")
     ck(f'I {L} the previews changed nothing: Campaign State, flags, persistent days, scene, day, save, storage (other than the language preference), photographs ({len(s0["campaign"] or "")} chars of Campaign State compared)', not diff, diff)
     ck(f'I {L} no event recorded for viewing an ending (only the language switches the player made)', set(new) <= {'language_changed'}, new)
