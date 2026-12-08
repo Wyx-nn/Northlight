@@ -172,7 +172,7 @@ with sync_playwright() as p:
     ck('T every text of the content (English), of the Chinese pack and of the board (%d strings): none speaks of an only, remaining, used-up or saved reassignment, and no line is gated by the removed selector' % t['n'], t['n'] > 1500 and t['hits'] == [], t['hits'][:6])
     jr = pg.evaluate("(() => { const src = [...document.scripts].map(s => s.src).find(s => /dayflow\\.js/.test(s)); return fetch(src).then(r => r.text()).then(x => ({ keep: /jr_noon_keep_l: '([^']*)'/.exec(x)[1], re: /jr_noon_re_l: '([^']*)'/.exec(x)[1], zh: (x.match(/jr_noon_(?:keep|re)_l: '[^']*'/g) || []).slice(2), sel: /\\n\\s*reassign: v =>/.test(x) })); })()")
     ck('T the Journal\'s noon lines say what was decided and nothing about an allowance (both languages); the selector `reassign` is gone from the scene selectors',
-       jr['keep'] == 'Marek stayed on the sea-chest.' and jr['re'].endswith('for Hold 2 ({b}).')   # wording of Editorial V2 (past tense in the Journal) and len(jr['zh']) == 2 and not any('改派' in z.split("'")[1][-12:] or '唯一' in z for z in jr['zh']) and jr['sel'] is False, jr)
+       jr['keep'] == 'Marek stayed on the sea-chest.' and jr['re'].endswith('for Hold 2 ({b}).') and len(jr['zh']) == 2 and not any('改派' in z.split("'")[1][-12:] or '唯一' in z for z in jr['zh']) and jr['sel'] is False, jr)
     cx.close(); br.close()
 
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')
