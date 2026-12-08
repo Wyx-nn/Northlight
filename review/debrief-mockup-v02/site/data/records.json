@@ -1,0 +1,86 @@
+{
+ "note": "Record texts reused verbatim from the game (content/day23.js, content/route-outer.js, Inner V1.4 runtime config). Not DB.* strings; shown only inside \"View the record\".",
+ "EV_D23_H2_CRATE_REFERENCE": {
+  "source": "content/day23.js (game record, provisional wording)",
+  "heading": {
+   "en": "Hold 2 · Day 23 · Sam",
+   "zh": "2 号货舱 · 第 23 天 · Sam"
+  },
+  "text": {
+   "en": "REFERENCE MARK\nChalk line on the deck at the present position of crate H2-01.\nMade during the support check, to compare against later.\n\nNOT A MEASUREMENT\nThe line shows where the crate stands today. It is a separate record from the movement of the rack 3 support.",
+   "zh": "参照标记\n在甲板上沿 H2-01 号箱现在的位置画了一道粉笔线。\n检查支架时画的，留着以后对照。\n\n不是测量值\n这道线只表示箱子今天放在哪里。它和 3 号货架支架的晃动是两条记录。"
+  }
+ },
+ "EV_D24_SAM_CARGO_NOTE": {
+  "source": "content/route-outer.js (V3.3 catalogue record)",
+  "heading": {
+   "en": "Hold 2 · Day 24 · 10:30 · Sam",
+   "zh": "2 号货舱 · 第 24 天 · 10:30 · Sam"
+  },
+  "text": {
+   "en": "OBSERVED\nCrate H2-01 remains upright, shifted slightly past the earlier deck chalk line; no visible exterior damage.\n\nPOSSIBLE CONCERN\nThe 6 mm lateral looseness logged in the support frame on Day 23 remains unsecured; heavier rolling may permit further movement.\n\nUNKNOWN\nInternal condition of the scientific instruments is unknown; this record does not identify the source of the Day 23 night-watch noise.",
+   "zh": "观察到\nH2-01 保持直立，相对早前地面粉笔线有轻微移位；外部未见明显碰伤。\n\n可能的问题\n第 23 天记录的支架 6 毫米横向松动尚未加固，横摇加深可能带来继续移位风险。\n\n不知道\n科研仪器内部状态未知；本记录不认定第 23 天夜班异响来源。"
+  }
+ },
+ "EV_SS_D24_GULL_CUT": {
+  "heading": {
+   "en": "Gull Cut · wheelhouse checks",
+   "zh": "Gull Cut · 驾驶台核查"
+  },
+  "entries": [
+   {
+    "day": 24,
+    "time": "16:20",
+    "main": false,
+    "obs": {
+     "zh": "入口的内侧导标被局部雾带遮住；外侧导标可见，但现有位置记录不足以核实本船的计划接近线。",
+     "en": "Local mist obscures the inner entrance mark. The outer mark is visible, but the available position record does not confirm the approach line used in this ship’s plan."
+    },
+    "unk": {
+     "zh": "弯后未直接观察的局部情况；通航前仍需核对当前船位和推进状态。",
+     "en": "Conditions beyond the bend have not been directly observed; current position and propulsion still require a check before entry."
+    }
+   },
+   {
+    "day": 24,
+    "time": "16:40",
+    "main": false,
+    "obs": {
+     "zh": "外侧导标仍可见，内侧导标仍被雾遮住；新一轮位置核对未补足原计划所需的参考。",
+     "en": "The outer mark remains visible and the inner mark is still obscured. The latest position check has not supplied the missing reference for the original plan."
+    },
+    "unk": {
+     "zh": "弯后未直接观察的局部情况；通航前仍需核对当前船位和推进状态。",
+     "en": "Conditions beyond the bend have not been directly observed; current position and propulsion still require a check before entry."
+    }
+   },
+   {
+    "day": 24,
+    "time": "17:00",
+    "main": false,
+    "obs": {
+     "zh": "外侧导标仍可见，内侧导标仍被雾遮住；新一轮位置核对未补足原计划所需的参考。",
+     "en": "The outer mark remains visible and the inner mark is still obscured. The latest position check has not supplied the missing reference for the original plan."
+    },
+    "unk": {
+     "zh": "弯后未直接观察的局部情况；通航前仍需核对当前船位和推进状态。",
+     "en": "Conditions beyond the bend have not been directly observed; current position and propulsion still require a check before entry."
+    }
+   },
+   {
+    "day": 25,
+    "time": "07:30",
+    "main": true,
+    "obs": {
+     "zh": "雾带移出入口参考线，两处导标重新可见；新船位核对与计划接近线一致。",
+     "en": "The mist has moved off the entrance reference line. Both marks are visible again, and the fresh position check agrees with the planned approach."
+    },
+    "unk": {
+     "zh": "弯后未直接观察的局部情况；通航前仍需核对当前船位和推进状态。",
+     "en": "Conditions beyond the bend have not been directly observed; current position and propulsion still require a check before entry."
+    }
+   }
+  ],
+  "source": "Inner V1.4 runtime config, C_RECOVER_NEXT_DAY authored checks (fictional fixture)"
+ }
+}

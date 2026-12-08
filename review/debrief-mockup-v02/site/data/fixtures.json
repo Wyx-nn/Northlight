@@ -1,0 +1,375 @@
+{
+  "version": "0.2-presentation",
+  "status": "Illustrative design fixtures, not real player or live game data · V0.2: presentation fields added (timeline short labels and days, link kinds and plain-language link texts); the one fact correction is listed in the README",
+  "fixtures": [
+    {
+      "id": "outer_reassign",
+      "label": "DB.UI.demo_outer",
+      "route": "OUTER_PELAGIC",
+      "sampleOnly": true,
+      "timeline": [
+        {
+          "title": "DB.F.OUT.1.title",
+          "body": "DB.F.OUT.1.body",
+          "short": "DB.F.OUT.1.short",
+          "day": 23
+        },
+        {
+          "title": "DB.F.OUT.2.title",
+          "body": "DB.F.OUT.2.body",
+          "short": "DB.F.OUT.2.short",
+          "day": 24
+        },
+        {
+          "title": "DB.F.OUT.3.title",
+          "body": "DB.F.OUT.3.body",
+          "short": "DB.F.OUT.3.short",
+          "day": 24
+        },
+        {
+          "title": "DB.F.OUT.4.title",
+          "body": "DB.F.OUT.4.body",
+          "short": "DB.F.OUT.4.short",
+          "day": 24
+        },
+        {
+          "title": "DB.F.OUT.5.title",
+          "body": "DB.F.OUT.5.body",
+          "short": "DB.F.OUT.5.short",
+          "day": 25
+        }
+      ],
+      "primaryCase": "O02",
+      "relatedCase": "S04",
+      "transfer": "specialist",
+      "decisionTime": {
+        "day": 24,
+        "time": "12:00"
+      },
+      "actualDecisionId": "DB.O02.move",
+      "actualResultId": "DB.O02.move_actual",
+      "alternativeDecisionId": "DB.O02.keep",
+      "alternativeResultId": "DB.O02.keep_model",
+      "alternativeLegal": true,
+      "evidence": [
+        "EV_D23_H2_CRATE_REFERENCE",
+        "EV_D24_SAM_CARGO_NOTE"
+      ],
+      "photoIds": [],
+      "graph": {
+        "nodes": [
+          {
+            "id": "ref",
+            "label": "DB.UI.node_reference",
+            "type": "evidence"
+          },
+          {
+            "id": "open",
+            "label": "DB.UI.node_open",
+            "type": "constraint"
+          },
+          {
+            "id": "report",
+            "label": "DB.UI.node_observation",
+            "type": "evidence"
+          },
+          {
+            "id": "noon",
+            "label": "DB.UI.node_reassess",
+            "type": "decision"
+          },
+          {
+            "id": "h2",
+            "label": "DB.UI.node_secured",
+            "type": "work"
+          },
+          {
+            "id": "sc",
+            "label": "DB.UI.node_cooling",
+            "type": "constraint"
+          },
+          {
+            "id": "lock",
+            "label": "DB.UI.node_lock",
+            "type": "constraint"
+          }
+        ],
+        "edges": [
+          {
+            "from": "ref",
+            "to": "report",
+            "relation": "reference enables comparison; not cause of movement",
+            "kind": "info",
+            "rel": "DB.REL.outer_reassign.ref_report"
+          },
+          {
+            "from": "report",
+            "to": "noon",
+            "relation": "actual information used in eligibility",
+            "kind": "info",
+            "rel": "DB.REL.outer_reassign.report_noon"
+          },
+          {
+            "from": "open",
+            "to": "noon",
+            "relation": "existing unresolved work constrains opportunity",
+            "kind": "actual",
+            "rel": "DB.REL.outer_reassign.open_noon"
+          },
+          {
+            "from": "noon",
+            "to": "h2",
+            "relation": "actual work after reassignment",
+            "kind": "actual",
+            "rel": "DB.REL.outer_reassign.noon_h2"
+          },
+          {
+            "from": "noon",
+            "to": "sc",
+            "relation": "actual remaining stage deferred before it started (the filter stage was completed and signed at 14:00); not an interrupted stage",
+            "kind": "actual",
+            "rel": "DB.REL.outer_reassign.noon_sc"
+          },
+          {
+            "from": "sc",
+            "to": "lock",
+            "relation": "actual mandatory lock",
+            "kind": "actual",
+            "rel": "DB.REL.outer_reassign.sc_lock"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inner_recovered_water",
+      "label": "DB.UI.demo_inner",
+      "route": "SHERRARD_SOUND",
+      "sampleOnly": true,
+      "timeline": [
+        {
+          "title": "DB.F.IN.1.title",
+          "body": "DB.F.IN.1.body",
+          "short": "DB.F.IN.1.short",
+          "day": 23
+        },
+        {
+          "title": "DB.F.IN.2.title",
+          "body": "DB.F.IN.2.body",
+          "short": "DB.F.IN.2.short",
+          "day": 24
+        },
+        {
+          "title": "DB.F.IN.3.title",
+          "body": "DB.F.IN.3.body",
+          "short": "DB.F.IN.3.short",
+          "day": 25
+        },
+        {
+          "title": "DB.F.IN.4.title",
+          "body": "DB.F.IN.4.body",
+          "short": "DB.F.IN.4.short",
+          "day": 25
+        }
+      ],
+      "primaryCase": "I04",
+      "relatedCase": "I03",
+      "transfer": "wait",
+      "decisionTime": {
+        "day": 25,
+        "time": "16:00",
+        "basis": "illustrative measurement/plan fixture, actual display use recorded confirmation time if different"
+      },
+      "actualDecisionId": "DB.I04.wider",
+      "actualResultId": "DB.I04.deferred",
+      "alternativeDecisionId": "DB.I04.normal",
+      "alternativeResultId": "DB.I04.infeasible",
+      "alternativeLegal": false,
+      "evidence": [
+        "EV_SS_D24_GULL_CUT",
+        "EV_SS_D25_WATER_PLAN"
+      ],
+      "photoIds": [],
+      "water": {
+        "configStatus": "author-default illustrative, not team signoff",
+        "measuredLitres": 800,
+        "measuredAt": "Day 25 16:00",
+        "usePerDayLitres": 216,
+        "remainingHours": 75.16666666666667,
+        "remainingDuration": "75 h 10 min",
+        "batchLitres": 60,
+        "targetLitres": 120,
+        "normalProjectionLitres": 63.5,
+        "deferredProjectionLitres": 123.5,
+        "normalFeasible": false,
+        "deferredFeasible": true,
+        "confirmed": "WIDER_MARGIN",
+        "batchStatus": "PENDING",
+        "projectionNotActualStock": true
+      },
+      "graph": {
+        "nodes": [
+          {
+            "id": "hold",
+            "label": "DB.UI.node_holding",
+            "type": "constraint"
+          },
+          {
+            "id": "transit",
+            "label": "DB.UI.node_transit",
+            "type": "work"
+          },
+          {
+            "id": "forecast",
+            "label": "DB.UI.node_forecast",
+            "type": "forecast"
+          },
+          {
+            "id": "normal",
+            "label": "DB.UI.node_normal",
+            "type": "forecast",
+            "value": "63.5 L"
+          },
+          {
+            "id": "wider",
+            "label": "DB.UI.node_wider",
+            "type": "forecast",
+            "value": "123.5 L"
+          },
+          {
+            "id": "chosen",
+            "label": "DB.I04.wider",
+            "type": "decision"
+          },
+          {
+            "id": "clean",
+            "label": "DB.UI.node_clean",
+            "type": "constraint"
+          }
+        ],
+        "edges": [
+          {
+            "from": "hold",
+            "to": "forecast",
+            "relation": "elapsed time changes actual remaining forecast",
+            "kind": "actual",
+            "rel": "DB.REL.inner_recovered_water.hold_forecast"
+          },
+          {
+            "from": "transit",
+            "to": "forecast",
+            "relation": "actual passage basis",
+            "kind": "actual",
+            "rel": "DB.REL.inner_recovered_water.transit_forecast"
+          },
+          {
+            "from": "forecast",
+            "to": "normal",
+            "relation": "computed projection",
+            "dashed": true,
+            "kind": "projection",
+            "rel": "DB.REL.inner_recovered_water.forecast_normal"
+          },
+          {
+            "from": "forecast",
+            "to": "wider",
+            "relation": "computed projection",
+            "dashed": true,
+            "kind": "projection",
+            "rel": "DB.REL.inner_recovered_water.forecast_wider"
+          },
+          {
+            "from": "wider",
+            "to": "chosen",
+            "relation": "feasible and actually confirmed",
+            "kind": "actual",
+            "rel": "DB.REL.inner_recovered_water.wider_chosen"
+          },
+          {
+            "from": "chosen",
+            "to": "clean",
+            "relation": "actual deferred obligation",
+            "kind": "actual",
+            "rel": "DB.REL.inner_recovered_water.chosen_clean"
+          }
+        ]
+      }
+    },
+    {
+      "id": "outer_prevention",
+      "label": "DB.UI.demo_prevent",
+      "route": "OUTER_PELAGIC",
+      "sampleOnly": true,
+      "timeline": [
+        {
+          "title": "DB.F.PRE.1.title",
+          "body": "DB.F.PRE.1.body",
+          "short": "DB.F.PRE.1.short",
+          "day": 23
+        },
+        {
+          "title": "DB.F.PRE.2.title",
+          "body": "DB.F.PRE.2.body",
+          "short": "DB.F.PRE.2.short",
+          "day": 24
+        },
+        {
+          "title": "DB.F.PRE.3.title",
+          "body": "DB.F.PRE.3.body",
+          "short": "DB.F.PRE.3.short",
+          "day": 25
+        }
+      ],
+      "primaryCase": "S05",
+      "relatedCase": null,
+      "transfer": "specialist",
+      "decisionTime": {
+        "day": 24,
+        "time": "09:00"
+      },
+      "actualDecisionId": "DB.F.PRE.2.body",
+      "actualResultId": "DB.F.PRE.3.body",
+      "alternativeDecisionId": null,
+      "alternativeResultId": "DB.UI.no_counterfactual",
+      "alternativeLegal": false,
+      "evidence": [
+        "EV_D23_H2_CRATE_REFERENCE"
+      ],
+      "photoIds": [],
+      "graph": {
+        "nodes": [
+          {
+            "id": "early",
+            "label": "DB.UI.node_early",
+            "type": "work"
+          },
+          {
+            "id": "free",
+            "label": "DB.UI.node_free",
+            "type": "work"
+          },
+          {
+            "id": "options",
+            "label": "DB.UI.node_choice",
+            "type": "work"
+          }
+        ],
+        "edges": [
+          {
+            "from": "early",
+            "to": "free",
+            "relation": "actual no inherited mandatory lock",
+            "kind": "actual",
+            "rel": "DB.REL.outer_prevention.early_free"
+          },
+          {
+            "from": "free",
+            "to": "options",
+            "relation": "actual absence of technical lock",
+            "kind": "actual",
+            "rel": "DB.REL.outer_prevention.free_options"
+          }
+        ]
+      }
+    }
+  ]
+}
