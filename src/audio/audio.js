@@ -81,7 +81,9 @@
     const live = st.started && !st.ended;
     const w = { amb_wheelhouse: 0, amb_hold: 0, amb_mess: 0, amb_sherrard: 0, amb_foredeck: 0, amb_ocean_waves: 0, bgm_main: 0, bgm_decision: 0 };
     // Day 24 keeps its route ambience after the run ends.
-    const inner = art === 'seaview' && (sc.artState || {}).route === 'inner', outer = art === 'seaview' && !inner;
+    // [2026-12-08] Sherrard Sound's own views had no bed: Gull Cut and Cape Wren take the inner-channel ambience of the
+    // route's sea view; its engine room takes the below-deck engine bed of the holds. Existing recordings only.
+    const inner = (art === 'seaview' && (sc.artState || {}).route === 'inner') || art === 'inner_gull' || art === 'inner_cape', outer = art === 'seaview' && !inner;
     const onDeck = live && art === 'vista';
     if (st.started && inner) {
       w.amb_sherrard = 1;
@@ -94,7 +96,7 @@
     }
     if (live) {
       if (art === 'wheelhouse' || art === 'logbook' || art === 'chart') w.amb_wheelhouse = 1;
-      if (art === 'hold' || art === 'hold2') w.amb_hold = st.scene === 'd11_cove' ? 0.5 : 1;   // at anchor the engine is off: half level
+      if (art === 'hold' || art === 'hold2' || art === 'inner_engine') w.amb_hold = st.scene === 'd11_cove' ? 0.5 : 1;   // at anchor the engine is off: half level
       if (art === 'mess') w.amb_mess = 1;
       if (mode === 'revise' || mode === 'route') w.bgm_decision = 1;
       else if (mode === 'plan' || (art === 'wheelhouse' && sc.period !== 'memory')) w.bgm_main = 1;
