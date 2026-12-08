@@ -137,7 +137,7 @@ with sync_playwright() as p:
         (sc.hotspots || []).forEach(h => (h.onClick || []).forEach((a, i) => { if ('goto' in a && (h.onClick || []).slice(i + 1).some(b => !excl(a, b))) out.afterGoto.push(id + '#' + h.id); })); });
       return out; }""")
     ids = [x['id'] for x in stat['found']]
-    ck('A18 static: ten checkpoint ids and, since Phase 4.2, eighteen more for Outer Pelagic Days 24–25, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 28 and len(set(ids)) == 28 and len([i for i in ids if i.startswith('outer_')]) == 18 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
+    ck('A18 static: ten checkpoint ids and, since Phase 4.2, eighteen more for Outer Pelagic Days 24–25 and, since inner V1.4, eighteen for Sherrard Sound\'s, all different, each a standalone marker at the top level of a scene entry list (no problem reported by the game\'s own scan)', len(ids) == 46 and len(set(ids)) == 46 and len([i for i in ids if i.startswith('outer_')]) == 18 and len([i for i in ids if i.startswith('inner_')]) == 18 and stat['problems'] == [] and all(x['list'] == 'onFirstEnter' for x in stat['found']), stat)
     ck('A18 static: nothing can run after a goto in any scene entry list or hotspot list (only actions whose condition excludes the goto\'s follow one), and no scene that leaves by goto from onFirstEnter also has an onEnter', stat['afterGoto'] == [] and stat['gotoAndEnter'] == [], (stat['afterGoto'], stat['gotoAndEnter']))
     ck('A18 static: no scene entry list lets the player take two decisions (plan, 14:10, route) without a marker between them', stat['twoDecisions'] == [], stat['twoDecisions'])
     pg.close(); cx.close()
@@ -275,15 +275,15 @@ with sync_playwright() as p:
         for n in range(N):
             pg = resume(RUNS[tag]['cx'], rec, lang=lang, settle=1500)
             # [Phase 4.2] Outer Pelagic's opening leads on into the playable day: its list ends in a goto and the day waits at its first line, so the resume is judged there
-            if scene == 'd24_outer': pg.wait_for_function("Voyage.state.scene === 'outer_d24_dawn' && !document.getElementById('dialogue').hidden", timeout=40000)
-            else: pg.wait_for_function("window.__r && window.__r !== 'pending'", timeout=40000)
+            # [inner V1.4] so does Sherrard Sound's
+            dawn = 'outer_d24_dawn' if scene == 'd24_outer' else 'inner_d24_dawn'
+            pg.wait_for_function("d => Voyage.state.scene === d && !document.getElementById('dialogue').hidden", arg=dawn, timeout=40000)
             pg.wait_for_timeout(500); shots.append(snap(pg))
             if n < N - 1: pg.close()
         a = shots[0]
         ck(f'B1 [{scene} {lang}] Day 24 opening: the Campaign State is active and byte-identical to the recorded one (and to the uninterrupted voyage); the scene is the route\'s; the opening plays again to its end card; one RESTORE announcement; no DAY_HANDOFF, no scene_enter, no decision event; morale comes from the Campaign State without a pulse',
            a['active'] and a['campaign'] == json.dumps(rec['campaign'], separators=(',', ':'), ensure_ascii=False) and a['campaign'] == fin['campaign'] and a['win'] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]]
-           and ((a['scene'] == 'outer_d24_dawn' and not (set(a['ev']) & (GAMEPLAY - {'scene_enter', 'scene_exit'})) and a['ev'].count('scene_enter') == 1) if scene == 'd24_outer'   # [4.2] the opening goes on into the day: one scene change, no decision, nothing dispatched
-                else (a['scene'] == scene and a['title'] and not (set(a['ev']) & GAMEPLAY)))
+           and (a['scene'] == ('outer_d24_dawn' if scene == 'd24_outer' else 'inner_d24_dawn') and not (set(a['ev']) & (GAMEPLAY - {'scene_enter', 'scene_exit'})) and a['ev'].count('scene_enter') == 1)   # [4.2, inner V1.4] the opening goes on into the day: one scene change, no decision, nothing dispatched
            and a['morale'] == fin['morale'] and a['pulse'] == 0 and not pg.errs, (a['win'], a['ev'], a['title'], pg.errs))
         if len(shots) == 3: ck('B2 three reloads of the same record give the same Campaign State, days, cards and world each time', all(x['campaign'] == a['campaign'] and J(x['days']) == J(a['days']) and J(x['cards']) == J(a['cards']) and J(x['world']) == J(a['world']) for x in shots), '')
         if lang == 'en' and tag == 'moved':

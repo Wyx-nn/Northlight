@@ -135,8 +135,11 @@ commit of `feature/inner-route-state`. Remove the entry when that branch is merg
 do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`, whose README lists the wording that
 is NOT from the catalogue; the catalogue itself is not in the repository). Outer Pelagic is playable from `d24_outer` to
 the Captain's log at the end of Day 25 (the last playable day);
-Sherrard Sound keeps the scenic preview. `d24_outer` enters the day only if `state:playable` (a real handoff, no
-legacy-excluded Core); otherwise it shows the preview end card.
+Sherrard Sound (inner V1.4) is playable from `d24_inner` to the Captain's log of Day 25 the same way: `content/route-inner.js`
+and `.zh.js` are GENERATED from the V1.4 string table (`src: 'NL_SS_…'`; reused V3.3 lines as corrected in the Outer
+files); the generator is not in the repository yet; its header lists what is not played, placeholder wording and art.
+`d24_outer` / `d24_inner` enter the day only if `state:playable` (a real handoff, no legacy-excluded Core); otherwise
+they show the preview end card. `tests/inner_route_play.py` plays the inner route end to end.
 
 ## Do not change without an explicit request
 

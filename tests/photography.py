@@ -69,8 +69,8 @@ def back(pg, sid): pg.click('.hs-back'); at_rest(pg, sid)
 with sync_playwright() as p:
     br = p.chromium.launch(); cx = context(br); pg = start(cx); to_bridge(pg); day23(pg, 'C', False, 'OUTER_PELAGIC'); pg.wait_for_timeout(300)
     o = pg.evaluate(RULES); FRESH = {'initial': 10, 'remaining': 10, 'photos': []}; AP = lambda t: [True, 'applied', None, t]
-    ck('I Schema 5: the handoff gives one inventory of ten sheets and no photograph; the content declares the three Outer Pelagic spots and, since 11-30, the one shared Day 23 spot (photo_d23_morning_watch), and nothing else; the player’s view shows the same inventory',
-       o['base'] == {'version': 6, 'ph': FRESH, 'sheets': 10, 'defs': [F, SUN, MIST, 'photo_d23_morning_watch'], 'view': FRESH, 'valid': True} and o['offer0'] == {'known': True, 'captured': False, 'available': True, 'reason': None, 'remaining': 10}, o['base'])
+    ck('I Schema 5: the handoff gives one inventory of ten sheets and no photograph; the content declares the three Outer Pelagic spots, since 11-30 the one shared Day 23 spot (photo_d23_morning_watch) and, since inner V1.4, the three Sherrard Sound spots, and nothing else; the player’s view shows the same inventory',
+       o['base'] == {'version': 6, 'ph': FRESH, 'sheets': 10, 'defs': ['inner_photo_ss_d24_cape_wren', 'inner_photo_ss_d24_shore_cabin', 'inner_photo_ss_d25_channel_mist', F, SUN, MIST, 'photo_d23_morning_watch'], 'view': FRESH, 'valid': True} and o['offer0'] == {'known': True, 'captured': False, 'available': True, 'reason': None, 'remaining': 10}, o['base'])
     one = o['one']
     ck('I one capture: one transaction photo:<id>, one sheet, one record with its provenance (opportunity, day, route, sheet 1); nothing else in the state changes; no assignment is used; the answer carries no state',
        one['r'] == AP('photo:' + F) and one['ph'] == {'initial': 10, 'remaining': 9, 'photos': [{'id': F, 'day': 24, 'route': 'OUTER_PELAGIC', 'sheet': 1}]} and one['ledger'] == ['handoff:24', 'photo:' + F] and one['restSame'] and one['sam'] is False and one['captain'] is False and one['valid'] and 'state' not in one['keys'], one)

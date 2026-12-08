@@ -32,6 +32,7 @@ EVS = "Voyage.log.events.map(e => e.type)"
 def fresh(br, url):
     cx = br.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce'); pg = cx.new_page(); pg.errs = []
     pg.on('pageerror', lambda e: pg.errs.append(str(e))); pg.goto(url); pg.wait_for_timeout(350); return cx, pg
+REST = 'inner_d24_walk_bridge'
 def play_to_day24(pg, plan, route='SHERRARD_SOUND'):
     pg.wait_for_timeout(300); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button')
     until(pg, lambda s: s['scene'] == 'd23_bridge' and not s['busy'] and s['hs'] and not s['dlg'])
@@ -50,6 +51,9 @@ def play_to_day24(pg, plan, route='SHERRARD_SOUND'):
     pg.wait_for_timeout(500); until(pg, lambda s: pg.evaluate("VoyageDays.S.d23.ended === true"), 2000); pg.wait_for_timeout(900)
     if pg.evaluate("!document.getElementById('cb-recap').hidden"): pg.click('#cb-recap [data-close]'); pg.wait_for_timeout(300)
     pg.click('#title [data-d24]'); pg.wait_for_function("/^d24_/.test(Voyage.state.scene || '')", timeout=60000)
+    # [inner V1.4] Sherrard Sound's opening now leads into the playable day: the first place it rests is the free look in the
+    # wheelhouse after the briefing (content/route-inner.js). The fixture is taken there, at rest.
+    if route == 'SHERRARD_SOUND': until(pg, lambda s: s['scene'] == REST and not s['busy'] and s['hs'] and not s['dlg'], 1500)
     pg.wait_for_function("!Voyage.state.busy && Voyage.frames().length === 0", timeout=60000); pg.wait_for_timeout(500)
 # The fixture, exactly as section 8.4 lists it: read through existing read-only access, the world cut to its five fields.
 FIXTURE = """() => { const W = VoyageWorld, c = o => JSON.parse(JSON.stringify(o)), S = Voyage.state, K = VoyageCampaign;
@@ -88,8 +92,13 @@ with sync_playwright() as p:
     # [Phase 4.2] Outer Pelagic Days 24–25: one marker at the start of each scene of the playable flow (content/route-outer.js)
     OUTER_D24 = [('outer_d24_dawn', 'outer_d24_dawn'), ('outer_d24_handover', 'outer_d24_handover'), ('outer_d24_walk', 'outer_d24_walk_bridge'), ('outer_d24_board', 'outer_d24_board'), ('outer_d24_1030', 'outer_d24_1030'), ('outer_d24_dispatched', 'outer_d24_noon'), ('outer_d24_noon_decided', 'outer_d24_1400'), ('outer_d24_settled', 'outer_d24_results'),
                  ('outer_d24_summary', 'outer_d24_summary'), ('outer_d24_dusk', 'outer_d24_dusk'), ('outer_d24_night', 'outer_d24_night'), ('outer_d25_open', 'outer_d25_morning'), ('outer_d25_board', 'outer_d25_board'), ('outer_d25_walk', 'outer_d25_walk_bridge'), ('outer_d25_dispatched', 'outer_d25_radio'), ('outer_d25_settled', 'outer_d25_results'), ('outer_d25_evening', 'outer_d25_evening_bridge'), ('outer_d25_log', 'outer_d25_log')]
+    # [inner V1.4] Sherrard Sound Days 24–25: the same, for its playable flow (content/route-inner.js)
+    INNER_D24 = [('inner_d24_dawn', 'inner_d24_dawn'), ('inner_d24_handover', 'inner_d24_handover'), ('inner_d24_walk', 'inner_d24_walk_bridge'), ('inner_d24_board', 'inner_d24_board'), ('inner_d24_dispatched', 'inner_d24_1400'), ('inner_d24_settled', 'inner_d24_results'),
+                 ('inner_d24_gull', 'inner_d24_gull'), ('inner_d24_summary', 'inner_d24_summary'), ('inner_d24_dusk', 'inner_d24_dusk'), ('inner_d24_dusk_plain', 'inner_d24_dusk_plain'), ('inner_d24_night', 'inner_d24_night'),
+                 ('inner_d25_open', 'inner_d25_morning'), ('inner_d25_walk', 'inner_d25_walk_bridge'), ('inner_d25_board', 'inner_d25_board'), ('inner_d25_dispatched', 'inner_d25_1400'), ('inner_d25_settled', 'inner_d25_results'), ('inner_d25_evening', 'inner_d25_evening_bridge'), ('inner_d25_log', 'inner_d25_log')]
+    OUTER_D24 = OUTER_D24 + INNER_D24
     AS = lambda r: sorted((x['id'], x['scene']) for x in r['found'] if x['list'] == 'onFirstEnter')
-    ck('E1 the production content carries exactly the ten approved checkpoints and, since Phase 4.2, the eighteen of Outer Pelagic Days 24–25, each a top-level marker of a scene entry list, and no problem is reported', AS(prod) == sorted(APPROVED + OUTER_D24) and len(prod['found']) == 10 + len(OUTER_D24) and prod['problems'] == [], prod)
+    ck('E1 the production content carries exactly the ten approved checkpoints and, since Phase 4.2, the eighteen of Outer Pelagic Days 24–25 and, since inner V1.4, the eighteen of Sherrard Sound Days 24–25, each a top-level marker of a scene entry list, and no problem is reported', AS(prod) == sorted(APPROVED + OUTER_D24) and len(prod['found']) == 10 + len(OUTER_D24) and prod['problems'] == [], prod)
     ck('E2 checkpoint ids are checked for the whole content: a reused id and a marker inside a hotspot are both reported', sorted(x['problem'] + ':' + str(x['id']) for x in cps['problems']) == ['DUPLICATE_ID:cp_m', 'DUPLICATE_ID:cp_x', 'NOT_IN_ENTRY_LIST:cp_hotspot', 'NOT_IN_ENTRY_LIST:cp_in_hotspot', 'NOT_IN_ENTRY_LIST:cp_nested'] and {'id': 'cp_b', 'scene': 't_b', 'list': 'onFirstEnter', 'index': 1} in cps['found'], cps)
     pg.reload(); pg.wait_for_timeout(350); pg.evaluate(SCENES); pg.evaluate("delete Voyage.content.scenes.t_dup"); pg.click('#start button')
     pg.wait_for_function("Voyage.state.scene === 't_b' && !Voyage.state.busy", timeout=30000); pg.wait_for_timeout(200)
@@ -131,7 +140,7 @@ with sync_playwright() as p:
     pg.evaluate("localStorage.setItem('voyage.d23.world', JSON.stringify({ mode: 'new', seed: '', hold2: 'LATENT_SLACK' }))"); pg.close()
     pg = load(cx, URL + '?start=d23_brief#en'); play_to_day24(pg, PLANS['A'])
     fx = pg.evaluate(FIXTURE); before = pg.evaluate(LIVE); put(pg, fx)
-    ck('R0 the played page: Day 24 reached by the ordinary handoff, a world set by hand (source manual) on a random seed, the Campaign State active', before['status']['active'] and before['scene'] == 'd24_inner' and json.loads(before['world'])['source'] == 'manual' and json.loads(before['world'])['seedFixed'] is False and sorted(fx['world']) == ['hold2', 'roll', 'seed', 'seedFixed', 'source'], (before['scene'], before['world']))
+    ck('R0 the played page: Day 24 reached by the ordinary handoff, a world set by hand (source manual) on a random seed, the Campaign State active', before['status']['active'] and before['scene'] == REST and json.loads(before['world'])['source'] == 'manual' and json.loads(before['world'])['seedFixed'] is False and sorted(fx['world']) == ['hold2', 'roll', 'seed', 'seedFixed', 'source'], (before['scene'], before['world']))
     cfg_before = pg.evaluate("localStorage.getItem('voyage.d23.world')")
     cx.close()                                                                       # the browser is closed completely
     cx = launch()                                                                    # and started again on the same profile
@@ -154,7 +163,7 @@ with sync_playwright() as p:
     GAME = {'scene_enter', 'scene_exit', 'campaign_transaction', 'run_turn', 'revision_decision', 'route_commit', 'slice_end', 'resolution', 'outcome', 'evidence_opened', 'card_obtained', 'day24_opening_start', 'flag_set'}
     win = pg.evaluate("window.__win")
     ck('R9 nothing that records play or a decision is produced by a restore, and no handoff: no scene_enter, no DAY_HANDOFF', not (set(types) & GAME) and [w[:2] for w in win] == [['voyage:campaign', 'RESTORE'], ['voyage:restored', None]] and all(w[2] >= 3 for w in win), (types, win))
-    ck('R10 the route scene is back, at rest, with nothing run: Day 24, not busy, no frame, start card gone (the preview\'s end card is not shown again: expected at this stage)', a['scene'] == 'd24_inner' and not a['busy'] and not a['ended'] and a['frames'] == 0 and not a['startCard'] and a['title'] is None, (a['scene'], a['busy'], a['title']))
+    ck('R10 the route scene is back, at rest, with nothing run: Day 24, not busy, no frame, start card gone (the preview\'s end card is not shown again: expected at this stage)', a['scene'] == REST and not a['busy'] and not a['ended'] and a['frames'] == 0 and not a['startCard'] and a['title'] is None, (a['scene'], a['busy'], a['title']))
     ck('R11 afterwards: a second restoreAtBoot() and a second resume are refused, a handoff answers ALREADY_ACTIVE, and the state has not moved', pg.evaluate(K + ".restoreAtBoot().reason") == 'ALREADY_ACTIVE' and pg.evaluate("Voyage.resumeFromBoot()")['reason'] == 'SESSION_STARTED' and pg.evaluate(K + ".handoffToDay24().reason") == 'ALREADY_ACTIVE' and pg.evaluate(K + ".serialize(" + K + ".active())") == before['campaign'])
     ck('R12 restoreAtBoot takes no state (no parameters; an argument is refused) and the fixture, frozen at boot, cannot be altered from the page', pg.evaluate(K + ".restoreAtBoot.length") == 0 and pg.evaluate(K + ".restoreAtBoot({})")['reason'] == 'NO_ARGUMENTS_ACCEPTED' and pg.evaluate("(() => { try { VoyageBoot.save.campaign.shared.morale.value = 0; VoyageBoot.mode = 'fresh'; window.VoyageBoot = null; } catch (e) {} return Object.isFrozen(VoyageBoot.save.campaign.shared.morale) && VoyageBoot.mode === 'resume'; })()"))
     ck('R13 restoring wrote nothing: the fixture and the facilitator key are byte-identical, and no save key exists', pg.evaluate("localStorage.getItem('%s')" % KEY) == json.dumps(fx) and pg.evaluate("localStorage.getItem('voyage.d23.world')") == cfg_changed and pg.evaluate("Object.keys(localStorage).filter(k => /^northlight\\.save/.test(k)).length") == 0)
@@ -193,7 +202,7 @@ with sync_playwright() as p:
         else: pg, b, r, s = variant(cx, fx, ch); e = pg.errs
         ck(f'V3 fixture key holding {name}: fresh boot ({why}), no page error', b == {'mode': 'fresh', 'reason': why} and not e, (b, e)); pg.close()
     def cur(c): return lambda x: x.__setitem__('cursor', c)
-    def unvisit(x): x['engine']['visited']['d24_inner'] = False
+    def unvisit(x): x['engine']['visited'][x['cursor']['scene']] = False
     CASES = { 'cursor: unknown scene': cur({'kind': 'rest', 'scene': 'nowhere'}), 'cursor: scene never visited': unvisit, 'cursor: a Day 23 scene under the Campaign State': cur({'kind': 'rest', 'scene': 'd23_bridge'}), 'cursor: a prologue scene': cur({'kind': 'rest', 'scene': 'd22_wheelhouse'}),
       'cursor: unknown kind': cur({'kind': 'x', 'scene': 'd24_inner'}), 'cursor: marker that does not exist': cur({'kind': 'marker', 'scene': 'd24_inner', 'list': 'onFirstEnter', 'checkpoint': 'nope'}),
       'authority DAY23 with a Campaign State': lambda x: x.__setitem__('authority', 'DAY23'), 'engine block missing': lambda x: x.pop('engine'), 'engine.flags not an object': lambda x: x['engine'].__setitem__('flags', []),
@@ -244,7 +253,7 @@ with sync_playwright() as p:
     ck('F4 on a page initialized from a fixture the Start control is off from the first frame; its handler starts nothing even when forced back on, and Voyage.go() enters no scene before the resume: no session, no event, scene unchanged, nothing active; the page is not halted',
        h['halted'] is None and h['startDisabled'] and INERT(t) and s['events'] == [] and s['campaign'] is None and json.loads(s['world'])['seed'] == fx['world']['seed'], (h, t))
     ck('F4b and the one thing that page may do still works afterwards: the resume succeeds, Day 24 scene at rest, Campaign State active, session_start exactly once (resumed)',
-       r['ok'] and a['scene'] == 'd24_inner' and a['status']['active'] and [x[1] for x in a['events']].count('session_start') == 1 and pg.evaluate("Voyage.log.events[0].resumed === true") and not a['startCard'] and pg.evaluate("Voyage.halted()") is None and not pg.errs, (r, a['scene'], a['events'], pg.errs)); pg.close()
+       r['ok'] and a['scene'] == REST and a['status']['active'] and [x[1] for x in a['events']].count('session_start') == 1 and pg.evaluate("Voyage.log.events[0].resumed === true") and not a['startCard'] and pg.evaluate("Voyage.halted()") is None and not pg.errs, (r, a['scene'], a['events'], pg.errs)); pg.close()
     # F5 · forced late refusal: the Campaign step fails AFTER the engine and Day 23 state were applied
     pg = load(cx, URL + '#en'); put(pg, fx); pg.close(); pg = load(cx)
     first = pg.evaluate(K + ".restoreAtBoot().reason"); r = pg.evaluate("Voyage.resumeFromBoot()"); pg.wait_for_timeout(250); s = pg.evaluate(LIVE); h = pg.evaluate(HALT); t = pg.evaluate(TRY); s2 = pg.evaluate(LIVE)
@@ -345,7 +354,7 @@ with sync_playwright() as p:
     ck('G5 depth: a marker nested within the supported depth is reported where it is (NOT_IN_ENTRY_LIST); one nested beyond it is not passed over in silence: that subtree is reported as TOO_DEEP at its entry-list position, so the content cannot validate as clean; the top-level marker next to them is still accepted',
        d == {'found': ['cp_top'], 'problems': [['cp_shallow', 'NOT_IN_ENTRY_LIST', 0, 'run2'], [None, 'TOO_DEEP', 1, 'run2']]} and not pg.errs, d)
     prod = pg.evaluate("(() => { delete Voyage.content.scenes.t_deep; return Voyage.checkpoints(); })()")
-    ck('G6 the production content still validates clean under the stricter scan: the ten approved markers plus the eighteen of Outer Pelagic Days 24–25 and no problem (nothing in it is deeper than the scan follows)', AS(prod) == sorted(APPROVED + OUTER_D24) and len(prod['found']) == 10 + len(OUTER_D24) and prod['problems'] == [], prod); cxg.close(); br.close()
+    ck('G6 the production content still validates clean under the stricter scan: the ten approved markers plus the eighteen of each route’s Days 24–25 and no problem (nothing in it is deeper than the scan follows)', AS(prod) == sorted(APPROVED + OUTER_D24) and len(prod['found']) == 10 + len(OUTER_D24) and prod['problems'] == [], prod); cxg.close(); br.close()
     NEW = R[N0:N1]; FIN = R[N1:]
 print(f'\nmarker-shape checks (G): {sum(FIN)} passed, {len(FIN) - sum(FIN)} failed   ·   review-fix checks (F): {sum(NEW)} passed, {len(NEW) - sum(NEW)} failed   ·   original checks (E, R, V): {sum(R[:N0])} passed, {N0 - sum(R[:N0])} failed')
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

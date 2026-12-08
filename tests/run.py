@@ -32,6 +32,8 @@ SUITES = {
                               ['src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'src/core/save', 'src/core/boot', 'src/core/engine', 'index.html'], True, True),
     'inner_route_state':     ('Inner route V1.4 · shared state (Schema 6): operational tasks belong to their route, Sherrard Sound gets no Outer Pelagic work, migration 5 → 6 removes only untouched foreign tasks',
                               ['src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'index.html'], True, True),
+    'inner_route_play':      ('Inner route V1.4 · Sherrard Sound Days 24–25 played through the real controls in four voyages (straight passage with the Cape photograph; recovered crossing; held through Day 25 in Chinese; both repairs open): lines said, ledger, board, results, water plan, Day 26 handoff, nothing unresolved shown',
+                              ['content/route-inner', 'src/art/route-inner', 'src/gameplay/dayflow', 'src/gameplay/campaign-state', 'src/gameplay/task-lifecycle', 'src/core/engine', 'index.html'], True, True),
     'day23_bridge':          ('V3.3 bridge · Sam’s chalk reference for crate H2-01 on Day 23: only after an inspection he carried out, once, never from the assignment, with provenance in the Campaign snapshot; none for Marek alone, nobody, or an older save',
                               ['content/day23', 'src/gameplay/chart.js', 'src/gameplay/campaign-state'], True, True),
     'day24_loop':            ('Phase 4.2 · the playable Day 24 loop on Outer Pelagic and Day 25 to its dispatch, through the real controls: board, refusals, dispatch, a real save / close / Continue, noon, settlement, results, day advance, the Day 25 lock (single and choose), a Schema 3 save continued and republished',
