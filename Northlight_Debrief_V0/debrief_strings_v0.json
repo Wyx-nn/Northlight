@@ -1,0 +1,1886 @@
+{
+  "version": "0.1-draft",
+  "status": "New proposed debrief copy, awaiting owner/Gemini review; no game-rule changes",
+  "source_basis": [
+    "Inner V1.4 handoff original ZIP, Integration Contract §§3–6A, DECISIONS_CN, runtime config and EN/CN scripts",
+    "Outer V3.3 bundled Integration Contract §§1–5 and reachability matrix Step3",
+    "December 1 no-shared-quota amendment; December 8 Claire per-scope ledger amendment and W0 separation"
+  ],
+  "strings": {
+    "DB.UI.title": {
+      "en": "The Wake of Your Decisions",
+      "zh": "决策留下的航迹",
+      "when": "Always"
+    },
+    "DB.UI.subtitle": {
+      "en": "Day 25 · Captain’s reflection",
+      "zh": "第25天 · 船长复盘",
+      "when": "Always"
+    },
+    "DB.UI.intro": {
+      "en": "Look back at what shaped your voyage. Think ahead to what you might do differently.",
+      "zh": "回顾哪些决定影响了这段航程，思考下一次你会怎样做。",
+      "when": "Always"
+    },
+    "DB.UI.scope": {
+      "en": "Your voyage is still underway. This review covers the decisions made so far.",
+      "zh": "航程尚未结束。本次复盘只回顾截至目前的决定。",
+      "when": "Always"
+    },
+    "DB.UI.entry": {
+      "en": "Reflect on your voyage",
+      "zh": "回顾这段航程",
+      "when": "Always"
+    },
+    "DB.UI.later": {
+      "en": "Not now",
+      "zh": "稍后再说",
+      "when": "Always"
+    },
+    "DB.UI.start": {
+      "en": "Begin reflection",
+      "zh": "开始复盘",
+      "when": "Always"
+    },
+    "DB.UI.p1": {
+      "en": "Your voyage",
+      "zh": "你的航程",
+      "when": "Always"
+    },
+    "DB.UI.p2": {
+      "en": "A decision worth revisiting",
+      "zh": "值得重看的决定",
+      "when": "Always"
+    },
+    "DB.UI.p3": {
+      "en": "How decisions connect",
+      "zh": "决定如何相互影响",
+      "when": "Always"
+    },
+    "DB.UI.p4": {
+      "en": "Beyond the ship",
+      "zh": "走出航海情境",
+      "when": "Always"
+    },
+    "DB.UI.p1_intro": {
+      "en": "Look at the moments that shaped your next choices.",
+      "zh": "看看哪些时刻改变了你后来的选择。",
+      "when": "Always"
+    },
+    "DB.UI.p2_intro": {
+      "en": "Return to the moment before you made this decision.",
+      "zh": "回到你作出这个决定之前。",
+      "when": "Always"
+    },
+    "DB.UI.p3_intro": {
+      "en": "Follow what changed, what remained open, and what became possible next.",
+      "zh": "追踪哪些事情发生了变化、哪些仍未解决，以及后来有哪些新的可能。",
+      "when": "Always"
+    },
+    "DB.UI.p4_intro": {
+      "en": "Try applying the same way of thinking to a different situation.",
+      "zh": "试着将相同的思考方式应用到另一种情境中。",
+      "when": "Always"
+    },
+    "DB.UI.day": {
+      "en": "Day {{day}}",
+      "zh": "第{{day}}天",
+      "when": "Always"
+    },
+    "DB.UI.time": {
+      "en": "{{time}} ST",
+      "zh": "船时 {{time}}",
+      "when": "Always"
+    },
+    "DB.UI.page": {
+      "en": "{{page}} of 4",
+      "zh": "第 {{page}} / 4 页",
+      "when": "Always"
+    },
+    "DB.UI.route_outer": {
+      "en": "Outer Pelagic",
+      "zh": "外海航线",
+      "when": "Always"
+    },
+    "DB.UI.route_inner": {
+      "en": "Sherrard Sound",
+      "zh": "Sherrard Sound 内海航线",
+      "when": "Always"
+    },
+    "DB.UI.then": {
+      "en": "What you knew then",
+      "zh": "当时掌握的信息",
+      "when": "Always"
+    },
+    "DB.UI.later_known": {
+      "en": "What you learned later",
+      "zh": "后来获得的信息",
+      "when": "Always"
+    },
+    "DB.UI.actual": {
+      "en": "Your actual decision",
+      "zh": "你的实际决定",
+      "when": "Always"
+    },
+    "DB.UI.actual_result": {
+      "en": "What happened next",
+      "zh": "接下来发生了什么",
+      "when": "Always"
+    },
+    "DB.UI.alternative": {
+      "en": "Modelled alternative",
+      "zh": "模型中的备选路径",
+      "when": "Always"
+    },
+    "DB.UI.alternative_note": {
+      "en": "This describes the immediate work outcomes in the game, not a prediction of how the voyage would end.",
+      "zh": "这只说明游戏规则下的直接工作结果，并不预测最终航程结局。",
+      "when": "Always"
+    },
+    "DB.UI.remaining": {
+      "en": "What remained open",
+      "zh": "仍待解决的事项",
+      "when": "Always"
+    },
+    "DB.UI.available": {
+      "en": "Available to you",
+      "zh": "当时可获得",
+      "when": "Always"
+    },
+    "DB.UI.opened": {
+      "en": "Opened by you",
+      "zh": "你主动查阅过",
+      "when": "Always"
+    },
+    "DB.UI.not_opened": {
+      "en": "Not opened by you",
+      "zh": "你未主动打开",
+      "when": "Always"
+    },
+    "DB.UI.delivered": {
+      "en": "Reported to you",
+      "zh": "已向你报告",
+      "when": "Always"
+    },
+    "DB.UI.unknown": {
+      "en": "Not established by the available record",
+      "zh": "现有记录无法确认",
+      "when": "Always"
+    },
+    "DB.UI.details": {
+      "en": "View the record",
+      "zh": "查看记录",
+      "when": "Always"
+    },
+    "DB.UI.hide_details": {
+      "en": "Close the record",
+      "zh": "收起记录",
+      "when": "Always"
+    },
+    "DB.UI.more": {
+      "en": "More context",
+      "zh": "更多背景",
+      "when": "Always"
+    },
+    "DB.UI.less": {
+      "en": "Less context",
+      "zh": "收起背景",
+      "when": "Always"
+    },
+    "DB.UI.compare": {
+      "en": "Examine the trade-off",
+      "zh": "看看取舍",
+      "when": "Always"
+    },
+    "DB.UI.show_insight": {
+      "en": "See the connection",
+      "zh": "查看其中的联系",
+      "when": "Always"
+    },
+    "DB.UI.hide_insight": {
+      "en": "Hide explanation",
+      "zh": "收起说明",
+      "when": "Always"
+    },
+    "DB.UI.why": {
+      "en": "What mattered most to you at the time?",
+      "zh": "当时你最看重什么？",
+      "when": "Always"
+    },
+    "DB.UI.other": {
+      "en": "Another reason",
+      "zh": "其他原因",
+      "when": "Always"
+    },
+    "DB.UI.unsure": {
+      "en": "I’m not sure / I don’t remember",
+      "zh": "不确定 / 记不清了",
+      "when": "Always"
+    },
+    "DB.UI.reason_placeholder": {
+      "en": "Add a thought, if you like…",
+      "zh": "如果愿意，可以补充自己的想法……",
+      "when": "Always"
+    },
+    "DB.UI.skip": {
+      "en": "Skip this question",
+      "zh": "跳过此题",
+      "when": "Always"
+    },
+    "DB.UI.back": {
+      "en": "Back",
+      "zh": "返回",
+      "when": "Always"
+    },
+    "DB.UI.next": {
+      "en": "Continue",
+      "zh": "继续",
+      "when": "Always"
+    },
+    "DB.UI.exit": {
+      "en": "Return to voyage review",
+      "zh": "返回航程回顾",
+      "when": "Always"
+    },
+    "DB.UI.optional": {
+      "en": "Optional reflection",
+      "zh": "可选反思",
+      "when": "Always"
+    },
+    "DB.UI.source": {
+      "en": "Source: {{source}}",
+      "zh": "来源：{{source}}",
+      "when": "Always"
+    },
+    "DB.UI.no_counterfactual": {
+      "en": "This record does not establish what would have happened under a different choice.",
+      "zh": "现有记录不足以确定另一种选择会带来什么结果。",
+      "when": "Always"
+    },
+    "DB.UI.no_case": {
+      "en": "There is not enough recorded information to reconstruct this decision reliably. Let’s reflect on the decisions we can establish.",
+      "zh": "现有记录不足以可靠重现这个决定。我们来回顾能够确认的其他经历。",
+      "when": "Always"
+    },
+    "DB.UI.no_link": {
+      "en": "Not enough recorded evidence to establish a causal link.",
+      "zh": "现有记录不足以确认因果联系。",
+      "when": "Always"
+    },
+    "DB.UI.no_records": {
+      "en": "No additional records available.",
+      "zh": "没有其他可供查阅的记录。",
+      "when": "Always"
+    },
+    "DB.UI.no_grade": {
+      "en": "This is a reflection, not a test. There is no score.",
+      "zh": "这是一次反思，不是考试，不设分数。",
+      "when": "Always"
+    },
+    "DB.UI.legend_evidence": {
+      "en": "Information",
+      "zh": "信息",
+      "when": "Always"
+    },
+    "DB.UI.legend_decision": {
+      "en": "Decision",
+      "zh": "决定",
+      "when": "Always"
+    },
+    "DB.UI.legend_work": {
+      "en": "Work outcome",
+      "zh": "工作结果",
+      "when": "Always"
+    },
+    "DB.UI.legend_constraint": {
+      "en": "Constraint / open obligation",
+      "zh": "约束 / 待履行事项",
+      "when": "Always"
+    },
+    "DB.UI.legend_forecast": {
+      "en": "Projection",
+      "zh": "预测",
+      "when": "Always"
+    },
+    "DB.UI.map_prompt": {
+      "en": "Which connection was hardest to anticipate?",
+      "zh": "哪一层联系最难提前想到？",
+      "when": "Always"
+    },
+    "DB.UI.map_prompt_alt": {
+      "en": "What did this earlier decision make possible later?",
+      "zh": "这个较早的决定为后来创造了什么可能？",
+      "when": "Always"
+    },
+    "DB.UI.reflect_prompt": {
+      "en": "What would you investigate, prioritize or reconsider?",
+      "zh": "你会调查什么、优先处理什么，或者重新考虑什么？",
+      "when": "Always"
+    },
+    "DB.UI.reflect_placeholder": {
+      "en": "Write a few thoughts…",
+      "zh": "写下几句想法……",
+      "when": "Always"
+    },
+    "DB.UI.principles": {
+      "en": "What would you carry forward?",
+      "zh": "哪些做法值得带到下一次决策中？",
+      "when": "Always"
+    },
+    "DB.UI.principle_intro": {
+      "en": "Choose any that are useful to you.",
+      "zh": "选择对你有用的做法即可。",
+      "when": "Always"
+    },
+    "DB.UI.principle1": {
+      "en": "Establish reference points before conditions change.",
+      "zh": "在条件变化之前建立可比较的参照。",
+      "when": "Always"
+    },
+    "DB.UI.principle2": {
+      "en": "Distinguish observations, estimates and unknowns.",
+      "zh": "区分实际观测、估计和未知信息。",
+      "when": "Always"
+    },
+    "DB.UI.principle3": {
+      "en": "Ask what each decision leaves unresolved.",
+      "zh": "想清楚每个决定留下了什么问题。",
+      "when": "Always"
+    },
+    "DB.UI.principle4": {
+      "en": "Reassess when new evidence or assumptions materially change.",
+      "zh": "当出现重要新证据或关键假设变化时，重新评估计划。",
+      "when": "Always"
+    },
+    "DB.UI.principle5": {
+      "en": "Consider future work and commitments before allocating resources.",
+      "zh": "配置资源时，考虑未来工作与已经作出的承诺。",
+      "when": "Always"
+    },
+    "DB.UI.copy": {
+      "en": "Copy my reflection",
+      "zh": "复制我的反思",
+      "when": "Always"
+    },
+    "DB.UI.copied": {
+      "en": "Reflection copied",
+      "zh": "已复制反思",
+      "when": "Always"
+    },
+    "DB.UI.copy_fail": {
+      "en": "Could not copy. You can select and copy the text yourself.",
+      "zh": "未能复制，你可以选中文字手动复制。",
+      "when": "Always"
+    },
+    "DB.UI.finish": {
+      "en": "Finish reflection",
+      "zh": "结束复盘",
+      "when": "Always"
+    },
+    "DB.UI.finish_title": {
+      "en": "The wake continues",
+      "zh": "航迹仍在延伸",
+      "when": "Always"
+    },
+    "DB.UI.finish_body": {
+      "en": "The decisions you made have shaped the next part of the voyage. The rest is still ahead.",
+      "zh": "你已经作出的决定影响了接下来的航程，而未来仍有待探索。",
+      "when": "Always"
+    },
+    "DB.UI.finish_note": {
+      "en": "End of the playable prototype · The voyage continues on Day 26.",
+      "zh": "试玩原型到此结束 · 航程将在第26天继续。",
+      "when": "Always"
+    },
+    "DB.UI.photo_title": {
+      "en": "A few moments from your voyage",
+      "zh": "航程中的几个瞬间",
+      "when": "Always"
+    },
+    "DB.UI.photo_empty": {
+      "en": "No photographs were taken on this voyage.",
+      "zh": "这段航程中没有拍摄照片。",
+      "when": "Always"
+    },
+    "DB.UI.demo_label": {
+      "en": "Illustrative voyage · mockup only",
+      "zh": "示例航程 · 仅供设计演示",
+      "when": "Always"
+    },
+    "DB.UI.demo_outer": {
+      "en": "Outer · revised plan",
+      "zh": "外海 · 调整计划",
+      "when": "Always"
+    },
+    "DB.UI.demo_inner": {
+      "en": "Inner · overnight holding",
+      "zh": "内海 · 跨夜待航",
+      "when": "Always"
+    },
+    "DB.UI.demo_prevent": {
+      "en": "Outer · early maintenance",
+      "zh": "外海 · 提前完成维修",
+      "when": "Always"
+    },
+    "DB.UI.demo_config": {
+      "en": "Illustrative author-configured scenario; not a final voyage result.",
+      "zh": "作者配置的示例情境，不代表最终航程结果。",
+      "when": "Always"
+    },
+    "DB.UI.forecast_note": {
+      "en": "Projected reserve, not water measured on arrival.",
+      "zh": "这是预计余量，不是抵达时的实测存量。",
+      "when": "Always"
+    },
+    "DB.UI.optional_source": {
+      "en": "If you want, revisit the original record.",
+      "zh": "如果愿意，可以回看原始记录。",
+      "when": "Always"
+    },
+    "DB.UI.transfer_specialist_title": {
+      "en": "Two days before a product launch",
+      "zh": "产品发布前两天",
+      "when": "Always"
+    },
+    "DB.UI.transfer_specialist_body": {
+      "en": "Your only technical specialist is working on an integration problem. A new quality-control report suggests a possible safety defect elsewhere. The evidence is incomplete; delaying either task has consequences.",
+      "zh": "唯一的技术专家正在处理系统集成问题。新的质检报告提示另一处可能存在安全缺陷。证据还不完整，推迟任何一项工作都可能带来后果。",
+      "when": "Always"
+    },
+    "DB.UI.transfer_wait_title": {
+      "en": "A delivery schedule changes",
+      "zh": "交付计划发生变化",
+      "when": "Always"
+    },
+    "DB.UI.transfer_wait_body": {
+      "en": "A supplier cannot confirm a critical delivery today. Waiting for confirmation takes time, and a shared resource may run short if the schedule slips. A nonessential preparation task could be deferred, but would still need to be completed later.",
+      "zh": "供应商今天无法确认一项关键交付。等待确认需要时间，进度推迟可能使共享资源不足。一项非必要准备工作可以延期，但日后仍需完成。",
+      "when": "Always"
+    },
+    "DB.UI.transfer_info_title": {
+      "en": "Two reports, one decision",
+      "zh": "两份报告，一个决定",
+      "when": "Always"
+    },
+    "DB.UI.transfer_info_body": {
+      "en": "A project team receives an older status report and a newer update from another department. They may refer to the same work, but their labels differ. You must decide what is safe to rely on before committing resources.",
+      "zh": "项目团队收到一份较早的状态报告和另一部门的新更新。它们可能指向同一项工作，但名称不同。在投入资源之前，你需要确定哪些信息可以作为可靠依据。",
+      "when": "Always"
+    },
+    "DB.UI.transfer_prompt_specialist": {
+      "en": "What evidence would make you interrupt the specialist’s current work? What would you leave unresolved?",
+      "zh": "什么证据会让你决定中断专家当前的工作？这会留下哪些未解决的事项？",
+      "when": "Always"
+    },
+    "DB.UI.transfer_prompt_wait": {
+      "en": "What would make you wait, proceed, or revise the resource plan? What new information would trigger another review?",
+      "zh": "什么情况会让你等待、继续推进或调整资源计划？什么新信息会促使你再次复核？",
+      "when": "Always"
+    },
+    "DB.UI.transfer_prompt_info": {
+      "en": "How would you reconcile the two sources, and what would you avoid promising until the uncertainty is resolved?",
+      "zh": "你会怎样核对这两份信息？在消除不确定性之前，你会避免作出什么承诺？",
+      "when": "Always"
+    },
+    "DB.S01.title": {
+      "en": "One specialist, competing needs",
+      "zh": "一位专家，多项需求",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.context": {
+      "en": "At this point, more than one task needed the same specialist. Sending that person to one job could leave another job open.",
+      "zh": "此时不止一项工作需要同一位专业船员。把他派去其中一项，可能意味着另一项仍未解决。",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.question": {
+      "en": "What made one task more important to you at that moment?",
+      "zh": "当时是什么让你认为某一项工作更重要？",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.insight": {
+      "en": "Prioritizing a task does not eliminate the other need. A useful plan also accounts for the work that remains.",
+      "zh": "确定一项工作的优先级，并不会消除另一项需求。计划还要考虑未完成的工作。",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.link": {
+      "en": "Limited specialist capacity → chosen work → remaining exposure.",
+      "zh": "有限的专业人力 → 已选择的工作 → 剩余风险。",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.reason1": {
+      "en": "The possible severity of the problem.",
+      "zh": "问题可能造成的严重后果。",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.reason2": {
+      "en": "The urgency or remaining time.",
+      "zh": "紧迫程度或剩余时间。",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.reason3": {
+      "en": "The specialist’s ability to finish the work.",
+      "zh": "专家完成该项工作的能力。",
+      "when": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options."
+    },
+    "DB.S01.actual": {
+      "en": "You assigned {{actor}} to {{task}}.",
+      "zh": "你将 {{actor}} 派去执行 {{task}}。",
+      "when": "Confirmed assignment"
+    },
+    "DB.S01.remaining": {
+      "en": "{{task}} remained unfinished at {{time}}.",
+      "zh": "截至 {{time}}，{{task}} 仍未完成。",
+      "when": "Actual remaining stage, not inferred from assignment"
+    },
+    "DB.S02.title": {
+      "en": "Work now, or learn more?",
+      "zh": "先做工作，还是先了解更多？",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.context": {
+      "en": "Collecting information and carrying out work can compete for the same people and time.",
+      "zh": "收集信息和执行工作可能需要争用相同的人力和时间。",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.question": {
+      "en": "What information was worth spending a crew member’s time on?",
+      "zh": "哪些信息值得投入一位船员的时间去获取？",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.insight": {
+      "en": "Information has value when it can improve a decision. Its cost is the work or time you give up to obtain it.",
+      "zh": "信息的价值在于能否改善决策；获取信息也有成本，可能需要让出其他工作或时间。",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.link": {
+      "en": "Assignment → information obtained or deferred work → later decision context.",
+      "zh": "派工 → 获得信息或工作延后 → 后续决策情境。",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.reason1": {
+      "en": "Information that could change a later decision.",
+      "zh": "可能改变后续决定的信息。",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.reason2": {
+      "en": "Information that could confirm whether work was needed.",
+      "zh": "能帮助确认工作是否必要的信息。",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S02.reason3": {
+      "en": "I prioritized completing work instead.",
+      "zh": "我更优先考虑完成工作。",
+      "when": "Actual board offered both information and execution work with meaningful crew competition."
+    },
+    "DB.S03.title": {
+      "en": "Unfinished work carries forward",
+      "zh": "未完成的工作会延续",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.context": {
+      "en": "The end of a shift does not remove an unfinished task from the voyage.",
+      "zh": "一天的工作结束，并不意味着未完成的任务从航程中消失。",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.question": {
+      "en": "When you chose the earlier plan, how much did you consider tomorrow’s work?",
+      "zh": "作出之前的安排时，你在多大程度上考虑了第二天的工作？",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.insight": {
+      "en": "A delayed task is not automatically a bad decision, but it is still a future claim on time and resources.",
+      "zh": "延期不一定是错误决定，但这项工作仍会占用未来的时间与资源。",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.link": {
+      "en": "Unfinished stage → inherited obligation → later resource demand.",
+      "zh": "未完成阶段 → 跨日义务 → 后续资源需求。",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.reason1": {
+      "en": "I expected the task to carry forward.",
+      "zh": "我预料到了任务会延续。",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.reason2": {
+      "en": "I expected to have enough capacity tomorrow.",
+      "zh": "我预计第二天有足够人力。",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.reason3": {
+      "en": "I was mainly thinking about today.",
+      "zh": "我当时主要考虑当天。",
+      "when": "Actual Core unfinished at day transition; later carried obligation demonstrable."
+    },
+    "DB.S03.remaining": {
+      "en": "{{task}} carried into Day {{day}} with {{stage}} still open.",
+      "zh": "{{task}} 延续到第{{day}}天，{{stage}} 仍未完成。",
+      "when": "Actual transition record"
+    },
+    "DB.S04.title": {
+      "en": "When earlier choices narrow the board",
+      "zh": "过去的选择怎样限制今天",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.context": {
+      "en": "The maintenance deadline has arrived. The unfinished technical work now restricts Marek’s assignment.",
+      "zh": "维修期限已到，尚未完成的技术工作限制了 Marek 今天的派工。",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.question": {
+      "en": "What earlier decision or constraint most shaped this situation?",
+      "zh": "此前哪个决定或约束最影响了现在的局面？",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.insight": {
+      "en": "Earlier decisions can change the set of available future actions. This is different from simply receiving a penalty.",
+      "zh": "先前的决定可能改变未来可以采取的行动范围。这与单纯受到惩罚不同。",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.link": {
+      "en": "Earlier work history → actual open Core(s) → mandatory assignment.",
+      "zh": "既往工作记录 → 实际未完成核心任务 → 强制派工。",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.reason1": {
+      "en": "The need to finish another task first.",
+      "zh": "需要先完成另一项工作。",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.reason2": {
+      "en": "A change in the available work conditions.",
+      "zh": "工作条件发生了变化。",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.reason3": {
+      "en": "A previous choice to leave work until later.",
+      "zh": "之前选择把工作留到以后。",
+      "when": "Actual Day25 mandatory single or dual lock, not simply an overdue label."
+    },
+    "DB.S04.single": {
+      "en": "Marek was required to take {{task}}.",
+      "zh": "Marek 必须负责 {{task}}。",
+      "when": "LOCKED_SINGLE"
+    },
+    "DB.S04.dual": {
+      "en": "You had to choose which of the two unfinished technical tasks Marek would take.",
+      "zh": "两项技术任务仍未完成，你必须选择让 Marek 负责哪一项。",
+      "when": "LOCKED_DUAL_CHOOSE"
+    },
+    "DB.S05.title": {
+      "en": "The value of finishing early",
+      "zh": "提前完成的价值",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.context": {
+      "en": "The inherited technical work was signed off before Day 25. Marek’s morning assignment was not locked to overdue maintenance.",
+      "zh": "继承的技术工作在第25天之前已经签结。Marek 当天上午不必被锁定在逾期维修上。",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.question": {
+      "en": "What did completing the maintenance earlier make possible later?",
+      "zh": "提前完成维修，为后来的安排创造了什么可能？",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.insight": {
+      "en": "The benefit of early action may be a wider set of future choices, even when nothing dramatic happens.",
+      "zh": "提前行动的价值可能是保留更多未来选择，即使没有发生戏剧性的事件。",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.link": {
+      "en": "Early completion → no inherited technical lock → freedom of assignment.",
+      "zh": "提前完成 → 不受继承维修锁定 → 保留派工自由。",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.reason1": {
+      "en": "More freedom to allocate the specialist.",
+      "zh": "更灵活地安排专业人员。",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.reason2": {
+      "en": "More capacity for another actual task.",
+      "zh": "为其他实际任务保留更多人力。",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.S05.reason3": {
+      "en": "Less unfinished work to monitor.",
+      "zh": "减少需要跟进的未完成工作。",
+      "when": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention."
+    },
+    "DB.O01.title": {
+      "en": "A mark that made change visible",
+      "zh": "让变化可见的一道标记",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.context": {
+      "en": "Sam recorded the earlier position of crate H2-01. A later observation could be compared with that reference.",
+      "zh": "Sam 记录了 H2-01 货箱先前的位置。后续观察可以与这一参照进行比较。",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.question": {
+      "en": "What made the later observation useful?",
+      "zh": "为什么后来的观察具有价值？",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.insight": {
+      "en": "A baseline makes a change interpretable. It does not, by itself, explain the cause or establish damage.",
+      "zh": "基线让变化变得可解释，但它本身并不能说明原因或证实货损。",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.link": {
+      "en": "Authenticated reference + later observation → evidence of change.",
+      "zh": "真实参照 + 后续观测 → 变化证据。",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.reason1": {
+      "en": "It could be compared with an earlier reference.",
+      "zh": "它可以与先前的参照进行比较。",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.reason2": {
+      "en": "It identified a change in position, not the internal condition.",
+      "zh": "它识别出位置变化，但不能确认内部状况。",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O01.reason3": {
+      "en": "It gave me a reason to investigate further.",
+      "zh": "它为进一步调查提供了理由。",
+      "when": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference."
+    },
+    "DB.O02.title": {
+      "en": "Would you change the plan?",
+      "zh": "你会改变原计划吗？",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.context": {
+      "en": "Sam reported a small change in the crate’s position relative to the chalk reference. The support was not yet tool-secured; the instrument interiors were still unknown. Marek was working on the sea-chest.",
+      "zh": "Sam 报告货箱位置较粉笔参照略有变化。支架尚未完成工具加固，仪器内部状况仍不清楚。Marek 正在维修海底门。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.question": {
+      "en": "What mattered most when you decided whether to redirect Marek?",
+      "zh": "决定是否改派 Marek 时，你最看重什么？",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.insight": {
+      "en": "Changing a plan can reduce one exposure while leaving another unresolved. Keeping a plan can also be reasonable; the question is whether the available evidence justifies the trade-off.",
+      "zh": "调整计划可能减少一种风险，却留下另一项问题。维持原计划也可能合理，关键在于已有证据是否足以支持这一取舍。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.link": {
+      "en": "Reported change → reassessment → task-stage outcomes → later mandatory work if applicable.",
+      "zh": "已报告的变化 → 重新评估 → 工作阶段结果 → 适用时的后续强制派工。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.reason1": {
+      "en": "The new observation changed my assessment of cargo risk.",
+      "zh": "新观察改变了我对货物风险的判断。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.reason2": {
+      "en": "Interrupting the cooling-flow work was a significant cost.",
+      "zh": "中断冷却流量检查是一项重要代价。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.reason3": {
+      "en": "The possible consequences of leaving the support unsecured.",
+      "zh": "支架未加固可能带来的后果。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.reason4": {
+      "en": "The uncertainty in the available evidence.",
+      "zh": "现有证据中的不确定性。",
+      "when": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota."
+    },
+    "DB.O02.keep": {
+      "en": "Keep Marek on sea-chest maintenance.",
+      "zh": "让 Marek 继续维修海底门。",
+      "when": "Actual KEEP or eligible modelled alternative"
+    },
+    "DB.O02.move": {
+      "en": "Redirect Marek to Hold 2.",
+      "zh": "将 Marek 改派至2号货舱。",
+      "when": "Actual REASSIGN or eligible modelled alternative"
+    },
+    "DB.O02.keep_model": {
+      "en": "Sea-chest maintenance can be completed; the support remains unsecured.",
+      "zh": "海底门维修可以完成；货舱支架仍未加固。",
+      "when": "Verified 1B immediate modelled alternative only"
+    },
+    "DB.O02.move_model": {
+      "en": "The filter stage is retained; Hold 2 securing can be completed, while the cooling-flow check remains open.",
+      "zh": "保留已完成的滤网阶段；可以完成货舱加固，但冷却流量检查仍待完成。",
+      "when": "Verified 1B immediate modelled alternative only"
+    },
+    "DB.O02.keep_actual": {
+      "en": "Sea-chest work was completed; Hold 2 remained unsecured.",
+      "zh": "海底门维修已完成；货舱支架仍未加固。",
+      "when": "Only actual recorded outcomes match"
+    },
+    "DB.O02.move_actual": {
+      "en": "Hold 2 was tool-secured; the cooling-flow check remained unfinished.",
+      "zh": "货舱支架已完成工具加固；冷却流量检查仍未完成。",
+      "when": "Only actual recorded outcomes match"
+    },
+    "DB.O03.title": {
+      "en": "A change you learned about later",
+      "zh": "后来才发现的变化",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.context": {
+      "en": "At the earlier decision, no report of crate movement had reached you. During later actual work, Marek observed a mismatch with the reference.",
+      "zh": "此前作出决定时，你尚未收到货箱位移报告。Marek 在后续实际工作中发现货箱位置与参照不一致。",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.question": {
+      "en": "What monitoring arrangement might have helped you detect a change earlier?",
+      "zh": "什么样的监测安排可能帮助你更早发现变化？",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.insight": {
+      "en": "A problem and knowledge of that problem are separate. A late observation cannot establish exactly when the movement occurred.",
+      "zh": "问题的存在与我们是否知道它是两回事。迟来的观察不能确定货箱究竟何时移动。",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.link": {
+      "en": "Earlier knowledge gap → later actual observation → new decision context.",
+      "zh": "早期信息缺口 → 后来实际观察 → 新的决策情境。",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.reason1": {
+      "en": "A planned observation near the hold.",
+      "zh": "在货舱附近安排观测。",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.reason2": {
+      "en": "A clearer schedule for checking the reference.",
+      "zh": "更明确的参照复查安排。",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O03.reason3": {
+      "en": "A different information-gathering priority.",
+      "zh": "调整信息收集的优先级。",
+      "when": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event."
+    },
+    "DB.O04.title": {
+      "en": "A deadline is not an estimate",
+      "zh": "交付期限不等于到达估计",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.context": {
+      "en": "The station needs information to arrange receiving work. A delivery deadline does not tell it when the ship will actually arrive.",
+      "zh": "研究站需要信息来安排接货工作。交付期限并不能告诉他们船实际何时到达。",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.question": {
+      "en": "What would make an arrival estimate reliable enough to communicate?",
+      "zh": "哪些信息能让到达估计可靠到足以对外沟通？",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.insight": {
+      "en": "A completed review is not necessarily a verified arrival window. Communicate the information you actually have, including its limits.",
+      "zh": "完成航程核对不一定意味着拥有已核实的到港时间窗。沟通时应如实说明掌握的信息及其局限。",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.link": {
+      "en": "Available ETA information at call → receiving coordination possibilities.",
+      "zh": "通话时掌握的 ETA 信息 → 可行的接货协调安排。",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.reason1": {
+      "en": "A current reconciliation of distance and progress.",
+      "zh": "对当前航程距离和进度的核对。",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.reason2": {
+      "en": "Evidence about remaining conditions and assumptions.",
+      "zh": "关于剩余航程条件和假设的证据。",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.reason3": {
+      "en": "A clear statement of what is still uncertain.",
+      "zh": "明确说明仍不确定的内容。",
+      "when": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot."
+    },
+    "DB.O04.no_window": {
+      "en": "Passage reviewed; no reliable arrival window was available at the call.",
+      "zh": "航程已核对；通话时仍没有可靠的到港时间窗。",
+      "when": "Reviewed before call AND no valid window"
+    },
+    "DB.O04.not_done": {
+      "en": "The review was not complete at the time of the call.",
+      "zh": "通话时航程核对尚未完成。",
+      "when": "Actual pending or absent review, distinguish details"
+    },
+    "DB.O04.verified": {
+      "en": "The recorded arrival window at the call was {{window}}.",
+      "zh": "通话时记录的到港时间窗为 {{window}}。",
+      "when": "Valid approved window actually available; DEC-02 currently gated"
+    },
+    "DB.O05.title": {
+      "en": "A promise becomes someone else’s plan",
+      "zh": "你的承诺会成为他人的计划",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.context": {
+      "en": "Northlight needs to coordinate receiving work with the information the ship can provide.",
+      "zh": "Northlight 需要根据船上能够提供的信息协调接货工作。",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.question": {
+      "en": "What did you consider before agreeing to a receiving arrangement?",
+      "zh": "同意接货安排之前，你考虑了什么？",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.insight": {
+      "en": "Communication does not just describe risk. It can create obligations for both sides, so uncertainty and follow-up matter.",
+      "zh": "沟通不仅描述风险，也可能为双方创造新的义务，因此需要如实说明不确定性并安排后续跟进。",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.link": {
+      "en": "Information at call → actual arrangement → recorded commitments.",
+      "zh": "通话时的信息 → 实际协调安排 → 已记录的承诺。",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.reason1": {
+      "en": "How reliable our information was.",
+      "zh": "我们掌握的信息有多可靠。",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.reason2": {
+      "en": "What the station would need to arrange.",
+      "zh": "研究站需要作出哪些安排。",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.reason3": {
+      "en": "Whether we could follow up on the commitment.",
+      "zh": "我们是否能够履行后续承诺。",
+      "when": "Actual station call, recorded answer and commitment outcome; no call is not eligible."
+    },
+    "DB.O05.commit": {
+      "en": "You agreed to {{commitment}}. It remains {{status}}.",
+      "zh": "你同意了 {{commitment}}，目前状态为 {{status}}。",
+      "when": "Only recorded commitment"
+    },
+    "DB.O05.no_commit": {
+      "en": "Contact was made, but no further commitment was recorded.",
+      "zh": "已建立通联，但没有记录进一步承诺。",
+      "when": "Actual B2/C2 or equivalent no-commit outcome"
+    },
+    "DB.I01.title": {
+      "en": "Seeing the coast is not clearance",
+      "zh": "看见海岸不等于具备通航条件",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.context": {
+      "en": "A visible landmark can help establish position. Passing Gull Cut also requires the current passage conditions and operational checks to be satisfied.",
+      "zh": "可见地标可以帮助确认位置。但通过 Gull Cut 还需要满足当时的通航条件和操作检查要求。",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.question": {
+      "en": "Which information mattered most in deciding whether to proceed?",
+      "zh": "决定能否继续通航时，哪项信息最重要？",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.insight": {
+      "en": "Different pieces of evidence support different claims. Visibility alone does not establish that a passage is available.",
+      "zh": "不同证据支持不同结论。仅凭可见性不能确认通航条件已经满足。",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.link": {
+      "en": "Observation + operational conditions → lawful options.",
+      "zh": "观测 + 操作条件 → 合法行动选项。",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.reason1": {
+      "en": "Position and the relevant reference marks.",
+      "zh": "位置与相关参照标志。",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.reason2": {
+      "en": "The latest passage conditions.",
+      "zh": "最新的通航条件。",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I01.reason3": {
+      "en": "Operational readiness and the permitted actions.",
+      "zh": "操作准备状态与允许采取的行动。",
+      "when": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone."
+    },
+    "DB.I02.title": {
+      "en": "Waiting changes the situation",
+      "zh": "等待之后，情境可能改变",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.context": {
+      "en": "At Gull Cut, time passed while the ship held position. A later review could change the available actions, but waiting did not guarantee better conditions.",
+      "zh": "在 Gull Cut，船保持待航位置，时间继续推进。后续复核可能改变可采取的行动，但等待并不保证条件会改善。",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.question": {
+      "en": "What would make you review the decision to wait?",
+      "zh": "什么情况会让你重新评估继续等待的决定？",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.insight": {
+      "en": "Waiting has a cost even when it is necessary. A review should use the latest valid conditions, not assume that time alone resolves the problem.",
+      "zh": "即使等待是必要的，也会产生时间成本。复核应使用最新有效的条件信息，而不是假设时间本身能解决问题。",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.link": {
+      "en": "Actual holding interval → elapsed time → recheck → actual available actions.",
+      "zh": "实际待航时段 → 已耗时间 → 条件复核 → 实际可采取的行动。",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.reason1": {
+      "en": "A new report that changes passage availability.",
+      "zh": "改变通航可行性的新报告。",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.reason2": {
+      "en": "A change in remaining time or resource needs.",
+      "zh": "剩余时间或资源需求的变化。",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.reason3": {
+      "en": "The next scheduled check of conditions.",
+      "zh": "下一次计划中的条件复核。",
+      "when": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice."
+    },
+    "DB.I02.held": {
+      "en": "The ship remained at H0 through the review.",
+      "zh": "复核后，船仍停留在 H0 待航水域。",
+      "when": "Actual H0"
+    },
+    "DB.I02.resumed": {
+      "en": "Updated conditions permitted transit; the ship subsequently passed Gull Cut.",
+      "zh": "更新后的条件允许通航；船随后实际通过 Gull Cut。",
+      "when": "Actual X0 recorded after review"
+    },
+    "DB.I02.forced": {
+      "en": "Immediate transit was unavailable. Holding was the available safe option in this situation.",
+      "zh": "当时无法立即通航，待航是这一情境中可采取的安全选项。",
+      "when": "Only when actual legal options establish this; no voluntary-choice claim"
+    },
+    "DB.I03.title": {
+      "en": "A delay is not just a schedule problem",
+      "zh": "延误不只是航期问题",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.context": {
+      "en": "The passage took longer than the earlier plan assumed. That can change the resource requirements for the remaining voyage.",
+      "zh": "通航耗时超过原计划的假设，这可能改变剩余航程的资源需求。",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.question": {
+      "en": "Which other plan should be reviewed when the voyage takes longer?",
+      "zh": "航程延长时，还有哪些计划需要复核？",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.insight": {
+      "en": "When a shared assumption changes, several plans may need to change together. Do not add the same delay twice to a forecast that already includes it.",
+      "zh": "共同假设发生变化时，多项计划可能需要一起调整。已经包含延误的预测不应再重复计算同一延误。",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.link": {
+      "en": "Actual transit delay → updated remaining forecast → affected resource plan.",
+      "zh": "实际通航延误 → 更新剩余航程预测 → 受影响的资源计划。",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.reason1": {
+      "en": "Resource consumption and reserve margins.",
+      "zh": "资源消耗与储备余量。",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.reason2": {
+      "en": "The remaining work and preparation schedule.",
+      "zh": "剩余工作与准备安排。",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.reason3": {
+      "en": "Information already communicated to others.",
+      "zh": "已经对外沟通的信息。",
+      "when": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers."
+    },
+    "DB.I03.forecast": {
+      "en": "The recorded remaining passage forecast was {{duration}} at {{time}}.",
+      "zh": "{{time}} 记录的剩余航程预测为 {{duration}}。",
+      "when": "Actual forecast exists"
+    },
+    "DB.I03.unknown": {
+      "en": "A reliable remaining passage forecast had not yet been established.",
+      "zh": "当时尚未形成可靠的剩余航程预测。",
+      "when": "Forecast absent"
+    },
+    "DB.I04.title": {
+      "en": "How much margin is enough?",
+      "zh": "多少储备余量才足够？",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.context": {
+      "en": "The freshwater plan uses the measured usable reserve, expected daily use and the current remaining passage forecast. Deferring eligible cleaning can preserve projected reserve, but leaves a real task outstanding.",
+      "zh": "淡水计划依据实测可用储量、预计日用量和当前剩余航程预测。延期符合条件的清洗工作可以保留预计储备，但会留下一项实际待办工作。",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.question": {
+      "en": "What mattered most when reviewing the water plan?",
+      "zh": "复核淡水计划时，你最看重什么？",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.insight": {
+      "en": "A forecast is conditional on its inputs. Preserving a resource by postponing work creates a future obligation, not free savings.",
+      "zh": "预测依赖于它的输入条件。通过延期工作保留资源，会创造未来义务，而不是无代价的节省。",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.link": {
+      "en": "Actual forecast → projected reserve → feasible plan → cleaning obligation or completed preparation.",
+      "zh": "实际预测 → 预计储备 → 可行方案 → 清洗义务或已完成的准备。",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.reason1": {
+      "en": "Maintaining the required reserve margin.",
+      "zh": "保持所需的储备余量。",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.reason2": {
+      "en": "Completing preparation work before arrival.",
+      "zh": "在抵达之前完成准备工作。",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.reason3": {
+      "en": "Whether the forecast and measured inputs were reliable.",
+      "zh": "预测与实测输入是否可靠。",
+      "when": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant."
+    },
+    "DB.I04.normal": {
+      "en": "Normal plan",
+      "zh": "常规方案",
+      "when": "Applicable option"
+    },
+    "DB.I04.wider": {
+      "en": "Wider reserve margin",
+      "zh": "更大储备余量方案",
+      "when": "Eligible deferrable batch only"
+    },
+    "DB.I04.projection": {
+      "en": "Projected arrival reserve: {{reserve}} L",
+      "zh": "预计抵达时储备：{{reserve}} 升",
+      "when": "Actual computed projection"
+    },
+    "DB.I04.target": {
+      "en": "Planning reserve target: {{target}} L",
+      "zh": "计划储备目标：{{target}} 升",
+      "when": "Actual configured target"
+    },
+    "DB.I04.infeasible": {
+      "en": "Below the planning target in this forecast. Not a feasible plan under the current inputs.",
+      "zh": "在当前预测下低于计划储备目标，依据现有输入不可行。",
+      "when": "Computed infeasible"
+    },
+    "DB.I04.deferred": {
+      "en": "The cleaning batch remains pending; the spare containers are not yet ready for use.",
+      "zh": "该批清洗工作仍待完成，备用周转箱尚不可使用。",
+      "when": "Actual deferred batch"
+    },
+    "DB.I04.missing": {
+      "en": "The inputs were insufficient to establish a plan.",
+      "zh": "现有输入不足以形成方案。",
+      "when": "Actual insufficient data"
+    },
+    "DB.I04.none_feasible": {
+      "en": "Neither applicable plan met the reserve target under the recorded inputs.",
+      "zh": "在已记录的输入条件下，适用方案均未达到储备目标。",
+      "when": "Actual verified no feasible plan"
+    },
+    "DB.I04.no_confirm": {
+      "en": "No feasible plan was confirmed at this point.",
+      "zh": "此时没有确认可行方案。",
+      "when": "Actual absence of confirmation"
+    },
+    "DB.I05.title": {
+      "en": "Work done, records still open?",
+      "zh": "工作完成了，记录也完成了吗？",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.context": {
+      "en": "Stowing equipment and updating the formal record are related but distinct. Different crew members may complete different aspects of the work.",
+      "zh": "整理物资与更新正式记录相关，但并不是同一件事。不同船员可能完成不同方面的工作。",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.question": {
+      "en": "When allocating this task, which result would be most useful for the next shift?",
+      "zh": "安排这项工作时，哪种成果最有利于下一班？",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.insight": {
+      "en": "The same task label can hide different outcomes. Plan for the concrete result you need and any follow-up work it creates.",
+      "zh": "同一个任务名称可能包含不同的工作成果。安排任务时应考虑真正需要的结果，以及它可能产生的后续工作。",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.link": {
+      "en": "Actual actor and completed scope → practical access / ledger status → legitimate follow-up.",
+      "zh": "实际执行者及完成范围 → 取用状况 / 账册状态 → 合理后续工作。",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.reason1": {
+      "en": "Equipment that is easy to reach in practice.",
+      "zh": "实际取用更方便的物资安排。",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.reason2": {
+      "en": "Accurate positions and counts in the formal record.",
+      "zh": "正式记录中的位置和数量准确。",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.reason3": {
+      "en": "Keeping a crew member available for another task.",
+      "zh": "为另一项工作保留船员。",
+      "when": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status."
+    },
+    "DB.I05.synced": {
+      "en": "The formal ledger was synchronized for the completed scope.",
+      "zh": "已完成范围的正式账册已经同步。",
+      "when": "Actual per-scope ledger status"
+    },
+    "DB.I05.unsynced": {
+      "en": "Changed storage locations still required record reconciliation.",
+      "zh": "已经变化的存放位置仍需要与记录核对。",
+      "when": "Actual unsynced changed scope"
+    },
+    "DB.I05.o2": {
+      "en": "Supply Access Ledger Sync became an available task.",
+      "zh": "物资取用账册核对成为可选任务。",
+      "when": "Actual 25-O2 eligibility/board"
+    },
+    "DB.I06.title": {
+      "en": "Information has a shelf life",
+      "zh": "信息也有有效期",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.context": {
+      "en": "A local notice described an activity at a particular place and time. A later notice may update it; two local names may refer to the same site only if there is evidence connecting them.",
+      "zh": "近岸通告描述了特定时间、地点的活动。之后的通告可能更新它；两个当地名称是否指同一地点，也需要证据确认。",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.question": {
+      "en": "How would you decide which notice to rely on?",
+      "zh": "你会怎样判断应当依据哪份通告？",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.insight": {
+      "en": "Information is useful in context. A newer valid report may supersede an older one, but only if it actually refers to the relevant situation.",
+      "zh": "信息只有在适用情境中才有价值。新的有效报告可能取代旧报告，但前提是它确实指向相关情境。",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.link": {
+      "en": "Actual reception + timestamp + source reconciliation → current usable information.",
+      "zh": "实际接收 + 时间戳 + 来源核对 → 当前可用信息。",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.reason1": {
+      "en": "Check when it was issued and whether it is still valid.",
+      "zh": "检查发布时间及当前是否仍有效。",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.reason2": {
+      "en": "Check the location and whether the names refer to the same site.",
+      "zh": "核对位置与名称是否指同一地点。",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.reason3": {
+      "en": "Check the source and what the notice actually establishes.",
+      "zh": "核对来源及通告实际能够确认什么。",
+      "when": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim."
+    },
+    "DB.I06.updated": {
+      "en": "The recorded activity period changed from {{old_time}} to {{new_time}}.",
+      "zh": "记录中的活动时段由 {{old_time}} 更新为 {{new_time}}。",
+      "when": "Both notices actually received and matched"
+    },
+    "DB.I06.expired": {
+      "en": "This notice was no longer current at {{time}}.",
+      "zh": "截至 {{time}}，这份通告已不再有效。",
+      "when": "Actual validity expired"
+    },
+    "DB.I06.alias": {
+      "en": "The onboard reference linked the two local names.",
+      "zh": "船上的参照资料确认了两个当地名称之间的联系。",
+      "when": "Actual source and alias reconciled"
+    },
+    "DB.F.OUT.1.title": {
+      "en": "Day 23 · Sam establishes a reference",
+      "zh": "第23天 · Sam 建立参照",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.1.body": {
+      "en": "Sam completed the inspection and marked H2-01. You did not send Marek to the hold at the late-assignment opportunity. Both technical jobs remained open.",
+      "zh": "Sam 完成检查并为 H2-01 留下位置标记。你没有在临时派工机会中派 Marek 前往货舱，两项技术工作仍未完成。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.2.title": {
+      "en": "Day 24 · Morning dispatch",
+      "zh": "第24天 · 上午派工",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.2.body": {
+      "en": "You sent Marek to the sea-chest and Sam to observe offshore swell.",
+      "zh": "你派 Marek 维修海底门，派 Sam 观测外海涌浪。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.3.title": {
+      "en": "Day 24 · 10:30 / 12:00",
+      "zh": "第24天 · 10:30 / 12:00",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.3.body": {
+      "en": "Sam reported the position change. You redirected Marek to Hold 2.",
+      "zh": "Sam 报告位置变化，你将 Marek 改派到2号货舱。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.4.title": {
+      "en": "Day 24 · Work settlement",
+      "zh": "第24天 · 工作结算",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.4.body": {
+      "en": "The filter stage was signed at 14:00; the hold support was secured at 17:30. The cooling-flow check remained open.",
+      "zh": "14:00 滤网阶段签结；17:30 货舱支架完成加固。冷却流量检查仍待完成。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.5.title": {
+      "en": "Day 25 · Mandatory work",
+      "zh": "第25天 · 强制派工",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.OUT.5.body": {
+      "en": "Marek was required to take the remaining sea-chest work.",
+      "zh": "Marek 必须接手剩余海底门工作。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.1.title": {
+      "en": "Day 23 · Sherrard Sound",
+      "zh": "第23天 · 内海航线",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.1.body": {
+      "en": "You selected the coastal passage.",
+      "zh": "你选择了内海航线。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.2.title": {
+      "en": "Day 24 · Holding at Gull Cut",
+      "zh": "第24天 · Gull Cut 待航",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.2.body": {
+      "en": "The current passage conditions did not permit transit. The ship held at H0 overnight.",
+      "zh": "当时的通航条件不允许通过，船在 H0 待航水域停留过夜。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.3.title": {
+      "en": "Day 25 · 07:30 review",
+      "zh": "第25天 · 07:30 复核",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.3.body": {
+      "en": "Updated conditions permitted transit. The ship actually passed X0 at 08:10 and continued to W0 at 08:55.",
+      "zh": "更新后的条件允许通航。船在08:10实际通过 X0，08:55继续抵达 W0。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.4.title": {
+      "en": "Day 25 · Freshwater plan",
+      "zh": "第25天 · 淡水计划",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.IN.4.body": {
+      "en": "With the longer forecast, only the wider-margin plan meets the reserve target in this illustrative configuration. You confirmed it; the cleaning batch remained pending.",
+      "zh": "在这组示例配置中，航程预测延长后，只有更大储备余量方案达到目标。你确认了该方案，清洗工作仍待完成。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.PRE.1.title": {
+      "en": "Day 23 · Sea-chest signed off",
+      "zh": "第23天 · 海底门签结",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.PRE.1.body": {
+      "en": "Marek completed the sea-chest maintenance; Sam inspected Hold 2. You kept the original plan.",
+      "zh": "Marek 完成海底门维修，Sam 检查2号货舱。你维持原计划。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.PRE.2.title": {
+      "en": "Day 24 · Hold 2 secured",
+      "zh": "第24天 · 货舱完成加固",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.PRE.2.body": {
+      "en": "You assigned Marek to complete the remaining structural securing.",
+      "zh": "你派 Marek 完成剩余的结构加固工作。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.PRE.3.title": {
+      "en": "Day 25 · Assignment freedom",
+      "zh": "第25天 · 派工自由",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.F.PRE.3.body": {
+      "en": "Both inherited technical jobs were closed before the deadline. Marek’s assignment was not mandatory.",
+      "zh": "两项继承的技术任务在期限前已签结，Marek 不受强制派工限制。",
+      "when": "Mockup fixture only; never hardcode to live voyage"
+    },
+    "DB.UI.node_reference": {
+      "en": "Reference established",
+      "zh": "建立参照",
+      "when": "Always"
+    },
+    "DB.UI.node_open": {
+      "en": "Unresolved support",
+      "zh": "支架未加固",
+      "when": "Always"
+    },
+    "DB.UI.node_observation": {
+      "en": "New observation",
+      "zh": "新观察",
+      "when": "Always"
+    },
+    "DB.UI.node_reassess": {
+      "en": "Noon reassessment",
+      "zh": "午间重新评估",
+      "when": "Always"
+    },
+    "DB.UI.node_secured": {
+      "en": "Hold 2 secured",
+      "zh": "货舱加固完成",
+      "when": "Always"
+    },
+    "DB.UI.node_cooling": {
+      "en": "Cooling check open",
+      "zh": "冷却检查待完成",
+      "when": "Always"
+    },
+    "DB.UI.node_lock": {
+      "en": "Mandatory work",
+      "zh": "强制派工",
+      "when": "Always"
+    },
+    "DB.UI.node_holding": {
+      "en": "Overnight holding",
+      "zh": "跨夜待航",
+      "when": "Always"
+    },
+    "DB.UI.node_recheck": {
+      "en": "Updated passage conditions",
+      "zh": "通航条件更新",
+      "when": "Always"
+    },
+    "DB.UI.node_transit": {
+      "en": "Actual transit",
+      "zh": "实际通航",
+      "when": "Always"
+    },
+    "DB.UI.node_forecast": {
+      "en": "Longer passage forecast",
+      "zh": "航程预测延长",
+      "when": "Always"
+    },
+    "DB.UI.node_normal": {
+      "en": "Normal projection",
+      "zh": "常规方案预计储备",
+      "when": "Always"
+    },
+    "DB.UI.node_wider": {
+      "en": "Wider-margin projection",
+      "zh": "更大余量方案预计储备",
+      "when": "Always"
+    },
+    "DB.UI.node_clean": {
+      "en": "Cleaning remains pending",
+      "zh": "清洗待完成",
+      "when": "Always"
+    },
+    "DB.UI.node_early": {
+      "en": "Early maintenance completion",
+      "zh": "提前完成维修",
+      "when": "Always"
+    },
+    "DB.UI.node_free": {
+      "en": "Free morning assignment",
+      "zh": "上午自由派工",
+      "when": "Always"
+    },
+    "DB.UI.node_choice": {
+      "en": "Future options retained",
+      "zh": "保留未来行动选择",
+      "when": "Always"
+    },
+    "DB.UI.value_none": {
+      "en": "Not available",
+      "zh": "不可用",
+      "when": "Always"
+    },
+    "DB.UI.value_unknown": {
+      "en": "Unknown",
+      "zh": "未知",
+      "when": "Always"
+    },
+    "DB.UI.value_pending": {
+      "en": "Pending",
+      "zh": "待完成",
+      "when": "Always"
+    },
+    "DB.UI.value_confirmed": {
+      "en": "Confirmed",
+      "zh": "已确认",
+      "when": "Always"
+    },
+    "DB.UI.value_closed": {
+      "en": "Completed",
+      "zh": "已完成",
+      "when": "Always"
+    },
+    "DB.UI.actual_not_choice": {
+      "en": "Required by the conditions at that time",
+      "zh": "当时条件要求如此",
+      "when": "Always"
+    },
+    "DB.UI.actual_choice": {
+      "en": "You chose this option",
+      "zh": "你选择了这一方案",
+      "when": "Always"
+    },
+    "DB.UI.show_model": {
+      "en": "Show the modelled alternative",
+      "zh": "查看模型中的备选方案",
+      "when": "Always"
+    },
+    "DB.UI.review_journal": {
+      "en": "Review Journal",
+      "zh": "查看船长手记",
+      "when": "Always"
+    },
+    "DB.UI.forecast_hours": {
+      "en": "Remaining passage forecast: {{duration}}",
+      "zh": "剩余航程预测：{{duration}}",
+      "when": "Always"
+    },
+    "DB.UI.water_measured": {
+      "en": "Measured usable reserve: {{litres}} L at {{time}}",
+      "zh": "{{time}} 实测可用储量：{{litres}} 升",
+      "when": "Always"
+    },
+    "DB.UI.water_use": {
+      "en": "Expected use: {{litres}} L/day",
+      "zh": "预计日用量：{{litres}} 升/日",
+      "when": "Always"
+    },
+    "DB.UI.cleaning_use": {
+      "en": "Eligible cleaning batch: {{litres}} L",
+      "zh": "符合延期条件的清洗批次：{{litres}} 升",
+      "when": "Always"
+    },
+    "DB.UI.case_context": {
+      "en": "Context",
+      "zh": "当时情境",
+      "when": "Always"
+    },
+    "DB.UI.actual_vs_model": {
+      "en": "Actual result / modelled alternative",
+      "zh": "实际结果 / 模型中的备选路径",
+      "when": "Always"
+    },
+    "DB.UI.transfer_saved": {
+      "en": "Your reflection is for you to keep.",
+      "zh": "这份反思由你自行保留。",
+      "when": "Always"
+    }
+  },
+  "cases": [
+    {
+      "id": "S01",
+      "route": "shared",
+      "eligibility": "Actual decision with competing eligible tasks for same crew; do not infer unavailable options.",
+      "source": "D23 assignment/revision records; actual candidate eligibility and results",
+      "transfer": "specialist",
+      "reasonIds": [
+        "DB.S01.reason1",
+        "DB.S01.reason2",
+        "DB.S01.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.S01.actual",
+        "DB.S01.remaining"
+      ]
+    },
+    {
+      "id": "S02",
+      "route": "shared",
+      "eligibility": "Actual board offered both information and execution work with meaningful crew competition.",
+      "source": "Day 23 weather/radio/H2; later day dispatch and evidence acquisition",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.S02.reason1",
+        "DB.S02.reason2",
+        "DB.S02.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": []
+    },
+    {
+      "id": "S03",
+      "route": "shared",
+      "eligibility": "Actual Core unfinished at day transition; later carried obligation demonstrable.",
+      "source": "Core stage completion and day entry snapshots",
+      "transfer": "specialist",
+      "reasonIds": [
+        "DB.S03.reason1",
+        "DB.S03.reason2",
+        "DB.S03.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.S03.remaining"
+      ]
+    },
+    {
+      "id": "S04",
+      "route": "shared",
+      "eligibility": "Actual Day25 mandatory single or dual lock, not simply an overdue label.",
+      "source": "Day25 lock snapshot and actual chosen assignment",
+      "transfer": "specialist",
+      "reasonIds": [
+        "DB.S04.reason1",
+        "DB.S04.reason2",
+        "DB.S04.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.S04.single",
+        "DB.S04.dual"
+      ]
+    },
+    {
+      "id": "S05",
+      "route": "shared",
+      "eligibility": "Both inherited technical Cores actually resolved before Day25, FREE lock; no attribution to unsupported prevention.",
+      "source": "Day23/24 stage history; Day25 FREE",
+      "transfer": "specialist",
+      "reasonIds": [
+        "DB.S05.reason1",
+        "DB.S05.reason2",
+        "DB.S05.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": []
+    },
+    {
+      "id": "O01",
+      "route": "outer",
+      "eligibility": "Authentic Day23 Sam chalk reference AND later actual report or discovery uses reference.",
+      "source": "EV_D23_H2_CRATE_REFERENCE + EV_D24_SAM_CARGO_NOTE or EV_D25_H2_DELAYED_OBSERVATION",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.O01.reason1",
+        "DB.O01.reason2",
+        "DB.O01.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": []
+    },
+    {
+      "id": "O02",
+      "route": "outer",
+      "eligibility": "Actual Day24 1B offer and committed KEEP or REASSIGN; observed report, eligible Marek, SC stage1 not done on entry; no quota.",
+      "source": "EV_D24_SAM_CARGO_NOTE; day24 noon transaction; stage settlement",
+      "transfer": "specialist",
+      "reasonIds": [
+        "DB.O02.reason1",
+        "DB.O02.reason2",
+        "DB.O02.reason3",
+        "DB.O02.reason4",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.O02.keep",
+        "DB.O02.move",
+        "DB.O02.keep_model",
+        "DB.O02.move_model",
+        "DB.O02.keep_actual",
+        "DB.O02.move_actual"
+      ]
+    },
+    {
+      "id": "O03",
+      "route": "outer",
+      "eligibility": "Actual Day25 delayed discovery, no Day24 Sam observation; not eligible for still-hidden event.",
+      "source": "EV_D25_H2_DELAYED_OBSERVATION and authenticated reference",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.O03.reason1",
+        "DB.O03.reason2",
+        "DB.O03.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": []
+    },
+    {
+      "id": "O04",
+      "route": "outer",
+      "eligibility": "Actual ETA review or Day25 11:30 radio with recorded ETA snapshot.",
+      "source": "O24-ETA actual report; eta_at_call",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.O04.reason1",
+        "DB.O04.reason2",
+        "DB.O04.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.O04.no_window",
+        "DB.O04.not_done",
+        "DB.O04.verified"
+      ]
+    },
+    {
+      "id": "O05",
+      "route": "outer",
+      "eligibility": "Actual station call, recorded answer and commitment outcome; no call is not eligible.",
+      "source": "O25-RECV day_radio and commitments",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.O05.reason1",
+        "DB.O05.reason2",
+        "DB.O05.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.O05.commit",
+        "DB.O05.no_commit"
+      ]
+    },
+    {
+      "id": "I01",
+      "route": "inner",
+      "eligibility": "Actual Gull Cut review with lawful available or unavailable actions, not route selected alone.",
+      "source": "Gull Cut current evidence and H0/E0/X0 logs",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.I01.reason1",
+        "DB.I01.reason2",
+        "DB.I01.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": []
+    },
+    {
+      "id": "I02",
+      "route": "inner",
+      "eligibility": "Actual WAIT20 or overnight hold and later review; distinguish forced holding from voluntary choice.",
+      "source": "Gull Cut wait intervals, time-stamped facts, legal options, subsequent transit",
+      "transfer": "wait",
+      "reasonIds": [
+        "DB.I02.reason1",
+        "DB.I02.reason2",
+        "DB.I02.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.I02.held",
+        "DB.I02.resumed",
+        "DB.I02.forced"
+      ]
+    },
+    {
+      "id": "I03",
+      "route": "inner",
+      "eligibility": "Actual delay and actual forecast version tied to delay; if no forecast do not give precise downstream numbers.",
+      "source": "Gull Cut actual times; remaining forecast version; water plan inputs",
+      "transfer": "wait",
+      "reasonIds": [
+        "DB.I03.reason1",
+        "DB.I03.reason2",
+        "DB.I03.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.I03.forecast",
+        "DB.I03.unknown"
+      ]
+    },
+    {
+      "id": "I04",
+      "route": "inner",
+      "eligibility": "Actual freshwater verification and feasible plan choice/confirmation; insufficient/no feasible path separate variant.",
+      "source": "25-C4 water plan, actual measurement, forecast, feasible alternatives and batch eligibility",
+      "transfer": "wait",
+      "reasonIds": [
+        "DB.I04.reason1",
+        "DB.I04.reason2",
+        "DB.I04.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.I04.normal",
+        "DB.I04.wider",
+        "DB.I04.projection",
+        "DB.I04.target",
+        "DB.I04.infeasible",
+        "DB.I04.deferred",
+        "DB.I04.missing",
+        "DB.I04.none_feasible",
+        "DB.I04.no_confirm"
+      ]
+    },
+    {
+      "id": "I05",
+      "route": "inner",
+      "eligibility": "Actual actor-specific deck outcomes or actual O2 records with completed scope and ledger status.",
+      "source": "24-C3/25-C3 and 25-O2 work scope; actor outcome per latest amendment",
+      "transfer": "specialist",
+      "reasonIds": [
+        "DB.I05.reason1",
+        "DB.I05.reason2",
+        "DB.I05.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.I05.synced",
+        "DB.I05.unsynced",
+        "DB.I05.o2"
+      ]
+    },
+    {
+      "id": "I06",
+      "route": "inner",
+      "eligibility": "Actual received local notices and relevant valid timestamps; if alias not reconciled omit alias claim.",
+      "source": "E25-LOCAL-01/02 and E25-ALIAS if actually known; actor report",
+      "transfer": "info",
+      "reasonIds": [
+        "DB.I06.reason1",
+        "DB.I06.reason2",
+        "DB.I06.reason3",
+        "DB.UI.other",
+        "DB.UI.unsure"
+      ],
+      "variantIds": [
+        "DB.I06.updated",
+        "DB.I06.expired",
+        "DB.I06.alias"
+      ]
+    }
+  ]
+}
