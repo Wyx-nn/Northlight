@@ -327,7 +327,7 @@ window.VOYAGE_CONTENT = {
         { id: 'inner_wall_dusk_plain', label: 'Check the Photo Wall in the Mess', kind: 'optional', rect: [60, 640, 300, 200], onClick: [{ dayWall: { empty: 'inner_wall_empty' } }] }
       ],
       onFirstEnter: [
-        { checkpoint: 'inner_d24_dusk' },
+        { checkpoint: 'inner_d24_dusk_plain' },
         { dialogue: 'inner_d24_09_plain' }
       ]
     },
@@ -441,8 +441,8 @@ window.VOYAGE_CONTENT = {
       actors: [],
       hotspots: [],
       onFirstEnter: [
-        { dayGull: 'ONWARD', if: 'state:gullcan.ONWARD' },
         { checkpoint: 'inner_d25_board' },
+        { dayGull: 'ONWARD', if: 'state:gullcan.ONWARD' },
         { dayBoard: { opportunity: 'morning', when: 'inner_d25_board_when', confirm: 'inner_board_confirm', lock: { single: 'inner_card_lock_single', dual: 'inner_card_lock_dual', choose: { HOLD2: 'inner_card_choose_h2', SEA_CHEST: 'inner_card_choose_sc' } }, cards: { HOLD2: [{ if: 'state:h2=NOT_INSPECTED', title: 'inner_card_h2_inspect_t', body: 'inner_card_h2_inspect_b' }, { title: 'inner_card_h2_secure_t', body: 'inner_card_h2_secure_b' }], SEA_CHEST: [{ if: 'state:sc1', title: 'inner_card_sc_t', body: 'inner_card_sc_half_b' }, { title: 'inner_card_sc_t', body: 'inner_card_sc_full_b' }], DECK_TIDY: [{ title: 'inner_card_deck25_t', body: 'inner_card_deck25_b' }], FRESHWATER_PLAN: [{ title: 'inner_card_water_t', body: 'inner_card_water_b' }], COASTAL_RADIO: [{ title: 'inner_card_radio_t', body: 'inner_card_radio_b' }], '25-O1': [{ title: 'inner_card_o25_1_t', body: 'inner_card_o25_1_b' }], '25-O2': [{ title: 'inner_card_o25_2_t', body: 'inner_card_o25_2_b' }], '25-O3': [{ title: 'inner_card_o25_3_t', body: 'inner_card_o25_3_b' }], '25-O4': [{ title: 'inner_card_o25_4_t', body: 'inner_card_o25_4_b' }] } } },
         { goto: 'inner_d25_1400', transition: 'fade' }
       ]
