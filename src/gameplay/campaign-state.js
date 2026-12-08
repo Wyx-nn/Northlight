@@ -1621,6 +1621,8 @@
     const I = innerOf(st), g = I && I.gull;
     return g && g.arrival_forecast != null ? { arrival: g.arrival_forecast, remaining_minutes: Math.max(0, g.arrival_forecast - t) } : { arrival: null, remaining_minutes: null };
   }
+  const sortedJSON = v => (v === null || typeof v !== 'object' ? JSON.stringify(v) : Array.isArray(v) ? '[' + v.map(sortedJSON).join(',') + ']' : '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + sortedJSON(v[k])).join(',') + '}');
+  const sameContent = (a, b) => sortedJSON(a) === sortedJSON(b);
   function innerProblems(st) {
     const e = [], R = st.route_state;
     if (!isObj(R)) return ['route_state: not an object'];
@@ -1635,7 +1637,9 @@
     // the passage is exactly the replay of its recorded steps, and every step is one ledger entry
     const steps = I.gull ? I.gull.steps : [];
     if (I.gull != null) { let g = null; for (const s of Array.isArray(steps) ? steps : []) { const r = isObj(s) ? gullStep(g, I.scenario, s.action, s.day) : { ok: false }; if (!r.ok) { g = undefined; break; } g = r.g; }
-      if (g === undefined || JSON.stringify(g) !== JSON.stringify(I.gull)) e.push('Gull Cut: the record is not the replay of its steps'); }
+      // [12-07] compared by content, not by key order: a record that went through the SaveGame's canonical (key-sorted)
+      // form is the same record. Found by tests/inner_route_saveload.py: every save after a Gull Cut wait was refused.
+      if (g === undefined || sameContent(g, I.gull) === false) e.push('Gull Cut: the record is not the replay of its steps'); }
     if (JSON.stringify(ids('GULL').map(x => [x.id, x.day])) !== JSON.stringify((Array.isArray(steps) ? steps : []).map(s => isObj(s) ? [gullTxn(String(s.action), s.day), s.day] : null))) e.push('Gull Cut: steps and ledger disagree');
     const rec = isObj(I.radio) && Array.isArray(I.radio.received) ? I.radio.received : null;
     if (!rec) return e.concat(['local radio: malformed']);
