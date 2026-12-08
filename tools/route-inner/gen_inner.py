@@ -445,8 +445,12 @@ P('inner_photo_inner_photo_ss_d25_channel_mist', 'NL_SS_D25_02_008')
 # ═════════════ NOTES (filed records) ═════════════
 RADIO = {r['id']: r for r in CFG['localRadio']['records']}
 NOTES['inner_d24_jonas_note'] = {'style': 'log', 'evidence': 'EV_SS_D24_JONAS_WATCH', 'title': 'Jonas’s night watch report', 'heading': 'Wheelhouse · night watch · Jonas · reported Day 24, 07:45',
-  'text': 'OBSERVED\n' + text('NL_SS_D24_02_001')[0] + '\n\n' + text('NL_SS_D24_02_003')[0]}
-NOTES_ZH['inner_d24_jonas_note'] = {'title': 'Jonas 的夜班报告', 'heading': '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告', 'text': '观察到\n' + text('NL_SS_D24_02_001')[1] + '\n\n' + text('NL_SS_D24_02_003')[1]}
+  # [DEC-ED-03, 2026-12-08] a watch summary, not his words again: only what NL_SS_D24_02_001 / _003 say (the far slope
+  # hidden by the headland after the bend, conditions here as half an hour before, the engine steady all night; what
+  # lies beyond the point not seen yet). No new fact, inference or risk judgement. His spoken lines are unchanged.
+  'text': 'OBSERVED\nThe far slope was in view until a few minutes before the report; after the bend the headland hid it. Conditions here looked about the same as half an hour earlier. The engine ran steadily all night.\n\nUNKNOWN\nWhat lies beyond the point: not seen until the bow clears it.'}
+NOTES_ZH['inner_d24_jonas_note'] = {'title': 'Jonas 的夜班报告', 'heading': '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告',
+  'text': '观察到\n报告前几分钟还能看见远处那道坡，转过弯后被岬角挡住。此处情况与半小时前大致相同。主机整夜运转平稳。\n\n未知\n岬角后方的情况：要等船头探过去才看得到。'}
 NOTES['inner_d24_shore_note'] = {'style': 'log', 'evidence': 'EV_SS_D24_SHORELINE_LOG', 'title': 'Shoreline & visibility log', 'heading': 'Wheelhouse · Day 24 · 15:30',
   'text': 'OBSERVED\n' + text('NL_SS_D24_06_013')[0] + '\n\nUNRESOLVED\nObservations not matched to a position stay separate; a fresh check is needed at the channel.'}
 NOTES_ZH['inner_d24_shore_note'] = {'title': '岸线与能见度记录', 'heading': '驾驶台 · 第 24 天 · 15:30', 'text': '观察到\n' + text('NL_SS_D24_06_013')[1] + '\n\n未确认\n未能对应船位的观察单独列出；进水道前需要重新核查。'}
