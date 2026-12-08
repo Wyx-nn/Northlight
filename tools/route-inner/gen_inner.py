@@ -252,7 +252,7 @@ D('inner_d25_01_brief',
   L('NL_D25_01_005', 'state:lock=LOCKED_SINGLE', 'state:lockdue.SEA_CHEST', catalog=True),
   L('NL_D25_01_006', 'state:lock=LOCKED_DUAL_CHOOSE'),
   L('NL_SS_D25_01_002'), L('NL_SS_D25_01_003'), L('NL_SS_D25_01_004', '!state:deck=RESOLVED'),
-  comment='SS-D25-01 · the briefing: Marek by the lock he is under (NL_D25_01_005 with the Core named, as on the Outer route), then the day’s new work')
+  comment='SS-D25-01 · the briefing: Marek by the lock he is under (NL_D25_01_005 with the Core named), then the day’s new work')
 D('inner_d25_02_wall',
   L('NL_SS_D25_02_001', 'state:photo.inner_photo_ss_d24_cape_wren'),
   C('inner_d25_02_wall_choice',
@@ -688,7 +688,7 @@ en.append("""
 """)
 en.append('  /* ── Records this route\'s days file (texts: PLACEHOLDER wording to review, except the broadcasts, which are the runtime config\'s). ── */')
 en.append(block('notes', ['    ' + k + ': ' + js(v) for k, v in NOTES.items()]) + ',\n')
-en.append('  /* ── Dialogues. `src` = string id (NL_SS_… inner V1.4 table; NL_D24_… / NL_D25_… the V3.3 catalogue, as corrected in the Outer files). The Chinese file holds the same lines in the same order. ── */')
+en.append('  /* ── Dialogues. `src` = string id (NL_SS_… inner V1.4 table; NL_D24_… / NL_D25_… the V3.3 catalogue with the approved corrections of 2026-11-24). The Chinese file holds the same lines in the same order. ── */')
 dl = []
 for k, (com, lines) in DIA.items():
     dl.append('    /* ' + com[0] + ' */\n    ' + k + ': [\n' + ',\n'.join('      ' + js(x) for x in lines) + '\n    ]' if com[0] else '    ' + k + ': [\n' + ',\n'.join('      ' + js(x) for x in lines) + '\n    ]')
@@ -699,7 +699,7 @@ en.append('};\n')
 FILES = {'content/route-inner.js': '\n'.join(en)}
 
 zh = ['/* content/route-inner.zh.js */', '/* Northlight — Sherrard Sound（内海）: 简体中文。与 content/route-inner.js 的 id 一一对应；只放这条航线自己的文字。',
-      '   文字取自 Inner V1.4 双语字符串表与 V3.3 双语字符串表（复用行按外海文件已校正的写法），请勿在此改写；名称按游戏已有写法统一（驾驶台、前甲板、2 号货舱、海底门、Cormorant 号、第 N 天）。 */',
+      '   文字取自 Inner V1.4 双语字符串表与 V3.3 双语字符串表（复用行采用 2026-11-24 批准的校正写法），请勿在此改写；名称按游戏已有写法统一（驾驶台、前甲板、2 号货舱、海底门、Cormorant 号、第 N 天）。 */',
       'window.VOYAGE_I18N = { zh: {', '  scenes: {']
 zs = ["""    d24_inner: {
       day: '第 24 天', place: 'Sherrard 海峡 · 内侧水道', time: '早晨',

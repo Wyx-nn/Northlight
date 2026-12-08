@@ -13,8 +13,8 @@
  *      the split) or `inner_`. An id that also exists in another content file is an error (pack.js reports it).
  *
  * [Inner V1.4 · Sherrard Sound Days 24–25, playable] GENERATED from the Inner V1.4 handoff package (19 beats, SS-D24-00 …
- * SS-D25-08): the bilingual string table (NL_SS_… ids) and, for the lines it reuses, the V3.3 catalogue as already
- * corrected in the Outer files (NL_D24_… / NL_D25_…). Every catalogue line carries `src: '<string id>'`; its text is
+ * SS-D25-08): the bilingual string table (NL_SS_… ids) and, for the lines it reuses, the V3.3 catalogue with the
+ * approved corrections of 2026-11-24 (NL_D24_… / NL_D25_…; see tools/route-inner/README.md). Every catalogue line carries `src: '<string id>'`; its text is
  * the catalogue text with the corrections of 2026-11-24 (Wheelhouse as the place, “grey”, typographic quotation marks,
  * no stage directions or developer codes). Do not reword these lines here.
  *   STATE. This file keeps no state and sets no flag except `inner_sam_photo_talk_d24` (the talk with Sam at Cape Wren
@@ -40,7 +40,7 @@
  *     NL_D24_02_010 (“used our only reassignment”): amendment 12-01, reassignment is never a resource.
  *     Recovery (R1 / R2, NL_SS_D24_04_014 / 015, NL_SS_REC_…, NL_SS_D25_08_010): no Incident story is approved.
  *     NL_SS_D24_05_021 / 022, NL_SS_D25_04_006: with the approved stage times the inspection and the filter are done by 14:00.
- *     NL_D24_00_002 / 003 / 004 and NL_D24_03_001: as on the Outer route, the opening plays straight through.
+ *     NL_D24_00_002 / 003 / 004 and NL_D24_03_001: the opening plays straight through.
  *   PLACEHOLDER WORDING TO REVIEW (not in the package): the result cards of the route's own tasks (inner_res_…), the
  *     record headings and texts (notes; the radio record quotes the runtime config's broadcasts), the record labels
  *     (inner_rec_…), the live-value phrasing (inner_val_…), photo captions for spots #1 and #2, the end card.
