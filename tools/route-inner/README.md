@@ -62,26 +62,42 @@ Not played (gated as specified): SS-D24-01 Northern Star (DEC-05), the 13:15 coa
 ## Numerical parameters: status
 
 The package's runtime config declares itself `status: IMPLEMENTATION_DEFAULT`, `teamApproved: false`
-("assistant-selected fictional gameplay defaults … not team sign-off"). Every number below is therefore an
-AUTHOR-SUPPLIED DEFAULT, implemented as given, not an approved release setting. Where it lives: `INNER` and section 12
-of `src/gameplay/campaign-state.js`.
+("assistant-selected fictional gameplay defaults … not team sign-off"). On 2026-12-07 the PRODUCT OWNER approved these
+numbers as the fictional gameplay defaults of the current playable prototype (`approved: prototype` below). That is
+product-owner approval of a prototype configuration only: not team-wide approval, not a release setting, not real-world
+maritime validation. The 60-minute Day 26 preparation-window loss is recorded as an obligation and is never added to the
+ETA. DEC-05, COAST-01 and Recovery events stay disabled. Where the numbers live: `INNER` and section 12 of
+`src/gameplay/campaign-state.js`.
 
 | parameter | value | source | status |
 | --- | --- | --- | --- |
-| Gull Cut: H0 arrival, approach, transit, onward | Day 24 16:20; 10 / 30 / 45 min | runtime config `gull` | default |
-| waits | 20 min, at most 2, none after 17:00 | `gull` | default |
-| morning review | Day 25 (and 26) 07:30 | `gull` | default |
-| baseline exit / remaining travel at exit | Day 24 17:00; 4980 min (arrival Day 28 04:00) | `water.baselineForecast` | default |
-| scenario facts (A, B, C_RECOVER, C_PERSIST) | per config rows | `gull.scenarios` | default (fictional fixtures) |
-| water: reading, use, reserve target | 800 L at Day 25 16:00; 216 L/day; 120 L | `water` | default |
-| cleaning batch | 60 L, 45 min, deferrable | `water.oneOffCleaning` | default |
-| review triggers | +6 h, 50 L same-time shortfall, below 120 L, material change | `water.reviewProposals` | default |
-| local broadcasts | 07:10–15:00, 10:40–17:00 (supersedes), gazetteer alias | `localRadio` | default |
-| work windows | 09:00 start; Day 24 ends 16:15, Day 25 17:30 | `taskScheduling` | default |
-| stage durations | deck 180 + 210, shoreline 390, water 420, radio 450, operational 390 min | `task_windows.json` | default |
+| Gull Cut: H0 arrival, approach, transit, onward | Day 24 16:20; 10 / 30 / 45 min | runtime config `gull` | approved: prototype |
+| waits | 20 min, at most 2, none after 17:00 | `gull` | approved: prototype |
+| morning review | Day 25 (and 26) 07:30 | `gull` | approved: prototype |
+| baseline exit / remaining travel at exit | Day 24 17:00; 4980 min (arrival Day 28 04:00) | `water.baselineForecast` | approved: prototype |
+| scenario facts (A, B, C_RECOVER, C_PERSIST) | per config rows | `gull.scenarios` | approved: prototype (fictional fixtures) |
+| water: reading, use, reserve target | 800 L at Day 25 16:00; 216 L/day; 120 L | `water` | approved: prototype |
+| cleaning batch | 60 L, 45 min, deferrable | `water.oneOffCleaning` | approved: prototype |
+| review triggers | +6 h, 50 L same-time shortfall, below 120 L, material change | `water.reviewProposals` | approved: prototype |
+| local broadcasts | 07:10–15:00, 10:40–17:00 (supersedes), gazetteer alias | `localRadio` | approved: prototype |
+| work windows | 09:00 start; Day 24 ends 16:15, Day 25 17:30 | `taskScheduling` | approved: prototype |
+| stage durations | deck 180 + 210, shoreline 390, water 420, radio 450, operational 390 min | `task_windows.json` | approved: prototype |
 | board size | at most 5 (6 only under contract §3.1 step 5) | integration contract §3.1 | contract; sixth-slot behaviour confirmed 12-07 |
-| lost prep window | 60 min, once | `handoffConsequences` | default |
-| 25-O2 minimum unreconciled scopes | 1 | implementation choice (12-07 asked for "sufficient workload", no number) | **implementation default, needs a decision** |
+| lost prep window | 60 min, once | `handoffConsequences` | approved: prototype |
+| 25-O2 minimum unreconciled scopes | 1 | product owner 2026-12-07 | **approved**: one genuinely completed stowing area (a whole deck scope, FORE_SCOPE or SIDE_SCOPE, 180 / 210 min of work, never a single moved item) with changed equipment locations and its formal ledger still unreconciled; per-area records kept; no workload scoring |
 
 Behaviour decided by the product owner on 2026-12-07 (not numbers): Cape Wren visibility vs the Day 24 photo opportunity;
 per-actor deck outcomes and ledger sync; 25-O2 eligibility; the sixth candidate; event-driven reassignment only.
+
+## Presentation for learners without maritime knowledge (recorded 2026-12-07; NOT implemented in this package)
+
+Audience: undergraduate business students. Simplify the domain, keep the decision. These changes need implementation and
+a bilingual editorial pass (Gemini first); the published integration candidate is unchanged by them.
+
+| where | now | proposed | what stays exactly as it is |
+| --- | --- | --- | --- |
+| Freshwater results (SS-D25-05: NL_SS_D25_05_011 / _034 / _031, the water choice) | the verified inputs (reserve, use, passage basis, triggers) and both projections are said in full before the choice | lead with four managerial lines: whether the original plan leaves enough reserve; what can be postponed (the cleaning batch); what that preserves (projected reserve); what stays outstanding (the batch, before arrival prep). Move the input table to the filed record (`inner_d25_water_note`), opened on demand | every calculation, projection and feasibility rule; an infeasible plan is never offered (only feasible modes are choices) |
+| Gull Cut status (SS-D24-07: NL_SS_D24_07_004, NL_SS_D25_01_006) | one dense status line: ship time, confirmed conditions, unknowns, next review, wait, approach and transit | lead with the decision in plain words: can we go now; what waiting costs (20 min, at most twice); what holding means (next review 07:30, at least 15 h later); keep the bridge checks and durations in the record | the authored checks, timings, guards and the options offered |
+| Day 25 log summaries (`inner_val_*`) | technical summaries | one line each on what is done / open / owed | the figures in the record |
+New strings for these lines do not exist yet: they would be new provisional copy, listed for the editorial pass.
+
