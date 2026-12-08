@@ -1112,6 +1112,9 @@
       if (isObj(L.radio) && (L.radio.actor == null) !== (L.radio.outcome === 'NOT_CONTACTED')) e.push('daylog ' + d + ': radio outcome and operator disagree'); });
     // [12-07] deck stowing: one stow record per stowed scope, never for unfinished scope; synced only by Claire's own
     // stowing or by the 25-O2 sync of the scope frozen with its board
+    // [review 12-07] the freshwater confirmation exists exactly with its transaction, like every other route step
+    { const Fw = isObj(st.cores) ? st.cores.FRESHWATER_PLAN : null, conf = !!(Fw && isObj(Fw.plan) && Fw.plan.confirmed != null);
+      if (conf !== (Array.isArray(st.ledger) && st.ledger.some(x => isObj(x) && x.id === 'd25:water:confirm'))) e.push('FRESHWATER_PLAN: a confirmed plan exactly with its d25:water:confirm transaction'); }
     const Dk = isObj(st.cores) ? st.cores.DECK_TIDY : null;
     if (Dk) { const done = Dk.stages.filter(x => x.state === 'DONE').map(x => x.id), sw = isObj(Dk.stow) ? Dk.stow : {};
       if (Object.keys(sw).sort().join() !== done.slice().sort().join()) e.push('DECK_TIDY: a stow record exactly for each stowed scope');
@@ -1874,7 +1877,10 @@
     // the confirmed water plan: that Core only. The Day 26 handoff: its own record inside the route's record only
     WATER_PLAN:        (s) => { if (isObj(s.cores)) s.cores.FRESHWATER_PLAN = null; },
     ROUTE_HANDOFF:     (s) => { if (isObj(s.route_state) && isObj(s.route_state[SS])) delete s.route_state[SS].d26; },
-    DAY_ADVANCE:       (s, x) => { Object.keys(s.cores).forEach(k => { if (CORE_DEFS[k] && CORE_DEFS[k].route && CORE_DEFS[k].first_available_day === x.to) delete s.cores[k]; });
+    // [review 12-07] a route Core the day's opening creates is in scope: one that starts on the new day, or one that the
+    // opening creates now for an earlier day (a Schema 5 day migrated after its dispatch had none) and that is exactly a
+    // fresh Core. A route Core with any recorded work is never excused.
+    DAY_ADVANCE:       (s, x) => { Object.keys(s.cores).forEach(k => { if (CORE_DEFS[k] && CORE_DEFS[k].route && (CORE_DEFS[k].first_available_day === x.to || JSON.stringify(s.cores[k]) === JSON.stringify(newRouteCore(k)))) delete s.cores[k]; });
       Object.keys(s.daily).forEach(k => { if (hasOwn(ROUTE_DAILY, k)) { if (ROUTE_DAILY[k].day === x.to) delete s.daily[k]; else { s.daily[k].final = null; s.daily[k].closed = null; } } });   // [Schema 6] the route work a day opens and closes
       s.voyage.day = null; Object.values(s.crew).forEach(c => { delete c.days[String(x.to)]; }); s.ops = null; delete s.daylog[String(x.to)]; if (isObj(s.daylog[String(x.from)])) s.daylog[String(x.from)].closed = null; }
   };
