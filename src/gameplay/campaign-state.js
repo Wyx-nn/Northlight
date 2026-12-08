@@ -1110,9 +1110,19 @@
         // [12-01] the decision's own record is the handover; the legacy allowance fields are not part of it any more
         if (L.noon.choice === 'REASSIGN' && !isObj(L.noon.handover)) e.push('daylog ' + d + ': a reassignment without its handover'); }
       if (isObj(L.radio) && (L.radio.actor == null) !== (L.radio.outcome === 'NOT_CONTACTED')) e.push('daylog ' + d + ': radio outcome and operator disagree'); });
+    // [12-07] deck stowing: one stow record per stowed scope, never for unfinished scope; synced only by Claire's own
+    // stowing or by the 25-O2 sync of the scope frozen with its board
+    const Dk = isObj(st.cores) ? st.cores.DECK_TIDY : null;
+    if (Dk) { const done = Dk.stages.filter(x => x.state === 'DONE').map(x => x.id), sw = isObj(Dk.stow) ? Dk.stow : {};
+      if (Object.keys(sw).sort().join() !== done.slice().sort().join()) e.push('DECK_TIDY: a stow record exactly for each stowed scope');
+      done.forEach(id => { const r = sw[id], O2 = st.ops['25-O2'];
+        if (!isObj(r) || r.access !== DECK_ACCESS[r.by] || r.equipment_arranged !== (r.by === 'MAREK') || typeof r.ledger_synced !== 'boolean') return e.push('DECK_TIDY.' + id + ': stow record');
+        if (r.ledger_synced && !(r.synced_by === r.by && DECK_LEDGER_SYNC[r.by]) && !(isObj(O2) && O2.status === 'DONE' && r.synced_by === O2.performers[0] && (O2.ledger_scope || []).includes(id))) e.push('DECK_TIDY.' + id + ': synced without a sync'); }); }
     if (((st.knowledge && st.knowledge.evidence) || []).filter(x => x.id === DELAYED_NOTE).length > 1) e.push('the delayed Hold 2 observation is filed at most once');
-    { const jn = (isObj(st.knowledge) && Array.isArray(st.knowledge.evidence) ? st.knowledge.evidence : []).filter(x => isObj(x) && x.id === JONAS_NOTE), led = (Array.isArray(st.ledger) ? st.ledger : []).some(x => isObj(x) && x.id === 'd24:briefing:0745');
-      if (jn.length > 1 || (jn.length === 1) !== led) e.push('Jonas’s watch report is filed exactly once, by the 07:45 report');
+    { const own = (Object.values(BRIEFINGS).find(B => B.route === routeOf(st)) || { report: { evidence: JONAS_NOTE } }).report.evidence;   // [Schema 6] each route's own record of the night watch
+      const all = (isObj(st.knowledge) && Array.isArray(st.knowledge.evidence) ? st.knowledge.evidence : []).filter(x => isObj(x) && Object.values(BRIEFINGS).some(B => B.report.evidence === x.id));
+      const jn = all.filter(x => x.id === own), led = (Array.isArray(st.ledger) ? st.ledger : []).some(x => isObj(x) && x.id === 'd24:briefing:0745');
+      if (jn.length > 1 || all.length !== jn.length || (jn.length === 1) !== led) e.push('Jonas’s watch report is filed exactly once, by the 07:45 report of the route');
       (Array.isArray(st.commitments) ? st.commitments : []).forEach(c => { if (isObj(c) && c.id === 'commit_radio' && c.status === 'MISSED' && (!led || !isObj(c.closed) || c.closed.day !== 24)) e.push('commit_radio: MISSED only as closed by the 07:45 report');
         if (isObj(c) && c.id === 'commit_radio' && c.status === 'KEPT') e.push('commit_radio: KEPT needs an approved received report (DEC-05), which does not exist'); }); }
     if (((st.knowledge && st.knowledge.evidence) || []).some(x => x.id === DELAYED_NOTE) && (((st.knowledge.evidence) || []).some(x => x.id === SAM_NOTE) || !(st.world.events || []).length)) e.push('a delayed observation needs an event nobody had reported');
@@ -1231,7 +1241,12 @@
   const JONAS_NOTE = 'EV_D24_JONAS_D24';
   const BRIEFINGS = { OUTER_D24_0745: { day: 24, time: '07:45', route: 'OUTER_PELAGIC',
     report: { evidence: JONAS_NOTE, actor: 'JONAS', source: 'NIGHT_WATCH', place: 'WHEELHOUSE', observed_at: '03:00' },
-    checkin: { commitment: 'commit_radio', window: '06:30' } } };
+    checkin: { commitment: 'commit_radio', window: '06:30' } },
+    // [Schema 6] Sherrard Sound's handover (inner V1.4 SS-D24-02): Jonas's report of the night inside the sound, its own
+    // record; no time of observation is stated in it. The 06:30 appointment closes the same way (DEC-05 is not approved).
+    INNER_D24_0745: { day: 24, time: '07:45', route: 'SHERRARD_SOUND',
+      report: { evidence: 'EV_SS_D24_JONAS_WATCH', actor: 'JONAS', source: 'NIGHT_WATCH', place: 'WHEELHOUSE', observed_at: null },
+      checkin: { commitment: 'commit_radio', window: '06:30' } } };
   function briefingTransaction(cur, name) {
     const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'BRIEFING', id: null, txn: null, scope: { day }, transition: null };
     if (!isObj(cur)) return t;
@@ -1514,6 +1529,13 @@
     const I = innerOf(st), g = I && I.gull;
     return !!(g && g.node === 'W0_CAPE_VIEW' && g.view_minute != null && INNER.gull.view[I.scenario]);
   }
+  /* [decision 12-07] Two predicates, never one: capeView is PHYSICAL visibility (the ship is actually at W0; a Day 25
+     arrival after a recovered crossing sees the Cape too). capePhoto is the Day 24 dusk photography opportunity: the
+     ship reached W0 on Day 24 and it is still Day 24. It never opens on Day 25 and nothing grants it afterwards. */
+  function capePhoto(st) {
+    const I = innerOf(st), day = isObj(st) && isObj(st.voyage) ? st.voyage.day : null;
+    return day === 24 && capeView(st) && Math.floor(I.gull.view_minute / 1440) === 24;
+  }
   function scenarioTransaction(cur, name) {
     const day = isObj(cur) && isObj(cur.voyage) ? cur.voyage.day : null, t = { type: 'INNER_SCENARIO', id: null, txn: null, scope: { day }, transition: null };
     if (!isObj(cur)) return t;
@@ -1649,6 +1671,15 @@
   // internal tier per actor (original matrix); [O]ptimal / [S]uboptimal, order CAPTAIN, CLAIRE, MAREK, SAM
   const OP_TIERS = { '24-O1': 'OSSS', '24-O2': 'SOOO', '24-O3': 'OOSS', '24-O4': 'OSSO', '25-O1': 'SOSO', '25-O2': 'SOSO', '25-O3': 'SOSO', '25-O4': 'SOOS' };
   const DAY_CREW = ['CAPTAIN', 'CLAIRE', 'MAREK', 'SAM'];
+  /* [decision 12-07] Deck stowing per actor (an addition to the original matrix). Every stowed scope changes where gear
+     lives; only Claire's stowing also brings the formal supply ledger in line for the scope she actually completed.
+     Sam and Marek: optimized practical access (Marek also arranges the equipment); Captain and Claire: standard
+     stowing. No morale, safety or reward difference. */
+  const DECK_ACCESS = { SAM: 'OPTIMIZED_REACH', MAREK: 'OPTIMIZED_REACH', CAPTAIN: 'STOWED_STANDARD', CLAIRE: 'STOWED_STANDARD' };
+  const DECK_LEDGER_SYNC = { CLAIRE: true };
+  // 25-O2 is a full primary assignment: it is offered only for at least this many stowed scopes still unreconciled.
+  const LEDGER_SYNC_MIN_SCOPES = 1;
+  const unsyncedScopes = D => (isObj(D) && isObj(D.stow) ? D.stages.filter(s => s.state === 'DONE' && D.stow[s.id] && D.stow[s.id].ledger_synced === false).map(s => s.id) : []);
   const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const isOpen = c => isObj(c) && c.lifecycle === 'OPEN' && c.resolved === false;
   function newRouteCore(id) {
@@ -1661,8 +1692,27 @@
     const tech = TECH_CORES.some(c => isOpen(st.cores[c])), D = st.cores.DECK_TIDY;
     if (id === '24-O2') return tech;                                                         // a real open repair with its parts unverified
     if (id === '25-O4') return tech && !(st.ops['24-O2'] && st.ops['24-O2'].status === 'DONE');   // the same scope, unless already done
-    if (id === '25-O2') return !!D && D.stages.some(s => s.state === 'DONE') && !(isObj(D.outcome) && D.outcome.ledger_synced === true);
+    if (id === '25-O2') return unsyncedScopes(D).length >= LEDGER_SYNC_MIN_SCOPES;              // actual moved gear, not reconciled; never from `resolved`
     return true;
+  }
+  /* The frozen board (contract §3.1). Pure on the state handed in; returns what openInnerDay writes.
+     fixed     open Cores (inherited and route), the day's Daily Task.
+     recovery  PENDING Incidents eligible by date (production: none, INCIDENT_DEFS is empty). Listed, not dispatched:
+               no live Recovery command exists.
+     operational  candidates in priority order, only if at least two crew are free after the Day 25 lock, up to 5 on
+               the board; a 6th only when several tasks compete for Marek (a Core only he can close, or a Recovery only he
+               can carry) and the other crew have fewer valid tasks than people. Never filler: only eligible candidates. */
+  function composeBoard(st, day) {
+    const fixed = ['HOLD2', 'SEA_CHEST', 'DECK_TIDY', 'FRESHWATER_PLAN'].filter(id => isOpen(st.cores[id])).concat(Object.keys(ROUTE_DAILY).filter(id => ROUTE_DAILY[id].day === day));
+    const recovery = recoveryEligibility(st).filter(x => x.eligible_by_date).map(x => x.id);
+    const locked = TECH_CORES.some(id => isOpen(st.cores[id]) && st.cores[id].mandatory_day <= day), free = DAY_CREW.length - (locked ? 1 : 0), ops = [];
+    const marekOnly = TECH_CORES.filter(id => fixed.includes(id)).length + recovery.filter(id => { const x = st.shared.incidents.find(i => i.id === id); return [x.actor, x.counterpart].filter(c => DAY_CREW.includes(c)).join() === 'MAREK'; }).length;
+    const shown = () => fixed.length + recovery.length + ops.length, others = () => fixed.length - TECH_CORES.filter(id => fixed.includes(id)).length + ops.length;
+    const cand = OP_PRIORITY.filter(id => OPS_DEFS[id].day === day && !st.ops[id] && opEligible(st, id));
+    if (free >= 2) cand.forEach(id => { if (shown() < BOARD_TARGET) ops.push(id); });
+    const sixth = free >= 2 && marekOnly >= 2 && others() < DAY_CREW.length - 1 && shown() < BOARD_TARGET + 1 && cand.length > ops.length;
+    if (sixth) ops.push(cand[ops.length]);
+    return { frozen: true, fixed, recovery, operational: ops, free_after_locks: free, target: BOARD_TARGET, sixth };
   }
   // Opens the route's own work of a day in the state handed in (a copy). Adds only what is missing; the board once.
   function openInnerDay(st, day) {
@@ -1671,11 +1721,10 @@
     Object.keys(ROUTE_DAILY).forEach(id => { if (ROUTE_DAILY[id].day === day && !st.daily[id]) st.daily[id] = { id, kind: 'DAILY', day, route: ROUTE_DAILY[id].route, requirements: OP_REQ(...DAY_CREW),
       assignment_status: 'PENDING', outcome: 'NOT_DONE', final: false, closed: false, carries_forward: false, participants: [], evidence: [], observed: [] }; });
     const L = st.daylog[String(day)]; if (isObj(L.board)) return;
-    const fixed = ['HOLD2', 'SEA_CHEST', 'DECK_TIDY', 'FRESHWATER_PLAN'].filter(id => isOpen(st.cores[id])).concat(Object.keys(ROUTE_DAILY).filter(id => ROUTE_DAILY[id].day === day));
-    const locked = TECH_CORES.some(id => isOpen(st.cores[id]) && st.cores[id].mandatory_day <= day), free = DAY_CREW.length - (locked ? 1 : 0), ops = [];
-    if (free >= 2) OP_PRIORITY.forEach(id => { const d = OPS_DEFS[id]; if (fixed.length + ops.length < BOARD_TARGET && d.day === day && !st.ops[id] && opEligible(st, id)) ops.push(id); });
-    ops.forEach(id => { const d = OPS_DEFS[id]; st.ops[id] = { id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null }; });
-    L.board = { frozen: true, fixed, operational: ops, free_after_locks: free, target: BOARD_TARGET };
+    const B = composeBoard(st, day);
+    B.operational.forEach(id => { const d = OPS_DEFS[id]; st.ops[id] = { id, kind: 'OPERATIONAL', day: d.day, last_day: d.last_day, requirements: clone(d.requirements), status: 'OPEN', performers: [], settled: null, result: null };
+      if (id === '25-O2') st.ops[id].ledger_scope = unsyncedScopes(st.cores.DECK_TIDY); });   // the scope is frozen with the board: later stowing is not in it
+    L.board = B;
   }
   // The afternoon work of the route, inside the day's settlement (same transaction, same scope). Pure on the copy.
   function innerSettle(st, day, team, res) {
@@ -1686,8 +1735,9 @@
     if (isOpen(D) && dT.length) { let t = WORK.start; const did = [];
       D.stages.filter(s => s.state === 'NOT_DONE').forEach(s => { const m = WORK.stages[s.id]; if (t + m <= end) { t += m; stageDone(D, s.id, dT, t); did.push(s.id); } });
       D.remaining = D.stages.filter(s => s.state === 'NOT_DONE').map(s => s.id);
-      if (!D.remaining.length) Object.assign(D, { resolved: true, lifecycle: 'RESOLVED', resolution_basis: 'SCOPE_STOWED',
-        outcome: { by: dT[0], deck_access_state: ['SAM', 'MAREK'].includes(dT[0]) ? 'OPTIMIZED_REACH' : 'STOWED_STANDARD', ledger_synced: false } });
+      if (!isObj(D.stow)) D.stow = {};
+      did.forEach(id => { D.stow[id] = { by: dT[0], day, access: DECK_ACCESS[dT[0]], equipment_arranged: dT[0] === 'MAREK', ledger_synced: !!DECK_LEDGER_SYNC[dT[0]], synced_by: DECK_LEDGER_SYNC[dT[0]] ? dT[0] : null }; });
+      if (!D.remaining.length) Object.assign(D, { resolved: true, lifecycle: 'RESOLVED', resolution_basis: 'SCOPE_STOWED', outcome: deckOutcome(D, dT[0]) });
       else D.resolution_basis = 'PARTIAL_SCOPE';
       if (did.length) res.push({ time: hhmm(t), task: 'DECK_TIDY', stages: did, team: dT, performers: dT.slice(), outcome: D.resolved ? 'RESOLVED' : 'OPEN' }); }
     // SHORELINE_VIS (Day 24): a completed day watch
@@ -1723,7 +1773,16 @@
       if (!d.board || o.status !== 'OPEN' || who.length !== 1 || WORK.start + WORK.ops > end) return;
       Object.assign(o, { status: 'DONE', performers: who.slice(), settled: { day, time: d.time },
         result: { scope: d.scope, by: who[0], tier: OP_TIERS[o.id][DAY_CREW.indexOf(who[0])] === 'O' ? 'OPTIMAL' : 'SUBOPTIMAL' } });
+      if (o.id === '25-O2') { const Dk = st.cores.DECK_TIDY, synced = (o.ledger_scope || []).filter(id => Dk.stow[id] && Dk.stow[id].ledger_synced === false);
+        synced.forEach(id => Object.assign(Dk.stow[id], { ledger_synced: true, synced_by: who[0] }));
+        if (isObj(Dk.outcome)) Dk.outcome.ledger_synced = Dk.stages.every(s => Dk.stow[s.id] && Dk.stow[s.id].ledger_synced);
+        Object.assign(o.result, { synced_scope_ids: synced, ledger_synced: unsyncedScopes(Dk).length === 0 }); }
       res.push({ time: d.time, task: o.id, stages: [], team: who, performers: who.slice(), outcome: 'DONE' }); });
+  }
+  // Optimized access is claimed only when every scope was stowed for it; the ledger is synced only when every stowed scope is.
+  function deckOutcome(D, by) {
+    const all = D.stages.map(s => D.stow[s.id]);
+    return { by, deck_access_state: all.every(x => x.access === 'OPTIMIZED_REACH') ? 'OPTIMIZED_REACH' : 'STOWED_STANDARD', equipment_arranged: all.some(x => x.equipment_arranged), ledger_synced: all.every(x => x.ledger_synced) };
   }
   // The player confirms one feasible plan of the current verification (Day 25, after the settlement). Once.
   function waterPlanTransaction(cur, mode) {
@@ -1753,7 +1812,7 @@
     return {
       overdue_queue: overdue,
       lost_prep_window: other && isOpen(st.cores[other]) ? { id: 'SS_D26_LOST_PREP_WINDOW', deferred_core: other, chosen_core: lock.chosen, lost_window_minutes: 60, receiving_prep_outstanding: true, actual_delay_applied: false } : null,
-      deck: D ? { resolved: D.resolved, remaining: D.remaining.slice(), due_day: D.mandatory_day, deck_access_state: isObj(D.outcome) ? D.outcome.deck_access_state : null } : null,
+      deck: D ? { resolved: D.resolved, remaining: D.remaining.slice(), due_day: D.mandatory_day, deck_access_state: isObj(D.outcome) ? D.outcome.deck_access_state : null, unsynced_scopes: unsyncedScopes(D) } : null,
       water: F ? { resolved: F.resolved, due_day: F.mandatory_day, state: isObj(F.plan) ? F.plan.state : 'UNASSIGNED', mode: isObj(F.plan) && F.plan.confirmed ? F.plan.confirmed.mode : null,
         missing: isObj(F.plan) ? F.plan.missing.slice() : ['VERIFICATION'], batch: isObj(F.plan) ? F.plan.batch.status : 'PENDING', review_required: false } : null,
       passage: g ? { node: g.node, phase: g.phase, minute: g.minute, next_review: g.next_review, arrival_forecast: g.arrival_forecast, delay_minutes: g.delay_minutes } : null };
@@ -1967,7 +2026,7 @@
   }
 
   window.VoyageCampaign = { commitInnerScenario, commitGull, commitLocalRadio, commitWaterPlan, commitDay26Handoff, day26Obligations: st => (isObj(st) && routeOf(st) === 'SHERRARD_SOUND' ? day26Obligations(clone(st)) : null),
-    ROUTE_DAILY: clone(ROUTE_DAILY), INNER_WORK: clone({ WORK, OP_PRIORITY, BOARD_TARGET }), gullOptions, capeView, radioAt, waterPlans, waterReviewFlags, waterForecast, absMin, INNER: clone(INNER), GULL_ACTIONS: GULL_ACTIONS.slice(),
+    ROUTE_DAILY: clone(ROUTE_DAILY), INNER_WORK: clone({ WORK, OP_PRIORITY, BOARD_TARGET }), gullOptions, capeView, capePhoto, innerBoard: (state, day) => composeBoard(clone(state), day), DECK_ACCESS: clone(DECK_ACCESS), LEDGER_SYNC_MIN_SCOPES, radioAt, waterPlans, waterReviewFlags, waterForecast, absMin, INNER: clone(INNER), GULL_ACTIONS: GULL_ACTIONS.slice(),
     gullFactAt: (sc, t) => clone(gullFactAt(sc, t)), positionAt: (st, t) => positionAt(innerOf(st) ? innerOf(st).gull : null, t),
     commitIncident, commitDispatch, commitSettlement, commitAdvance, commitWatch, commitNoon, commitRadio, commitBriefing, commitStageHandover, commitPhoto, photoOffer: (state, id) => photoOffer(state, id, livePhotoDefs()), photoOfferNow, photography: photographyNow, FILM_SHEETS, noonOptions, radioFacts, arrangementsOn, WATCH_CONTEXTS: Object.keys(WATCH_CONTEXTS), OPS_DEFS: clone(OPS_DEFS), LAST_PLAYABLE_DAY, h2State, migrate, txnId, DISPATCH_OPPORTUNITIES: clone(DISPATCH_OPPORTUNITIES), LEDGER_TYPES: LEDGER_TYPES.slice(), MIGRATES_FROM: MIGRATES_FROM.slice(), morale, isolatedController, TOOL_SPECIALIST, SCHEMA, VERSION, INCIDENT_DEFS: clone(INCIDENT_DEFS), INCIDENT_STATUS: INCIDENT_STATUS.slice(), registerIncident, recoveryEligibility, recoveryPersonnel, applyRecovery, playerViewOf, handoffToDay24, handoffBlockedBy, isActive, active, playerView, openCores, handoffStatus, DEADLINE: clone(DEADLINE), CORE_DEFS: clone(CORE_DEFS), DAILY_TASKS: DAILY_TASKS.slice(), HOLD2_BY_CARGO: clone(HOLD2_BY_CARGO), COMMITMENTS: clone(COMMITMENTS),
     create, fromDay23, validate, remainingStages, serialize, snapshotNow, coreDefinition, mandatoryDay, restoreAtBoot, bootProblem: () => restoreProblem(),

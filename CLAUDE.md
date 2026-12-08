@@ -97,7 +97,11 @@ assignment only, never a result.
 selectors behind `if: 'state:<name>'` (a fixed table over the player's view; the list is in its header), the shared
 Today's Work board and result page (`#db`, the Day 23 board's classes), and the actions `dayBoard`, `daySettle`,
 `dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayBriefing`, `dayHandover`, `dayCard`, `dayPhoto` (the player's confirmed capture) and
-`dayWall` (the Mess photo wall: photographs actually taken). `{{sharedFilmRemaining}}` in a line or option text is the
+`dayWall` (the Mess photo wall: photographs actually taken); for Sherrard Sound (Schema 6) `dayGull` (one passage step),
+`dayLocalRadio`, `dayWater`, `dayHandoff26`, `dayScenario` (the QA fixture `?scenario=`) and the selectors `gull…`,
+`transited`, `cape` (the Cape is physically in view) apart from `capephoto` (the Day 24 dusk photo opportunity only),
+`deck`, `deckacc`, `water…`, `lradio.<id>`, `board.<task>`, `stageday`. Texts a route supplies by ending
+(`_jr_<key>`, `_photo_<id>`, `_val_<key>`) are taken from the committed route's own prompts, never the other route's. `{{sharedFilmRemaining}}` in a line or option text is the
 live film count (`Voyage.values`); `{{dayResultsFrom}}` / `{{dayResultsTo}}` are the first and last result times of the
 current day (a title's text is filled too), and the results page moves the HUD clock to the latest result when that is
 later than the scene's own time. A scene passes the ids of its own texts (content
@@ -124,7 +128,9 @@ Everything that happens only on Outer Pelagic or only on Sherrard Sound lives in
 `route-outer/…` or `route-inner/…`; there `tests/route_boundaries.py` fails if any other file changed. Never put route
 story, scenery or recordings into a shared file, and never make one route's file mention the other route. If a route
 needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
-around it in a route file.
+around it in a route file. A route may have a FROZEN comparison base (`ROUTE_BASE` in `tests/route_boundaries.py`, a full
+commit id of an unmerged shared branch, set in its own pin commit): Sherrard Sound V1.4 content is checked against the last
+commit of `feature/inner-route-state`. Remove the entry when that branch is merged, and check the combined change against main.
 `content/route-outer.js` and `.zh.js` are GENERATED from the V3.3 string catalogue (lines carry `src: '<string id>'`):
 do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`, whose README lists the wording that
 is NOT from the catalogue; the catalogue itself is not in the repository). Outer Pelagic is playable from `d24_outer` to

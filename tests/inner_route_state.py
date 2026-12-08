@@ -82,9 +82,9 @@ INNER = r"""() => { const K = VoyageCampaign, J = JSON.stringify, C = o => JSON.
     const held = b(c.gull('HOLD')), early = b(c.advance());
     a.push([b(c.gull('PROCEED')), G(c).node, G(c).exit_minute, G(c).arrival_forecast, G(c).delay_minutes, opts(c)]);
     const atX0 = b(c.advance());
-    a.push([b(c.gull('ONWARD')), G(c).node, G(c).view_minute, K.capeView(c.read())]);
+    a.push([b(c.gull('ONWARD')), G(c).node, G(c).view_minute, K.capeView(c.read()), K.capePhoto(c.read())]);
     o.A = { a, held, early, atX0, ev: G(c).evidence.map(e => e.id), events: G(c).events.map(e => [e.kind, e.start, e.end, e.to]), ids: ids(c), valid: K.validate(c.read(), { bounds }).ok,
-      rs: [c.read().route_state.SHERRARD_SOUND.scenario, c.read().route_state.SHERRARD_SOUND.scenario_source], fc: K.waterForecast(c.read(), M(25, 960)), night: b(c.advance()), after: [c.read().voyage.day, opts(c)] }; }
+      rs: [c.read().route_state.SHERRARD_SOUND.scenario, c.read().route_state.SHERRARD_SOUND.scenario_source], fc: K.waterForecast(c.read(), M(25, 960)), night: b(c.advance()), after: [c.read().voyage.day, opts(c)], d25cape: [K.capeView(c.read()), K.capePhoto(c.read())] }; }
   // A_NORMAL, waiting twice: the cut-off offers PROCEED and HOLD, never a third wait
   { const c = settled(); c.gull('ARRIVE'); const w = [b(c.gull('WAIT_2')), b(c.gull('WAIT_1')), opts(c), b(c.gull('WAIT_1')), b(c.gull('WAIT_2')), opts(c), G(c).minute];
     c.gull('PROCEED'); o.Aw = { w, exit: G(c).exit_minute, delay: G(c).delay_minutes, ev: G(c).evidence.map(e => [e.id, e.observed_at]), ids: ids(c) }; }
@@ -100,14 +100,14 @@ INNER = r"""() => { const K = VoyageCampaign, J = JSON.stringify, C = o => JSON.
     const adv = b(c.advance()), d25 = [c.read().voyage.day, opts(c)];
     const r1 = b(c.localRadio('E25-LOCAL-01')), alias25 = b(c.localRadio('E25-ALIAS'));
     const rv = [b(c.gull('REVIEW')), G(c).minute, G(c).evidence.slice(-1).map(e => [e.id, e.main, e.material_change]), opts(c)];
-    const pr = [b(c.gull('PROCEED')), G(c).exit_minute, G(c).delay_minutes, G(c).arrival_forecast]; const on = [b(c.gull('ONWARD')), G(c).view_minute, K.capeView(c.read())];
+    const pr = [b(c.gull('PROCEED')), G(c).exit_minute, G(c).delay_minutes, G(c).arrival_forecast]; const on = [b(c.gull('ONWARD')), G(c).view_minute, K.capeView(c.read()), K.capePhoto(c.read())];
     const r2 = b(c.localRadio('E25-LOCAL-02')), rec = c.read().route_state.SHERRARD_SOUND.radio.received;
     o.C = { cut, hold, review24, radio24, adv, d25, r1, alias25, rv, pr, on, r2, rec, ids: ids(c), valid: K.validate(c.read(), { bounds }).ok,
       at0900: K.radioAt(c.read(), M(25, 540)), at1100: K.radioAt(c.read(), M(25, 660)), at1730: K.radioAt(c.read(), M(25, 1050)), fc: K.waterForecast(c.read(), M(25, 960)),
       pos: [K.positionAt(c.read(), M(24, 979)), K.positionAt(c.read(), M(25, 430)), K.positionAt(c.read(), M(25, 470)), K.positionAt(c.read(), M(25, 640))] }; }
   // C_PERSIST_NEXT_DAY: held through Day 25; no forecast is invented
   { const c = settled(); c.innerScenario('C_PERSIST_NEXT_DAY'); c.gull('ARRIVE'); c.gull('WAIT_1'); c.gull('WAIT_2'); c.gull('HOLD'); c.advance(); c.gull('REVIEW');
-    const r = [opts(c), b(c.gull('PROCEED')), b(c.gull('HOLD')), G(c).phase, G(c).next_review, opts(c), K.capeView(c.read())];
+    const r = [opts(c), b(c.gull('PROCEED')), b(c.gull('HOLD')), G(c).phase, G(c).next_review, opts(c), K.capeView(c.read()), K.capePhoto(c.read())];
     o.P = { r, fc: K.waterForecast(c.read(), M(25, 960)), ids: ids(c), valid: K.validate(c.read(), { bounds }).ok }; }
   // a scenario cannot be chosen once the passage started, nor on another day, nor an unknown one
   { const c = settled(); c.gull('ARRIVE'); o.late = [b(c.innerScenario('B_TEMPORARY')), b(c.innerScenario('D_NOPE')), b(c.gull('JUMP')), b(c.localRadio('E99'))]; }
@@ -150,6 +150,7 @@ WORK = r"""(args) => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.strin
     o.res25 = s3.daylog['25'].results.map(r => [r.time, r.task, r.performers.join(), r.outcome]);
     o.water = F.plan ? { state: F.plan.state, feasible: F.plan.feasible, normal: F.plan.normal, wider: F.plan.wider, detail: F.plan.detail, missing: F.plan.missing, remaining: F.plan.forecast && F.plan.forecast.remaining_minutes, stages: F.stages.map(x => x.state) } : null;
     o.radio = rl ? [rl.actor, rl.records, rl.radio_insight_flags] : null; o.ops25 = Object.fromEntries(Object.values(s3.ops).filter(x => x.day === 25).map(x => [x.id, [x.status, x.result && x.result.tier]]));
+    o.stow = s3.cores.DECK_TIDY.stow || null; o.deck25 = s3.cores.DECK_TIDY.outcome; o.o2 = s3.ops['25-O2'] ? [s3.ops['25-O2'].ledger_scope, s3.ops['25-O2'].result] : null;
     if (opts.confirm) o.confirm = opts.confirm.map(m => b(c.waterPlan(m)));
     const s4 = c.read(); o.waterAfter = [s4.cores.FRESHWATER_PLAN.resolved, s4.cores.FRESHWATER_PLAN.plan && s4.cores.FRESHWATER_PLAN.plan.confirmed];
     o.h26 = [b(c.day26()), b(c.day26())]; o.d26 = (c.read().route_state.SHERRARD_SOUND || {}).d26 || null; o.valid = K.validate(c.read(), { bounds }).errors; o.end = c.read();
@@ -160,9 +161,21 @@ WORK = r"""(args) => { const K = VoyageCampaign, T = VoyageTasks, J = JSON.strin
   { const c = K.isolatedController(S, { bounds }); c.dispatch('morning', { day: 24, assignments: [{ crew: 'CLAIRE', task: 'SHORELINE_VIS' }] }); c.settle('afternoon'); const base = c.read(), C = o => JSON.parse(J(o)), bad = f => { const x = C(base); f(x); return K.validate(x, { bounds }).ok; };
     out.forged = { ok: K.validate(base, { bounds }).ok, opOffBoard: bad(x => { x.ops['24-O4'] = Object.assign(C(x.ops['24-O1']), { id: '24-O4' }); }), shoreNoRecord: bad(x => { x.knowledge.evidence = x.knowledge.evidence.filter(e => e.id !== 'EV_SS_D24_SHORELINE_LOG'); }),
       waterEarly: bad(x => { x.cores.FRESHWATER_PLAN = C(x.cores.DECK_TIDY); Object.assign(x.cores.FRESHWATER_PLAN, { id: 'FRESHWATER_PLAN', core_id: 'C25-FW', first_available_day: 25, mandatory_day: 27, stages: [{ id: 'GATHER_AND_VERIFY', state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] }, { id: 'CONFIRM_PLAN', state: 'NOT_DONE', participants: [], performers: [], unattributed: [], evidence: [] }], remaining: ['GATHER_AND_VERIFY', 'CONFIRM_PLAN'] }); }),
-      dailyOtherRoute: bad(x => { x.daily.SHORELINE_VIS.route = 'OUTER_PELAGIC'; }), d26NoTxn: bad(x => { x.route_state.SHERRARD_SOUND = { config: 'INNER_V14_IMPLEMENTATION_BASELINE', scenario: 'A_NORMAL', scenario_source: 'DEFAULT', gull: null, radio: { received: [] }, d26: {} }; }) }; }
+      dailyOtherRoute: bad(x => { x.daily.SHORELINE_VIS.route = 'OUTER_PELAGIC'; }), stowUnfinished: bad(x => { x.cores.DECK_TIDY.stow = { FORE_SCOPE: { by: 'SAM', day: 24, access: 'OPTIMIZED_REACH', equipment_arranged: false, ledger_synced: false, synced_by: null } }; }),
+      d26NoTxn: bad(x => { x.route_state.SHERRARD_SOUND = { config: 'INNER_V14_IMPLEMENTATION_BASELINE', scenario: 'A_NORMAL', scenario_source: 'DEFAULT', gull: null, radio: { received: [] }, d26: {} }; }) }; }
   out.liveUntouched = J(K.active()) === frozen;
   return out; }"""
+
+# [12-07] the 6th candidate as a TEST fixture only: a TEST_ONLY Incident (never in production) on plan C's Day 24
+SIXTH = r"""() => { const K = VoyageCampaign, S = K.active(), bounds = { min: VOYAGE_CONTENT.meta.morale.min, max: VOYAGE_CONTENT.meta.morale.max }, C = o => JSON.parse(JSON.stringify(o));
+  const DEFS = { TEST_ONLY_MAREK: { actor: 'MAREK', counterpart: null, delta: 0 } };
+  const day24 = () => { const c = K.isolatedController(S, { bounds, definitions: DEFS }); c.dispatch('morning', { day: 24, assignments: [{ crew: 'SAM', task: 'DECK_TIDY' }, { crew: 'CLAIRE', task: 'SHORELINE_VIS' }, { crew: 'MAREK', task: '24-O1' }] }); c.settle('afternoon'); c.gull('ARRIVE'); c.gull('PROCEED'); c.gull('ONWARD'); return c; };
+  const a = day24(); const r = K.registerIncident(a.read(), { id: 'T-SIXTH', storyId: 'TEST_ONLY_MAREK', actor: 'MAREK', counterpart: null, day: 24, confirmed: true }, { definitions: DEFS, bounds });
+  const c = K.isolatedController(r.state, { bounds, definitions: DEFS }); c.advance();
+  const n = day24(); n.advance();
+  // the same Day 25 with no eligible operational candidate left: no 6th, no filler
+  const noc = C(c.read()); ['25-O1', '25-O2', '25-O3', '25-O4'].forEach(id => { noc.ops[id] = { id, kind: 'OPERATIONAL', day: 25, last_day: 25, requirements: {}, status: 'DONE', performers: [], settled: null, result: null }; });
+  return { reg: r.ok, with: c.read().daylog['25'].board, without: n.read().daylog['25'].board, noCand: K.innerBoard(noc, 25), prodDefs: K.INCIDENT_DEFS }; }"""
 
 OUTER_WORK = r"""() => { const K = VoyageCampaign, S = K.active(), bounds = { min: VOYAGE_CONTENT.meta.morale.min, max: VOYAGE_CONTENT.meta.morale.max }, b = r => [r.status, r.reason], C = o => JSON.parse(JSON.stringify(o));
   const c = K.isolatedController(S, { bounds });
@@ -200,7 +213,8 @@ with sync_playwright() as p:
     ck('1b A_NORMAL PROCEED: E0 at 16:30, X0 at 17:00; arrival forecast D28 04:00 (X0 + 4980 min); no delay against the baseline; nothing more is offered at X0 but ONWARD',
        A['a'][2] == [['applied', None], 'X0_EXIT', M(24, 1020), M(28, 240), 0, ['ONWARD']], A['a'][2])
     ck('1b a ship left at X0 is not a night position either (PASSAGE_OPEN)', A['atX0'] == ['refused', 'PASSAGE_OPEN'], A['atX0'])
-    ck('1b A_NORMAL ONWARD: W0 at 17:45, the Cape view is there (photo rules still apply separately)', A['a'][3] == [['applied', None], 'W0_CAPE_VIEW', M(24, 1065), True], A['a'][3])
+    ck('1b A_NORMAL ONWARD: W0 at 17:45, the Cape is physically in view and the Day 24 dusk photo opportunity is open (two predicates: capeView, capePhoto)', A['a'][3] == [['applied', None], 'W0_CAPE_VIEW', M(24, 1065), True, True], A['a'][3])
+    ck('1b [12-07] the same ship on Day 25: still at W0 and the Cape still visible, but the Day 24 dusk photo opportunity is closed', A['d25cape'] == [True, False], A['d25cape'])
     ck('1b A_NORMAL: one evidence entry (no future fact), events H0 → E0 → X0 → W0 with their own times, one ledger entry per step, default scenario recorded as DEFAULT, valid',
        A['ev'] == ['EV_SS_GULL_A_NORMAL_24_980'] and A['events'] == [['ARRIVE', M(24, 980), M(24, 980), 'H0_HOLDING'], ['APPROACH', M(24, 980), M(24, 990), 'E0_ENTRANCE'], ['TRANSIT', M(24, 990), M(24, 1020), 'X0_EXIT'], ['ONWARD', M(24, 1020), M(24, 1065), 'W0_CAPE_VIEW']]
        and A['ids'] == ['d24:gull:arrive', 'd24:gull:proceed', 'd24:gull:onward'] and A['rs'] == ['A_NORMAL', 'DEFAULT'] and A['valid'], A)
@@ -225,8 +239,8 @@ with sync_playwright() as p:
        C['radio24'] == [['refused', 'NOT_TODAY'], ['applied', None], ['no_change', 'ALREADY_APPLIED']] and C['alias25'] == ['refused', 'ALREADY_RECEIVED'], [C['radio24'], C['alias25']])
     ck('1b C_RECOVER: the held night is accepted; Day 25 offers the review; 07:10 broadcast heard at H0; review at 07:30 observes the recovered channel (material change); PROCEED or HOLD',
        C['adv'] == ['applied', None] and C['d25'] == [25, ['REVIEW']] and C['r1'] == ['applied', None] and C['rv'] == [['applied', None], M(25, 450), [['EV_SS_GULL_C_RECOVER_NEXT_DAY_25_450', True, True]], ['PROCEED', 'HOLD']], [C['adv'], C['d25'], C['r1'], C['rv']])
-    ck('1b C_RECOVER PROCEED: X0 at 08:10 on Day 25 (910 min behind the baseline), forecast X0 + 4980; ONWARD reaches W0 at 08:55 (Cape view per the runtime config’s Day 25 fixture)',
-       C['pr'] == [['applied', None], M(25, 490), 910, M(25, 490) + 4980] and C['on'] == [['applied', None], M(25, 535), True], [C['pr'], C['on']])
+    ck('1b C_RECOVER PROCEED: X0 at 08:10 on Day 25 (910 min behind the baseline), forecast X0 + 4980; ONWARD reaches W0 at 08:55 (review 07:30, E0 07:40, X0 08:10, W0 08:55): the Cape is physically in view (capeViewAfterActualW0Day25), but the Day 24 dusk photo opportunity stays closed (no retrospective Day 24 photograph)',
+       C['pr'] == [['applied', None], M(25, 490), 910, M(25, 490) + 4980] and C['on'] == [['applied', None], M(25, 535), True, False], [C['pr'], C['on']])
     ck('1b LOCAL RADIO receipts carry their authored time and where the ship was (H0 at 07:10; the 10:40 update after W0); the ledger has one entry each, in order; valid',
        C['rec'] == [{'id': 'E25-ALIAS', 'day': 24, 'at': None, 'node': None, 'source': 'ONBOARD_GAZETTEER'}, {'id': 'E25-LOCAL-01', 'day': 25, 'at': M(25, 430), 'node': 'H0_HOLDING', 'source': 'NORTH_SHORE_WORK_SITE'}, {'id': 'E25-LOCAL-02', 'day': 25, 'at': M(25, 640), 'node': 'W0_CAPE_VIEW', 'source': 'NORTH_SHORE_WORK_SITE'}]
        and C['r2'] == ['applied', None] and C['valid'] and C['ids'] == ['d24:scenario:c_recover_next_day', 'd24:gull:arrive', 'd24:gull:wait_1', 'd24:gull:wait_2', 'd24:gull:hold', 'd24:localradio:e25_alias', 'd25:localradio:e25_local_01', 'd25:gull:review', 'd25:gull:proceed', 'd25:gull:onward', 'd25:localradio:e25_local_02'], (C['rec'], C['ids']))
@@ -237,8 +251,8 @@ with sync_playwright() as p:
     ck('1b position by time: not at Gull Cut before 16:20 Day 24; H0 at 07:10 Day 25; X0 at 08:10 counts from the transit’s end (E0 at 07:50 is between); W0 by 10:40; forecast at Day 25 16:00 = 4510 min',
        C['pos'] == [None, 'H0_HOLDING', 'E0_ENTRANCE', 'W0_CAPE_VIEW'] and C['fc'] == {'arrival': M(25, 490) + 4980, 'remaining_minutes': 4510}, [C['pos'], C['fc']])
     P = i['P']
-    ck('1b C_PERSIST: the Day 25 review offers only HOLD; held through Day 25, next review Day 26 07:30; no Cape view; no forecast is made up (remaining null)',
-       P['r'] == [['HOLD'], ['refused', 'NOT_AVAILABLE'], ['applied', None], 'HELD', M(26, 450), [], False] and P['fc'] == {'arrival': None, 'remaining_minutes': None} and P['valid']
+    ck('1b C_PERSIST: the Day 25 review offers only HOLD; held through Day 25, next review Day 26 07:30; no Cape view and no photo opportunity (still at H0); no forecast is made up (remaining null)',
+       P['r'] == [['HOLD'], ['refused', 'NOT_AVAILABLE'], ['applied', None], 'HELD', M(26, 450), [], False, False] and P['fc'] == {'arrival': None, 'remaining_minutes': None} and P['valid']
        and P['ids'][-2:] == ['d25:gull:review', 'd25:gull:hold'], P)
     ck('1b refusals: no scenario once the passage started (SCENARIO_FIXED); unknown scenario, action or radio record are UNKNOWN_OPPORTUNITY',
        i['late'] == [['refused', 'SCENARIO_FIXED'], ['refused', 'UNKNOWN_OPPORTUNITY'], ['refused', 'UNKNOWN_OPPORTUNITY'], ['refused', 'UNKNOWN_OPPORTUNITY']], i['late'])
@@ -249,17 +263,20 @@ with sync_playwright() as p:
     RUNS = [['A_sam', 'A_NORMAL', [['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS'], ['CAPTAIN', '24-O1'], ['MAREK', 'HOLD2']], [['CAPTAIN', 'FRESHWATER_PLAN'], ['SAM', 'COASTAL_RADIO'], ['CLAIRE', '25-O1']], {'confirm': ['NORMAL', 'WIDER_MARGIN']}],
             ['A_capt', 'A_NORMAL', [['CAPTAIN', 'DECK_TIDY'], ['SAM', '24-O1'], ['MAREK', 'HOLD2']], [['CLAIRE', 'FRESHWATER_PLAN'], ['CAPTAIN', 'COASTAL_RADIO']], {'noUpdate': True}],
             ['C_rec', 'C_RECOVER_NEXT_DAY', [['SAM', 'DECK_TIDY'], ['MAREK', 'HOLD2']], [['MAREK', 'FRESHWATER_PLAN'], ['CLAIRE', 'COASTAL_RADIO']], {'confirm': ['NORMAL', 'WIDER_MARGIN']}],
-            ['C_per', 'C_PERSIST_NEXT_DAY', [['MAREK', 'HOLD2']], [['SAM', 'FRESHWATER_PLAN'], ['MAREK', 'COASTAL_RADIO']], {'confirm': ['NORMAL']}]]
+            ['C_per', 'C_PERSIST_NEXT_DAY', [['MAREK', 'HOLD2']], [['SAM', 'FRESHWATER_PLAN'], ['MAREK', 'COASTAL_RADIO']], {'confirm': ['NORMAL']}],
+            ['A_claire', 'A_NORMAL', [['CLAIRE', 'DECK_TIDY'], ['MAREK', 'HOLD2']], [['CAPTAIN', 'FRESHWATER_PLAN']], {}],
+            ['A_sync', 'A_NORMAL', [['SAM', 'DECK_TIDY'], ['MAREK', 'HOLD2']], [['CLAIRE', '25-O2'], ['CAPTAIN', 'FRESHWATER_PLAN']], {}],
+            ['A_marek', 'A_NORMAL', [['MAREK', 'DECK_TIDY']], [['MAREK', 'HOLD2']], {}]]
     W = pg.evaluate(WORK, RUNS)
     a = W['A_sam']
     ck('1c the inner Day 24 board is built once and frozen: the open Core Hold 2, the Deck Core, the Shoreline watch, then operational candidates in priority order up to five (24-O1, 24-O3), four crew free; the planner offers exactly the board',
-       a['board24'] == {'frozen': True, 'fixed': ['HOLD2', 'DECK_TIDY', 'SHORELINE_VIS'], 'operational': ['24-O1', '24-O3'], 'free_after_locks': 4, 'target': 5} and a['work24'] == ['HOLD2', 'DECK_TIDY', 'SHORELINE_VIS', '24-O1', '24-O3'], [a['board24'], a['work24']])
+       a['board24'] == {'frozen': True, 'fixed': ['HOLD2', 'DECK_TIDY', 'SHORELINE_VIS'], 'operational': ['24-O1', '24-O3'], 'free_after_locks': 4, 'target': 5, 'recovery': [], 'sixth': False} and a['work24'] == ['HOLD2', 'DECK_TIDY', 'SHORELINE_VIS', '24-O1', '24-O3'], [a['board24'], a['work24']])
     ck('1c Day 24 settlement in ship-time: Deck by Sam (both stages, 15:30, resolved, OPTIMIZED_REACH, ledger not synced), Shoreline by Claire (POSITION_TIME_FOG_SPLIT), 24-O1 by the Captain (optimal), Hold 2 by Marek at 15:45; a water plan before Day 25 is refused',
        a['dispatch24'] == ['applied', None] and a['settle24'] == ['applied', None] and a['earlyWater'] == ['refused', 'UNKNOWN_OPPORTUNITY']
        and a['res24'] == [['15:30', 'DECK_TIDY', 'SAM', 'RESOLVED'], ['15:30', 'SHORELINE_VIS', 'CLAIRE', 'DONE'], ['15:30', '24-O1', 'CAPTAIN', 'DONE'], ['15:45', 'HOLD2', 'MAREK', 'RESOLVED']]
-       and a['deck24'] == [True, {'by': 'SAM', 'deck_access_state': 'OPTIMIZED_REACH', 'ledger_synced': False}] and a['shore'] == ['DONE', 'POSITION_TIME_FOG_SPLIT'] and a['ops24'] == {'24-O1': ['DONE', 'OPTIMAL'], '24-O3': ['OPEN', None]}, a)
+       and a['deck24'] == [True, {'by': 'SAM', 'deck_access_state': 'OPTIMIZED_REACH', 'equipment_arranged': False, 'ledger_synced': False}] and a['shore'] == ['DONE', 'POSITION_TIME_FOG_SPLIT'] and a['ops24'] == {'24-O1': ['DONE', 'OPTIMAL'], '24-O3': ['OPEN', None]}, a)
     ck('1c entering Day 25: the Shoreline watch closes with its day, the unworked 24-O3 expires; Day 25 board: the Freshwater Core and the radio watch, then 25-O1, 25-O3 and 25-O2 (the deck moved and its record is not synced); nobody locked',
-       a['closed24'] == [True, True, 'DONE', {'24-O1': 'DONE', '24-O3': 'EXPIRED'}] and a['board25'] == {'frozen': True, 'fixed': ['FRESHWATER_PLAN', 'COASTAL_RADIO'], 'operational': ['25-O1', '25-O3', '25-O2'], 'free_after_locks': 4, 'target': 5} and a['lock25'] == 'FREE', [a['closed24'], a['board25']])
+       a['closed24'] == [True, True, 'DONE', {'24-O1': 'DONE', '24-O3': 'EXPIRED'}] and a['board25'] == {'frozen': True, 'fixed': ['FRESHWATER_PLAN', 'COASTAL_RADIO'], 'operational': ['25-O1', '25-O3', '25-O2'], 'free_after_locks': 4, 'target': 5, 'recovery': [], 'sixth': False} and a['lock25'] == 'FREE', [a['closed24'], a['board25']])
     ck('1c Day 25 settlement: 25-O1 by Claire (optimal) at 15:30; water gathered and verified by the Captain at 16:00 against the passage forecast (60 h: NORMAL 200 L, WIDER 260 L, FULL_INTEGRATED); radio by Sam at 16:30 with both broadcasts (local activity + place name reconciled); no Day 26 handoff before the settlement',
        a['res25'] == [['15:30', '25-O1', 'CLAIRE', 'DONE'], ['16:00', 'FRESHWATER_PLAN', 'CAPTAIN', 'OPEN'], ['16:30', 'COASTAL_RADIO', 'SAM', 'DONE']] and a['early26'] == ['refused', 'DAY_NOT_SETTLED']
        and a['water'] == {'state': 'VERIFIED_TWO_PLANS', 'feasible': ['NORMAL', 'WIDER_MARGIN'], 'normal': 200, 'wider': 260, 'detail': 'FULL_INTEGRATED', 'missing': [], 'remaining': 3600, 'stages': ['DONE', 'NOT_DONE']}
@@ -267,11 +284,11 @@ with sync_playwright() as p:
     ck('1c the player confirms the plan once: NORMAL closes the Freshwater Core with no water debited; a second confirmation is ALREADY_APPLIED',
        a['confirm'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['waterAfter'] == [True, {'mode': 'NORMAL', 'version': 1, 'batch_deferred': False, 'actual_debit_l': 0}], [a['confirm'], a['waterAfter']])
     ck('1c Day 26 handoff once (a repeat is ALREADY_APPLIED): nothing overdue, no lost prep window, deck resolved with optimized reach (due Day 26), water resolved NORMAL (due Day 27), the ship at W0 with the D28 04:00 forecast; valid; Sam’s 15:45 Hold 2 joint work is untouched',
-       a['h26'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['d26'] == {'overdue_queue': [], 'lost_prep_window': None, 'deck': {'resolved': True, 'remaining': [], 'due_day': 26, 'deck_access_state': 'OPTIMIZED_REACH'},
+       a['h26'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['d26'] == {'overdue_queue': [], 'lost_prep_window': None, 'deck': {'resolved': True, 'remaining': [], 'due_day': 26, 'deck_access_state': 'OPTIMIZED_REACH', 'unsynced_scopes': ['FORE_SCOPE', 'SIDE_SCOPE']},
          'water': {'resolved': True, 'due_day': 27, 'state': 'RESOLVED', 'mode': 'NORMAL', 'missing': [], 'batch': 'PENDING', 'review_required': False}, 'passage': {'node': 'W0_CAPE_VIEW', 'phase': 'AT_VIEW', 'minute': M(24, 1065), 'next_review': None, 'arrival_forecast': M(28, 240), 'delay_minutes': 0}} and a['valid'] == [], [a['d26'], a['valid']])
     a = W['A_capt']
     ck('1c other actors: the Captain on deck closes it STOWED_STANDARD; nobody on the Shoreline watch: NOT_DONE, no record, closed with Day 24 (no B); Sam on 24-O1 is suboptimal; the board does not change with the plan',
-       a['deck24'] == [True, {'by': 'CAPTAIN', 'deck_access_state': 'STOWED_STANDARD', 'ledger_synced': False}] and a['shore'] == ['NOT_DONE', None] and a['closed24'][:3] == [True, True, 'NOT_DONE'] and a['ops24']['24-O1'] == ['DONE', 'SUBOPTIMAL'] and a['board24'] == W['A_sam']['board24'], a)
+       a['deck24'] == [True, {'by': 'CAPTAIN', 'deck_access_state': 'STOWED_STANDARD', 'equipment_arranged': False, 'ledger_synced': False}] and a['shore'] == ['NOT_DONE', None] and a['closed24'][:3] == [True, True, 'NOT_DONE'] and a['ops24']['24-O1'] == ['DONE', 'SUBOPTIMAL'] and a['board24'] == W['A_sam']['board24'], a)
     ck('1c Claire on water: REVISED_BASELINE, the Core is verified the same way (no penalty); the Captain on the radio without the 10:40 update: only the BASIC summary, never REVISED_BASIC; the water left unconfirmed stays open and is handed to Day 26 unresolved (due Day 27)',
        a['water']['detail'] == 'REVISED_BASELINE' and a['water']['state'] == 'VERIFIED_TWO_PLANS' and a['radio'] == ['CAPTAIN', ['E25-LOCAL-01'], ['BASIC']] and a['waterAfter'] == [False, None]
        and a['d26']['water'] == {'resolved': False, 'due_day': 27, 'state': 'VERIFIED_TWO_PLANS', 'mode': None, 'missing': [], 'batch': 'PENDING', 'review_required': False} and a['valid'] == [], a)
@@ -285,9 +302,23 @@ with sync_playwright() as p:
        a['water'] == {'state': 'ASSIGNED_DATA_INSUFFICIENT', 'feasible': [], 'normal': None, 'wider': None, 'detail': 'USAGE_SPLIT', 'missing': ['FORECAST'], 'remaining': None, 'stages': ['NOT_DONE', 'NOT_DONE']}
        and a['confirm'] == [['refused', 'NO_FEASIBLE_PLAN']] and a['radio'] == ['MAREK', ['E25-LOCAL-01', 'E25-LOCAL-02'], ['OPERATIONAL_ONLY']]
        and a['d26']['passage'] == {'node': 'H0_HOLDING', 'phase': 'HELD', 'minute': M(25, 450), 'next_review': M(26, 450), 'arrival_forecast': None, 'delay_minutes': None} and a['d26']['water']['missing'] == ['FORECAST']
-       and a['d26']['deck'] == {'resolved': False, 'remaining': ['FORE_SCOPE', 'SIDE_SCOPE'], 'due_day': 26, 'deck_access_state': None} and a['valid'] == [], a)
+       and a['d26']['deck'] == {'resolved': False, 'remaining': ['FORE_SCOPE', 'SIDE_SCOPE'], 'due_day': 26, 'deck_access_state': None, 'unsynced_scopes': []} and a['valid'] == [], a)
+    a = W['A_claire']
+    ck('1c [12-07] Claire stows the deck: standard stowing, and the formal ledger is synced for the scope she completed; so Day 25 offers no 25-O2 (nothing to reconcile), only the candidates that are really eligible (two: the board is not filled up)',
+       a['deck24'] == [True, {'by': 'CLAIRE', 'deck_access_state': 'STOWED_STANDARD', 'equipment_arranged': False, 'ledger_synced': True}]
+       and a['stow'] == {k: {'by': 'CLAIRE', 'day': 24, 'access': 'STOWED_STANDARD', 'equipment_arranged': False, 'ledger_synced': True, 'synced_by': 'CLAIRE'} for k in ('FORE_SCOPE', 'SIDE_SCOPE')}
+       and a['board25']['operational'] == ['25-O1', '25-O3'] and a['d26']['deck']['unsynced_scopes'] == [] and a['valid'] == [], [a['deck24'], a['stow'], a['board25']])
+    a = W['A_sync']
+    ck('1c [12-07] Sam’s optimized stowing leaves both scopes unreconciled: 25-O2 is on the Day 25 board with exactly that scope; Claire’s sync marks those two scopes synced (by her) and the deck record synced; nothing else changes; Day 26 inherits no unsynced scope',
+       a['o2'] == [['FORE_SCOPE', 'SIDE_SCOPE'], {'scope': 'SCOPE_SUPPLY_LEDGER_25', 'by': 'CLAIRE', 'tier': 'OPTIMAL', 'synced_scope_ids': ['FORE_SCOPE', 'SIDE_SCOPE'], 'ledger_synced': True}]
+       and a['deck25'] == {'by': 'SAM', 'deck_access_state': 'OPTIMIZED_REACH', 'equipment_arranged': False, 'ledger_synced': True} and all(v['synced_by'] == 'CLAIRE' and v['by'] == 'SAM' for v in a['stow'].values())
+       and a['d26']['deck']['unsynced_scopes'] == [] and a['valid'] == [], [a['o2'], a['deck25'], a['stow']])
+    a = W['A_marek']
+    ck('1c [12-07] Marek stows the deck: optimized access and the equipment arranged, ledger not synced; Day 25 (Hold 2 locked to him) offers 25-O2 only if it fits among five: here 25-O1 and 25-O3 come first in priority, so 25-O2 is eligible but not on the board',
+       a['deck24'] == [True, {'by': 'MAREK', 'deck_access_state': 'OPTIMIZED_REACH', 'equipment_arranged': True, 'ledger_synced': False}] and a['lock25'] == 'LOCKED_SINGLE'
+       and a['board25'] == {'frozen': True, 'fixed': ['HOLD2', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'recovery': [], 'operational': ['25-O1', '25-O3'], 'free_after_locks': 3, 'target': 5, 'sixth': False} and a['valid'] == [], [a['deck24'], a['board25']])
     f = W['forged']
-    ck('1c validate refuses: an operational task that is not on its frozen board, a Shoreline watch done without its record, the Freshwater Core before Day 25, a route Daily Task on another route, a Day 26 handoff without its transaction',
+    ck('1c validate refuses: an operational task that is not on its frozen board, a Shoreline watch done without its record, the Freshwater Core before Day 25, a route Daily Task on another route, a Day 26 handoff without its transaction, a stow record for a scope nobody stowed',
        f['ok'] and not any(v for k, v in f.items() if k != 'ok'), f)
     ck('1c everything above ran on copies; the live state is unchanged; no page errors', W['liveUntouched'] and not errs, errs)
     wt = pg.evaluate(WATER)
@@ -308,9 +339,9 @@ with sync_playwright() as p:
                                ['dual_bad', 'A_NORMAL', [['SAM', 'DECK_TIDY']], [['CAPTAIN', 'FRESHWATER_PLAN']], {}]])
     a = W['dual']
     ck('1c both technical Cores open: the Day 24 board fixes Hold 2, the sea-chest, Deck and Shoreline and adds one candidate (24-O1)',
-       a['board24'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'DECK_TIDY', 'SHORELINE_VIS'], 'operational': ['24-O1'], 'free_after_locks': 4, 'target': 5}, a['board24'])
+       a['board24'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'DECK_TIDY', 'SHORELINE_VIS'], 'operational': ['24-O1'], 'free_after_locks': 4, 'target': 5, 'recovery': [], 'sixth': False}, a['board24'])
     ck('1c Day 25 with both still open: LOCKED_DUAL_CHOOSE, three crew free; board Hold 2, sea-chest, Freshwater, radio and one candidate (25-O1, ahead of 25-O4 in priority)',
-       a['lock25'] == 'LOCKED_DUAL_CHOOSE' and a['board25'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'operational': ['25-O1'], 'free_after_locks': 3, 'target': 5}, [a['lock25'], a['board25']])
+       a['lock25'] == 'LOCKED_DUAL_CHOOSE' and a['board25'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'operational': ['25-O1'], 'free_after_locks': 3, 'target': 5, 'recovery': [], 'sixth': False}, [a['lock25'], a['board25']])
     ck('1c a plan naming 25-O4, which is not on the frozen board, is refused as a whole; a plan without Marek on one of the two due Cores is refused (MANDATORY_CHOICE_REQUIRED)',
        a['dispatch25'][0] == 'refused' and W['dual_bad']['dispatch25'] == ['refused', 'ILLEGAL_PLAN'], [a['dispatch25'], W['dual_bad']['dispatch25']])
     W = pg.evaluate(WORK, [['dual', 'A_NORMAL', [['MAREK', '24-O1'], ['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS']], [['MAREK', 'HOLD2'], ['CAPTAIN', 'FRESHWATER_PLAN'], ['CLAIRE', 'COASTAL_RADIO'], ['SAM', '25-O1']], {'confirm': ['WIDER_MARGIN']}]])
@@ -319,6 +350,12 @@ with sync_playwright() as p:
        a['settle25'] == ['applied', None] and a['d26']['overdue_queue'] == ['SEA_CHEST'] and a['d26']['lost_prep_window'] == {'id': 'SS_D26_LOST_PREP_WINDOW', 'deferred_core': 'SEA_CHEST', 'chosen_core': 'HOLD2', 'lost_window_minutes': 60, 'receiving_prep_outstanding': True, 'actual_delay_applied': False}
        and a['h26'] == [['applied', None], ['no_change', 'ALREADY_APPLIED']] and a['valid'] == [], a['d26'])
     ck('1c no page errors, live state unchanged', W['liveUntouched'] and not errs, errs)
+    sx = pg.evaluate(SIXTH)
+    ck('1c SIXTH CANDIDATE (contract §3.1 step 5, TEST fixture): with a TEST_ONLY Incident only Marek can carry, three tasks compete for Marek (Hold 2, sea-chest, the Recovery) and the other three crew have two valid tasks: the board takes a 6th, eligible, candidate (25-O1); the Recovery is listed, not dispatched',
+       sx['with'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'recovery': ['T-SIXTH'], 'operational': ['25-O1'], 'free_after_locks': 3, 'target': 5, 'sixth': True}, sx)
+    ck('1c SIXTH CANDIDATE: the same voyage without the Incident has five (no 6th: Marek has two tasks, the others three); production has no Incident, so no production board reaches six; no filler is ever made',
+       sx['without'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'recovery': [], 'operational': ['25-O1'], 'free_after_locks': 3, 'target': 5, 'sixth': False}
+       and sx['noCand'] == {'frozen': True, 'fixed': ['HOLD2', 'SEA_CHEST', 'FRESHWATER_PLAN', 'COASTAL_RADIO'], 'recovery': ['T-SIXTH'], 'operational': [], 'free_after_locks': 3, 'target': 5, 'sixth': False} and sx['prodDefs'] == {}, sx)
 
     cx, pg, errs = play(br, 'A', 'OUTER_PELAGIC')
     q = pg.evaluate(OUTER_OPS)
