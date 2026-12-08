@@ -36,6 +36,15 @@
  *      commit.<ID>         that commitment is recorded
  *      film / filmband     sheets left (a number) / SIX_PLUS | TWO_TO_FIVE | ONE | NONE
  *      photo.<id> / photoday.<n> / canphoto.<id>   that photograph was taken / one was taken on day n / it can be taken now
+ *      [Schema 6 · Sherrard Sound]  route (OUTER_PELAGIC | SHERRARD_SOUND); gull / gullphase the passage's node and phase
+ *                          (NONE before H0); gullcan.<ACTION> offered now; gullmain / gullchange the latest observed check
+ *                          supports the main channel / was a material change; gullwaited; transited (X0 or W0 reached);
+ *                          cape (the Cape is PHYSICALLY in view: the ship is at W0) and capephoto (the Day 24 dusk photo
+ *                          opportunity: W0 reached on Day 24, still Day 24) are two separate things; deck RESOLVED |
+ *                          PARTIAL | OPEN | NONE; deckacc OPTIMIZED_REACH | STOWED_STANDARD | NONE; water the freshwater
+ *                          plan state (UNASSIGNED … RESOLVED, NONE); waterok.<MODE>; watermode; lradio.<ID> that broadcast
+ *                          is in the log; board.<TASK> on today's frozen board; handed26 the Day 26 handoff is recorded;
+ *                          stageday.<TASK>.<STAGE> the day that stage was signed (NONE if not done)
  *    None of them can see the hidden world: an event nobody reported has no selector.
  * 2. ACTIONS (scene lists)
  *      { dayBoard: { opportunity: 'morning', when, title, sub, confirm, cards: { TASK: [{ if, title, body }] }, lock: {...} } }
@@ -51,10 +60,17 @@
  *      { dayCard: { evidence, note, where } }   opens a filed record (a content note); refused if it is not filed
  *      { dayPhoto: '<opportunity id>' }     commitPhoto, once: the player's confirmed capture (one sheet). Never called for the player
  *      { dayWall: { title, empty, go } }    the Mess photo wall: the photographs actually taken, nothing else
+ *      [Schema 6 · Sherrard Sound] { dayGull: '<ACTION>' } one step of the Gull Cut passage (commitGull; the HUD clock follows
+ *      the passage); { dayScenario: true } the QA fixture `?scenario=<name>`; { dayLocalRadio: { until: 'HH:MM' } } the
+ *      watch logs the broadcasts actually received up to then; { dayWater: 'NORMAL' | 'WIDER_MARGIN' } the player's
+ *      confirmation of a feasible plan; { dayHandoff26: true } the Day 26 handoff record. Live values for the route's texts:
+ *      `{{gullClock}}`, `{{currentShipTimeDisplay}}`, `{{gullCut…}}`, `{{water…}}`, `{{…ArrivalReserve…}}`, `{{deckActor}}`,
+ *      `{{queuedCoreName}}`, `{{d25…Summary}}`: numbers from the state, words from the route's `_val_<key>` prompts.
  *    Each of the three commands is idempotent in the controller, so a list re-run after a reload repeats nothing.
  * 3. LOG   Additive events only: day_board_open, day_assign, day_unassign, day_refused, day_dispatch (with txn),
  *    day_settle (with txn), day_advance (with txn), day_report_open, day_watch (txn only: it says that 10:30 passed,
- *    never what happened), day_noon_decision, day_radio, day_evidence_opened. No state and no hidden value.
+ *    never what happened), day_noon_decision, day_radio, day_evidence_opened; [Schema 6] day_gull, day_scenario, day_local_radio,
+ *    day_water_plan, day_handoff_d26. No state and no hidden value.
  */
 (function () {
   'use strict';
@@ -109,8 +125,31 @@
     film: v => String((v.photography || {}).remaining), filmband: v => { const n = (v.photography || {}).remaining; return n >= 6 ? 'SIX_PLUS' : n >= 2 ? 'TWO_TO_FIVE' : n === 1 ? 'ONE' : 'NONE'; },
     photo: (v, a) => ((v.photography || {}).photos || []).some(x => x.id === a[0]),
     photoday: (v, a) => ((v.photography || {}).photos || []).some(x => String(x.day) === a[0]),
-    canphoto: (v, a) => K.photoOfferNow(a[0]).available === true
+    canphoto: (v, a) => K.photoOfferNow(a[0]).available === true,
+    // [Schema 6 · Sherrard Sound] the committed route, the Gull Cut passage and the route's own work (read-only; the rules are campaign-state.js §11–12)
+    route: v => (v.route && v.route.id) || 'NONE',
+    gull: () => (gullNow() || { node: 'NONE' }).node,
+    gullphase: () => (gullNow() || { phase: 'NONE' }).phase,
+    gullcan: (v, a) => K.gullOptions(K.active()).includes(a[0]),
+    gullmain: () => !!(lastFact() && lastFact().main), gullchange: () => !!(lastFact() && lastFact().material_change),
+    gullwaited: () => !!gullNow() && gullNow().waits > 0,
+    transited: () => !!gullNow() && ['X0_EXIT', 'W0_CAPE_VIEW'].includes(gullNow().node),
+    cape: () => K.capeView(K.active()), capephoto: () => K.capePhoto(K.active()),
+    deck: () => { const D = coreNow('DECK_TIDY'); return !D ? 'NONE' : D.resolved ? 'RESOLVED' : D.stages.some(s => s.state === 'DONE') ? 'PARTIAL' : 'OPEN'; },
+    deckacc: () => { const D = coreNow('DECK_TIDY'); return D && D.outcome ? D.outcome.deck_access_state : 'NONE'; },
+    water: () => { const F = coreNow('FRESHWATER_PLAN'); return !F ? 'NONE' : F.plan ? F.plan.state : 'UNASSIGNED'; },
+    waterok: (v, a) => { const F = coreNow('FRESHWATER_PLAN'); return !!(F && F.plan && F.plan.feasible.includes(a[0])); },
+    watermode: () => { const F = coreNow('FRESHWATER_PLAN'); return F && F.plan && F.plan.confirmed ? F.plan.confirmed.mode : 'NONE'; },
+    lradio: (v, a) => !!innerNow() && innerNow().radio.received.some(x => x.id === a[0]),
+    board: (v, a) => { const B = (log(v) || {}).board; return !!B && B.fixed.concat(B.operational).includes(a[0]); },
+    handed26: () => !!(innerNow() && innerNow().d26),
+    // the day a Core stage was signed (23 … 25), NONE while it is not done
+    stageday: (v, a) => { const c = coreNow(a[0]), st = c ? c.stages.find(x => x.id === a[1]) : null; return !st || st.state !== 'DONE' ? 'NONE' : String(st.day != null ? st.day : 23); }   // a stage signed after the handoff carries its day; one without came from Day 23
   };
+  function innerNow() { const a = K.active(); return a && a.route_state ? a.route_state.SHERRARD_SOUND || null : null; }
+  function gullNow() { return (innerNow() || {}).gull || null; }
+  function lastFact() { const g = gullNow(); return g && g.evidence.length ? g.evidence[g.evidence.length - 1] : null; }
+  function coreNow(id) { const a = K.active(); return (a && a.cores[id]) || null; }
   /* `playable`: a Campaign State is active (the handoff succeeded: nobody jumped straight into Day 24) and it is a normal
      game: a legacy-excluded Core (the facilitator-only "nothing loose" world) is outside the Day 24–25 rules, so such a
      voyage keeps the scenic preview and its honest end card. */
@@ -157,6 +196,13 @@
   };
   const tx = (k, vars) => { let s = (zh() && TXT.zh[k]) || TXT.en[k] || k; Object.keys(vars || {}).forEach(n => { s = s.replace('{' + n + '}', vars[n]); }); return s; };
   // a scene's own text, by its id in content `prompts` (route files own theirs)
+  /* [Schema 6] Both routes' files are loaded, so a text found by its ending (`_jr_<key>`, `_photo_<id>`, `_val_<key>`) is
+     taken from the COMMITTED route's own prompts; another route's text is never shown. Before a route is committed
+     (Day 23) the first match is used, as before. */
+  const ROUTE_PREFIX = { OUTER_PELAGIC: 'outer_', SHERRARD_SOUND: 'inner_' };
+  const routePrefix = () => { const a = K.active(); return a && a.voyage.route && a.voyage.route.id ? ROUTE_PREFIX[a.voyage.route.id] || null : null; };
+  const routeKey = keys => { const p = routePrefix(), other = k => Object.values(ROUTE_PREFIX).some(q => q !== p && k.startsWith(q));
+    return (p && keys.find(k => k.startsWith(p))) || keys.find(k => !p || !other(k)) || null; };
   const P = id => { if (!id) return ''; const z = zh() && V.i18n.zh && V.i18n.zh.prompts ? V.i18n.zh.prompts[id] : null; return z || (V.content.prompts || {})[id] || ''; };
   const CREW = () => ((V.content.days || {}).d23 || {}).crew || [];
   const crewDef = id => CREW().find(c => c.id === id) || { id, name: id, color: '#999', role: '' };
@@ -307,7 +353,7 @@
   /* ── the Mess photo wall (Schema 5): the photographs in the Campaign State, in the order they were taken. A print
      shows its caption (the route's prompt ending in `_photo_<opportunity id>`), its day and its sheet. PROVISIONAL
      LOOK: no photo illustrations exist yet, so a print is a framed caption. Nothing is shown that was not taken. ──── */
-  const PX = key => { const k = Object.keys(V.content.prompts || {}).find(x => x.endsWith('_' + key)); return k ? P(k) : ''; };
+  const PX = key => { const k = routeKey(Object.keys(V.content.prompts || {}).filter(x => x.endsWith('_' + key))); return k ? P(k) : ''; };
   function openWall(cfg) {
     return new Promise(resolve => {
       const el = mount(), v = K.playerView() || { day: 23 }, ph = K.photography() || { photos: [], remaining: 0, initial: 0 };
@@ -336,7 +382,7 @@
      and how), the noon decision, each settled result (with who did the work), the 11:30 call, each commitment.
      Nothing is stored here: after a restore the same state gives the same records, each once.
      Texts: the route's prompts ending in `_jr_<key>` and its notes that name an `evidence` id. */
-  const PJ = key => { const want = '_jr_' + String(key).toLowerCase().replace(/-/g, '_'), k = Object.keys(V.content.prompts || {}).find(x => x.endsWith(want)); return k ? P(k) : ''; };
+  const PJ = key => { const want = '_jr_' + String(key).toLowerCase().replace(/-/g, '_'), k = routeKey(Object.keys(V.content.prompts || {}).filter(x => x.endsWith(want))); return k ? P(k) : ''; };
   const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; return Object.assign({ id }, N[id], z); };
   const JCAT = { HOLD2: 'cargo', SEA_CHEST: 'eng', 'O24-ETA': 'route', 'D24-SWELL': 'weather', 'O25-RECV': 'route' };
   const names = list => (list || []).map(crewName).join(zh() ? '、' : ', ');
@@ -448,6 +494,61 @@
     else if (r.status === 'refused') V.log.log('photo_refused', { id, reason: r.reason }); });
   V.registerAction('dayWall', async cfg => { await openWall(cfg || {}); });
   V.values.sharedFilmRemaining = () => { const ph = K.photography(); return ph ? ph.remaining : ''; };
+
+  /* ── [Schema 6 · Sherrard Sound] the passage and the route's own moments. Each is one command of the module
+     (idempotent: a list run again after a reload repeats nothing). The HUD clock follows the passage's own time. ── */
+  const hm = m => String(Math.floor((m % 1440) / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  async function passageClock() { const g = gullNow(), a = K.active(); if (!g || !a || Math.floor(g.minute / 1440) !== a.voyage.day) return; const t = hm(g.minute), now = V.shipTime ? V.shipTime() : null; if (!now || t > now) await V.run([{ clock: t }]); }
+  V.registerAction('dayGull', async action => { if (!K.active()) return; const r = K.commitGull(action);
+    if (r.status === 'applied') { const g = gullNow(); V.log.log('day_gull', { day: K.active().voyage.day, txn: r.txn, action, node: g.node, minute: g.minute }); }
+    else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason });
+    await passageClock(); });
+  // A QA fixture of the passage (`?scenario=<name>`, Day 24 before the passage); without it the default scenario is played.
+  V.registerAction('dayScenario', async () => { const m = /[?&]scenario=([A-Z_]+)/.exec(location.search); if (!m || !K.active()) return; const r = K.commitInnerScenario(m[1]);
+    if (r.status === 'applied') V.log.log('day_scenario', { day: K.active().voyage.day, txn: r.txn, scenario: m[1] }); });
+  // The watch logs the local broadcasts that were actually on the air where the ship was, up to the scene's time ({ until: 'HH:MM' }).
+  V.registerAction('dayLocalRadio', async cfg => { const a = K.active(); if (!a) return; const until = String((cfg || {}).until || '00:00'), R = K.INNER.radio;
+    Object.keys(R).forEach(id => { const x = R[id]; if (x.source !== 'ONBOARD_GAZETTEER' && (x.day !== a.voyage.day || hm(x.minute) > until)) return;
+      const r = K.commitLocalRadio(id); if (r.status === 'applied') V.log.log('day_local_radio', { day: a.voyage.day, txn: r.txn, id }); }); });
+  V.registerAction('dayWater', async mode => { if (!K.active()) return; const r = K.commitWaterPlan(mode);
+    if (r.status === 'applied') V.log.log('day_water_plan', { day: K.active().voyage.day, txn: r.txn, mode });
+    else if (r.status === 'refused') V.log.log('day_refused', { crew: null, task: null, reason: r.reason }); });
+  V.registerAction('dayHandoff26', async () => { if (!K.active()) return; const r = K.commitDay26Handoff();
+    if (r.status === 'applied') V.log.log('day_handoff_d26', { day: K.active().voyage.day, txn: r.txn }); });
+
+  /* Live values of the route's texts. Numbers and ids come from the Campaign State; the words are the committed route's
+     prompts ending in `_val_<key>` (with `{name}` fields), the passage's observations `_gull_obs_<evidence>` /
+     `_gull_unk_<evidence>`. Nothing is guessed: a missing figure is the route's "not available" text. */
+  const PV = (key, vars) => { const t = PX('val_' + key); return !t ? '' : String(t).replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null ? vars[k] : m)); };
+  const plan = () => { const F = coreNow('FRESHWATER_PLAN'); return F && F.plan ? F.plan : null; };
+  const litres = x => (x == null ? PV('na') : PV('litres', { l: Number.isInteger(x) ? x : x.toFixed(1) }));
+  const Wv = V.values;
+  Wv.gullClock = () => { const g = gullNow(); return g ? hm(g.minute) : ''; };
+  Wv.currentShipTimeDisplay = () => { const g = gullNow(); return g ? PV('ship_time', { day: Math.floor(g.minute / 1440), time: hm(g.minute) }) : ''; };
+  const clause = t => String(t || '').replace(/[.。]\s*$/, '');                  // the line around it supplies the full stop
+  Wv.gullCutConfirmedConditions = () => { const f = lastFact(); return f ? clause(PX('gull_obs_' + f.id.toLowerCase())) : ''; };
+  Wv.gullCutUnknowns = () => { const f = lastFact(); return f ? clause(PX('gull_unk_' + f.id.toLowerCase())) : ''; };
+  Wv.gullCutNextInfoSource = () => { const g = gullNow(), a = K.active(), w = K.gullOptions(a).find(o => /^WAIT_/.test(o)); if (!g) return '';
+    return w ? PV('gull_next_wait', { time: hm(g.minute + K.INNER.gull.wait) }) : PV('gull_next_review', { day: a.voyage.day + 1, time: hm(K.INNER.gull.review) }); };
+  Wv.gullCutWaitDuration = () => (K.gullOptions(K.active()).some(o => /^WAIT_/.test(o)) ? PV('minutes', { n: K.INNER.gull.wait }) : PV('na'));
+  Wv.gullCutMainDuration = () => PV('minutes', { n: K.INNER.gull.approach + K.INNER.gull.transit });
+  Wv.waterConfirmedReserve = () => { const p = plan(); return p ? PV('water_reserve', { l: p.measured.l, time: hm(p.measured.at) }) : PV('na'); };
+  Wv.waterRecentUsage = () => PV('water_usage', { l: K.INNER.water.use_l_per_day, batch: K.INNER.water.batch.l });
+  Wv.waterPassageBasis = () => { const p = plan(); return p && p.forecast ? PV('water_basis', { day: Math.floor(p.forecast.arrival / 1440), time: hm(p.forecast.arrival), h: (p.forecast.remaining_minutes / 60).toFixed(p.forecast.remaining_minutes % 60 ? 1 : 0) }) : PV('water_basis_none'); };
+  Wv.waterRecheckTriggers = () => PV('water_triggers', { l: K.INNER.water.reserve_l, short: K.INNER.water.review.shortfall_l, h: K.INNER.water.review.later_minutes / 60 });
+  Wv.normalArrivalReserve = () => { const p = plan(); return litres(p ? p.normal : null); };
+  Wv.deferredArrivalReserve = () => { const p = plan(); return litres(p ? p.wider : null); };
+  Wv.arrivalReserveTarget = () => litres(K.INNER.water.reserve_l);
+  Wv.waterSinglePlanSummary = () => { const p = plan(); if (!p || p.feasible.length !== 1) return PV('na'); const m = p.feasible[0]; return PV('water_plan_' + m.toLowerCase(), { l: m === 'NORMAL' ? p.normal : p.wider }); };
+  Wv.deckActor = () => { const D = coreNow('DECK_TIDY'), s = D ? D.stages.filter(x => x.state === 'DONE').pop() : null; return s ? crewName(s.performers[0]) : ''; };
+  Wv.queuedCoreName = () => { const a = K.active(); return a ? ['HOLD2', 'SEA_CHEST'].filter(id => a.cores[id] && a.cores[id].resolved === false && a.cores[id].mandatory_day <= a.voyage.day).map(id => PV('core_' + id.toLowerCase())).join(zh() ? '、' : ', ') : ''; };
+  Wv.overdueSingleCoreName = () => { const a = K.active(), L = a ? T.lockState(a) : null; return L && L.state === 'LOCKED_SINGLE' ? PV('core_' + L.due[0].toLowerCase()) : ''; };
+  Wv.d25WorkSummary = () => { const a = K.active(); return a ? ['HOLD2', 'SEA_CHEST'].filter(id => a.cores[id]).map(id => { const c = a.cores[id];
+    return PV('work_' + id.toLowerCase() + '_' + (c.resolved ? 'done' : 'open'), { stages: c.stages.filter(s => s.state === 'DONE').length, of: c.stages.length }); }).join(' ') : ''; };
+  Wv.d25DeckSummary = () => PV('deck_' + String(SEL.deck()).toLowerCase());
+  Wv.d25WaterSummary = () => { const p = plan(), st = SEL.water(); return PV('water_sum_' + st.toLowerCase(), { mode: p && p.confirmed ? PV('water_mode_' + p.confirmed.mode.toLowerCase()) : '', deferred: p && p.batch.status === 'DEFERRED_PENDING' ? PV('water_deferred') : '' }); };
+  Wv.d25RadioSummary = () => { const a = K.active(), d = a && a.daily.COASTAL_RADIO, n = innerNow() ? innerNow().radio.received.filter(x => x.source !== 'ONBOARD_GAZETTEER').length : 0; return PV(d && d.outcome === 'DONE' ? 'radio_sum_done' : 'radio_sum_none', { n }); };
+  Wv.d25GullCutSummary = () => { const g = gullNow(); if (!g) return ''; return SEL.transited() ? PV('gull_sum_passed', { day: Math.floor(g.exit_minute / 1440), time: hm(g.exit_minute) }) : PV('gull_sum_held', { day: Math.floor(g.next_review / 1440), time: hm(g.next_review) }); };
 
   window.VoyageDayFlow = { select, selectors: Object.keys(SEL), isOpen: () => !!host && !host.hidden };
 })();

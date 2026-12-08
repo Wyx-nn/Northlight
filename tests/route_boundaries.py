@@ -30,6 +30,20 @@ ROOT = HERE.parent
 # Legacy, shared on purpose: the two ambience beds of the sea view (`amb_ocean_waves`, `amb_sherrard`) and the rule that
 # picks them stay in src/audio/audio.js and recordings.js, as before the split.
 BASE = 'origin/main'
+# FROZEN BASE PER ROUTE [inner V1.4, decided 2026-12-07]. Sherrard Sound V1.4 content (branch route-inner/v14-content) is
+# built on the shared branch feature/inner-route-state, which is not merged into main yet (it is not merged only to unblock
+# the route work). A route-inner/... branch is therefore compared with ONE FIXED COMMIT of that shared branch instead of BASE:
+#   ROUTE_BASE['inner']  the last commit of the shared inner-route work. It never moves to hide a difference: it changes only
+#                        together with new shared work on that branch, in a shared commit that says why.
+#   the pin commit       the one commit directly after it that sets this value (it may change only this file and CLAUDE.md:
+#                        PIN_FILES). Being made after the base, it cannot be inside it; it is recognised from the history
+#                        (its parent is the frozen base, it touches nothing else) and the comparison starts there.
+# Everything after that point is the route branch's own change and must stay inside the route: a change to Outer Pelagic's
+# files, to shared code or to this file on such a branch still FAILS. A route-inner branch that does not contain the frozen
+# base FAILS (it cannot be compared). Outer Pelagic branches keep BASE. When the shared branch is merged into main, remove the
+# entry (route branches are then cut from main again) and check the whole combined change against main.
+ROUTE_BASE = {'inner': None}   # [2026-12-08] feature/inner-route-state merged into main: Sherrard Sound is compared with BASE again (was fa9bd505c93036a2a57169436ce2f35214b10d9b)
+PIN_FILES = {'tests/route_boundaries.py', 'CLAUDE.md'}
 LEGACY_IDS = {'outer': ['d24_outer'], 'inner': ['d24_inner']}
 ROUTES = {'outer': 'Outer Pelagic', 'inner': 'Sherrard Sound'}
 CORE_CONTENT = ['prologue', 'day23', 'galley']        # meta.js registers through VoyagePack.meta and defines no scene; its text is checked below
@@ -52,6 +66,18 @@ def outside(route, files): return sorted(f for f in files if not allowed(route, 
 def git(*a):
     r = subprocess.run(['git'] + list(a), cwd=ROOT, capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
+def base_for(route):
+    # -> (commit to compare from, problem). Outer, or no frozen base: BASE as before.
+    x = ROUTE_BASE.get(route)
+    if not x: return BASE, None
+    full = git('rev-parse', '--verify', '--quiet', x + '^{commit}')
+    if not full: return None, f'the frozen base {x} of the {route} route is not known to git here'
+    if git('merge-base', '--is-ancestor', full, 'HEAD') is None: return None, f'this branch does not contain the frozen base {x[:10]}'
+    path = (git('rev-list', '--ancestry-path', '--reverse', full + '..HEAD') or '').split()
+    if path:
+        first = path[0]; files = set((git('diff-tree', '--no-commit-id', '--name-only', '-r', first) or '').split())
+        if git('rev-parse', first + '^') == full and files and files <= PIN_FILES and ('ROUTE_BASE' in (git('show', first + ':tests/route_boundaries.py') or '')): return first, None
+    return full, None
 def changed(base=BASE):
     # -> (files, problem). problem is set when a comparison could not be made: the caller must not treat that as "nothing changed".
     names, problem = set(), None
@@ -134,10 +160,12 @@ ck('rule: the test override can only add the rule: it cannot take it off a real 
 probe_files, probe_problem = changed('refs/heads/__no_such_base__')
 ck('rule: when the comparison base is unknown to git this is reported as a problem, not as "nothing changed"', probe_problem is not None and 'failed' in probe_problem, [probe_files, probe_problem])
 ck(f'rule: the comparison base {BASE} exists here and the comparison can be made', changed()[1] is None, changed()[1])
+ck('rule: Outer Pelagic is always compared with BASE (it has no frozen base); a frozen base is a full commit id, never a branch name that could move', ROUTE_BASE.get('outer') is None and all(v is None or re.fullmatch(r'[0-9a-f]{40}', v) for v in ROUTE_BASE.values()), ROUTE_BASE)
 branch = branch_under_rule(git('rev-parse', '--abbrev-ref', 'HEAD'), os.environ.get('NORTHLIGHT_ROUTE_BRANCH')); route = route_of_branch(branch)
 if route:
-    files, problem = changed(); bad = outside(route, files)
-    ck(f'BRANCH {branch}: the changed files could be determined (compared with {BASE})', problem is None, problem)
+    base, bproblem = base_for(route)
+    files, problem = changed(base) if base else ([], bproblem); bad = outside(route, files)
+    ck(f'BRANCH {branch}: the changed files could be determined (compared with {base or "—"}{" (frozen base of the " + route + " route)" if base != BASE else ""})', problem is None and bproblem is None, problem or bproblem)
     ck(f'BRANCH {branch}: every changed file belongs to the {ROUTES[route]} route ({len(files)} changed). Anything else is shared work and goes on its own branch', not bad, bad)
 else:
     ck(f'branch "{branch}" is not a route branch (route-outer/… or route-inner/…): the changed-files rule is not applied here', True)

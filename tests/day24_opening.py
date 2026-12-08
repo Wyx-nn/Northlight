@@ -61,9 +61,11 @@ def day24(br, route, lang='en', reduced=False, full=True):
     ck(f'{L} the line stays long enough to read (3–4.5 s), then the view moves on by itself' + (' (same with reduced motion)' if reduced else ''), len(le) == 1 and le[0].get('how') == 'auto' and 3000 <= le[0]['ms'] <= 4700 and not pg.query_selector('#linger'), le)
     end = pg.evaluate("document.getElementById('title').innerText")
     tc = pg.evaluate("({ gentle: document.getElementById('title').classList.contains('is-gentle'), sea: !!document.querySelector('#art .mv-sea-near'), scene: Voyage.state.scene })")
-    OUTER = route == 'OUTER_PELAGIC'   # [Phase 4.2] Outer Pelagic's Day 24 is played: the opening leads into the day (tests/day24_loop.py). Sherrard Sound keeps the preview.
+    # [Phase 4.2] Outer Pelagic's Day 24 is played: the opening leads into the day (tests/day24_loop.py). [inner V1.4] So does
+    # Sherrard Sound's (tests/inner_route_play.py). The preview end card is left only for a voyage that cannot be played.
+    OUTER = True; dawn = 'outer_d24_dawn' if route == 'OUTER_PELAGIC' else 'inner_d24_dawn'
     if OUTER:
-        ck(f'{L} [4.2] Outer Pelagic: no end card; after the line the day begins in the wheelhouse at 06:15 with its first narration', tc['scene'] == 'outer_d24_dawn' and not tc['gentle'] and st(pg)['dlg'] and pg.evaluate("Voyage.state.ended") is False, (tc, st(pg)))
+        ck(f'{L} [4.2] {route}: no end card; after the line the day begins in the wheelhouse at 06:15 with its first narration', tc['scene'] == dawn and not tc['gentle'] and st(pg)['dlg'] and pg.evaluate("Voyage.state.ended") is False, (tc, st(pg)))
         pg.wait_for_timeout(1500)
         n_end = pg.evaluate("[Voyage.log.events.filter(e => e.type === 'linger_end').length, Voyage.log.events.filter(e => e.type === 'title_shown' && e.text === 'DAY 24').length, Voyage.log.events.filter(e => e.type === 'chapter_begin').length]")
         ck(f'{L} [4.2] the sea line was shown once, no "DAY 24" end card exists, and play was taken up once after the Day 23 end card', n_end == [1, 0, 1], n_end)

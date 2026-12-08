@@ -131,6 +131,8 @@
   /* [Schema 5] Live values inside a text: `{{name}}` is replaced by a value a feature registered (Voyage.values.name, a
      function). Used for the film count; a token nobody registered is left as written, so it shows up in review. */
   const VALUES = {};
+  // [12-07] the echo of a picked reply ("You: …") keeps the live values as they were when it was picked, in both languages
+  const saidNow = (opt, path) => { const zo = I18N.zh ? (() => { let o = I18N.zh; for (const k of path) { if (o == null) return undefined; o = o[k]; } return o; })() : undefined; return { en: fillValues(opt.text), zh: fillValues(zo && zo.text ? zo.text : opt.text) }; };
   const fillValues = s => (typeof s !== 'string' || s.indexOf('{{') < 0 ? s : s.replace(/\{\{(\w+)\}\}/g, (m, k) => (typeof VALUES[k] === 'function' ? String(VALUES[k]()) : m)));
   const pick = (en, zh, field) => (zh && zh[field] != null ? zh[field] : (en ? en[field] : undefined));
   const sceneText = (id, field) => { const sc = C.scenes[id] || {}; const z = at(['scenes', id]); return pick(sc, z, field); };
@@ -683,8 +685,9 @@
           const opt = await this.choose(ln, tl, id, idx);
           if (!opt) continue; // every option was unavailable: nothing to say, the dialogue simply moves on
           const optPath = tl.concat('choice', opt.id);
+          const said = saidNow(opt, optPath);   // the reply as it read when it was picked (a live value in it may change with the option's own actions)
           if (opt.do) await run(opt.do);     // [4.2] an option may carry actions of its own (run once, when it is picked, before its lines)
-          const then = (opt.then || []).map((l, j) => (j === 0 ? Object.assign({ saidFrom: { opt, path: optPath } }, l) : l));
+          const then = (opt.then || []).map((l, j) => (j === 0 ? Object.assign({ saidFrom: { opt, path: optPath, said } }, l) : l));
           await this.sequence(then, id, idx + opt.id + '.', optPath.concat('then'));
           continue;
         }
@@ -711,7 +714,7 @@
       let note = pick(ln, z, 'note') || '';
       if (ln.saidFrom) {
         const zo = Settings.lang !== 'en' ? at(ln.saidFrom.path) : undefined;
-        note = ui('you_said', { t: zo && zo.text ? zo.text : ln.saidFrom.opt.text });
+        note = ui('you_said', { t: ln.saidFrom.said ? ln.saidFrom.said[zo && zo.text ? 'zh' : 'en'] : (zo && zo.text ? zo.text : ln.saidFrom.opt.text) });
       }
       return { ch, name, note, text: fillValues(pick(ln, z, 'text') || '') };
     },
@@ -846,7 +849,7 @@
           if (kind === 'required') State.stats.required.push({ id: key, step: ln.step || null, t: Log.now() });
           Log.log('choice_selected', { dialogue: id, choice: key, option: opt.id, text: opt.text, kind, step: ln.step || null, decide_ms: Math.round(performance.now() - shown), via,
             ...timedMeta(null, shownV, voyageNow()) });   // [U2] a choice is shown and taken in one session: spans_resume false, hidden_ms the hidden time inside it
-          this.history.push({ you: true, opt, tl, memory: false });
+          this.history.push({ you: true, opt, tl, memory: false, said: saidNow(opt, tl.concat('choice', opt.id)) });
           dom.dlgChoices.innerHTML = ''; dom.dlgChoices.hidden = true; this.state = null; this.choiceCtx = null;
           if (dom.dlgHint) dom.dlgHint.hidden = true;
           resolve(opt);
@@ -1052,8 +1055,9 @@
             const opt = await this.choose(it.ln, it.tl, id, it.idx);
             if (opt) {
               const optPath = it.tl.concat('choice', opt.id);
+              const said = saidNow(opt, optPath);
               if (opt.do) await run(opt.do); // [4.2] as in sequence(): the option's own actions, when it is picked
-              const then = (opt.then || []).map((l, j) => ({ ln: j === 0 ? Object.assign({ saidFrom: { opt, path: optPath } }, l) : l, tl: optPath.concat('then', j), idx: it.idx + opt.id + '.' + j }));
+              const then = (opt.then || []).map((l, j) => ({ ln: j === 0 ? Object.assign({ saidFrom: { opt, path: optPath, said } }, l) : l, tl: optPath.concat('then', j), idx: it.idx + opt.id + '.' + j }));
               g.items.splice(g.i + 1, 0, ...then);
             }
             g.ran.add(it); g.i++; continue;
@@ -1975,7 +1979,7 @@
     const items = Dialogue.history.map(h => {
       if (h.you) {
         const z = Settings.lang !== 'en' ? at(h.tl.concat('choice', h.opt.id)) : null;
-        return `<li><b style="color:var(--signal)">${esc(ui('you'))}</b> <span>${esc(z && z.text ? z.text : h.opt.text)}</span></li>`;
+        return `<li><b style="color:var(--signal)">${esc(ui('you'))}</b> <span>${esc(h.said ? h.said[z && z.text ? 'zh' : 'en'] : (z && z.text ? z.text : h.opt.text))}</span></li>`;
       }
       const r = Dialogue.resolveLine(h.ln, h.tl);
       const cls = (h.memory ? 'is-memory' : '') + (h.skipped ? ' is-skipped' : '');

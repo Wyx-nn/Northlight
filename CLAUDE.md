@@ -31,8 +31,13 @@ Order in `index.html` matters. Do not reorder it.
 The four `chart.*.js` parts register factories on `window.VoyageChartParts`; `chart.js` calls each once and passes in
 what it needs. A part must load before `chart.js`.
 
-`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 5: 4 = Phase 4.2, 5 = shared
-photography; a schema 3 or 4 record is migrated on load by `migrate()`, 3 → 4 → 5). While Day 23 is played,
+`src/gameplay/campaign-state.js` (after `morale.js`) is the Canonical Campaign State (schema 6: 4 = Phase 4.2, 5 = shared
+photography, 6 = day work owned by its route; a schema 3, 4 or 5 record is migrated on load by `migrate()`, 3 → 4 → 5 → 6).
+Each operational task (`OPS_DEFS`) names its route; a day opens only the committed route's tasks. `route_state` holds the
+committed route's own record (Sherrard Sound: the Gull Cut passage, scenario fixture, local radio receipts; section 11),
+numbers and ids only, each step one ledger entry; player-facing words stay in the route's content. Sherrard Sound's day
+work (section 12): route Cores in `CORE_DEFS` with a `route` (DECK_TIDY, FRESHWATER_PLAN), route Daily Tasks
+(`ROUTE_DAILY`), operational candidates opened only through the day's frozen `daylog[day].board`. While Day 23 is played,
 Day 23 state in `chart.js` is the authority and the module only reads it (`VoyageCampaign.snapshotNow()`). When a Day 24
 scene is entered after Day 23 has ended with a committed route, it is handed off ONCE into a state kept privately in the
 module (`handoffToDay24()`); from then on that state is the cross-day authority. Read it through `active()` (copy, with the
@@ -92,7 +97,11 @@ assignment only, never a result.
 selectors behind `if: 'state:<name>'` (a fixed table over the player's view; the list is in its header), the shared
 Today's Work board and result page (`#db`, the Day 23 board's classes), and the actions `dayBoard`, `daySettle`,
 `dayReport`, `dayAdvance`, `dayWatch`, `dayNoon`, `dayRadio`, `dayBriefing`, `dayHandover`, `dayCard`, `dayPhoto` (the player's confirmed capture) and
-`dayWall` (the Mess photo wall: photographs actually taken). `{{sharedFilmRemaining}}` in a line or option text is the
+`dayWall` (the Mess photo wall: photographs actually taken); for Sherrard Sound (Schema 6) `dayGull` (one passage step),
+`dayLocalRadio`, `dayWater`, `dayHandoff26`, `dayScenario` (the QA fixture `?scenario=`) and the selectors `gull…`,
+`transited`, `cape` (the Cape is physically in view) apart from `capephoto` (the Day 24 dusk photo opportunity only),
+`deck`, `deckacc`, `water…`, `lradio.<id>`, `board.<task>`, `stageday`. Texts a route supplies by ending
+(`_jr_<key>`, `_photo_<id>`, `_val_<key>`) are taken from the committed route's own prompts, never the other route's. `{{sharedFilmRemaining}}` in a line or option text is the
 live film count (`Voyage.values`); `{{dayResultsFrom}}` / `{{dayResultsTo}}` are the first and last result times of the
 current day (a title's text is filled too), and the results page moves the HUD clock to the latest result when that is
 later than the scene's own time. A scene passes the ids of its own texts (content
@@ -119,13 +128,19 @@ Everything that happens only on Outer Pelagic or only on Sherrard Sound lives in
 `route-outer/…` or `route-inner/…`; there `tests/route_boundaries.py` fails if any other file changed. Never put route
 story, scenery or recordings into a shared file, and never make one route's file mention the other route. If a route
 needs something the engine or the rules cannot do, that is shared work on its own branch: say so instead of working
-around it in a route file.
+around it in a route file. A route may have a FROZEN comparison base (`ROUTE_BASE` in `tests/route_boundaries.py`, a full
+commit id of an unmerged shared branch, set in its own pin commit). None is set now: the Sherrard Sound V1.4 base was removed
+when `feature/inner-route-state` was merged (2026-12-08); every route branch is compared with origin/main again.
 `content/route-outer.js` and `.zh.js` are GENERATED from the V3.3 string catalogue (lines carry `src: '<string id>'`):
 do not reword a catalogue line by hand (generator and templates: `tools/route-outer/`, whose README lists the wording that
 is NOT from the catalogue; the catalogue itself is not in the repository). Outer Pelagic is playable from `d24_outer` to
 the Captain's log at the end of Day 25 (the last playable day);
-Sherrard Sound keeps the scenic preview. `d24_outer` enters the day only if `state:playable` (a real handoff, no
-legacy-excluded Core); otherwise it shows the preview end card.
+Sherrard Sound (inner V1.4) is playable from `d24_inner` to the Captain's log of Day 25 the same way: `content/route-inner.js`
+and `.zh.js` are GENERATED from the V1.4 string table (`src: 'NL_SS_…'`; reused V3.3 lines as corrected in the Outer
+files; generator, sources and the status of every V1.4 parameter: `tools/route-inner/README.md`); the header lists what is
+not played, placeholder wording and art.
+`d24_outer` / `d24_inner` enter the day only if `state:playable` (a real handoff, no legacy-excluded Core); otherwise
+they show the preview end card. `tests/inner_route_play.py` plays the inner route end to end.
 
 ## Do not change without an explicit request
 
