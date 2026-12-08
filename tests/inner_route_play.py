@@ -69,7 +69,9 @@ def run(br, plan, scenario, lang, d24, d25, prefer=(), photos=()):
                 'lines': {d: pg.evaluate(SPOKEN, d) for d in pg.evaluate("Object.keys(Voyage.content.dialogues).filter(k => k.startsWith('inner_'))")},
                 'visited': pg.evaluate("Voyage.log.events.filter(e => e.type === 'scene_enter').map(e => e.scene).filter((x, i, l) => l.indexOf(x) === i)"),
                 'photos': [x['id'] for x in a['shared']['photography']['photos']], 'film': a['shared']['photography']['remaining'],
-                'warns': pg.evaluate("(window.__warns || [])")})
+                'warns': pg.evaluate("(window.__warns || [])"),
+                # [DEC-ED-01] the freshwater verification sheet as the Journal shows it (live values filled from the Campaign State)
+                'water_record': pg.evaluate("(() => { const r = (VoyageJournalExt.records() || []).find(x => x.id === 'EV_SS_D25_WATER_PLAN'); return r ? r.ext.doc.text : null; })()")})
     out['bad'] = [t for t in out['seen'] + [b['text'] for b in out['boards'].values()] + [r['text'] for r in out['reports'].values()] if any(x in t for x in ('{{', 'undefined', 'null', 'NaN', '`', 'DEV NOTE', 'outer_', '24-C3', '25-O2 ·'))]
     cx.close()
     (OUT / f'inner_route_play_{plan}_{scenario or "A_NORMAL"}_{lang}.json').write_text(json.dumps({k: v for k, v in out.items() if k != 'state'}, ensure_ascii=False, indent=1), encoding='utf-8')
@@ -99,7 +101,8 @@ with sync_playwright() as p:
        L['inner_d24_05_progress'] == ['NL_SS_D24_05_007', 'NL_SS_D24_05_009', 'NL_SS_D24_05_010']
        and L['inner_d24_06_results'] == ['NL_SS_D24_06_047', 'NL_SS_D24_06_048', 'NL_D24_08_009', 'NL_SS_D24_06_008', 'NL_SS_D24_06_013', 'NL_SS_D24_06_014', 'NL_SS_OP_D24_O1_INTRO', 'NL_SS_OP_D24_O1_CAP'], [L['inner_d24_05_progress'], L['inner_d24_06_results']])
     ck('A_NORMAL D24-07 Gull Cut at 16:20: the shoreline notes (Claire), the check supports passage, the 20-minute wait is offered, the status line; PROCEED (approach, transit, exit); then W0 at 17:45',
-       L['inner_d24_07_arrive'] == ['NL_SS_D24_07_001', 'NL_SS_D24_07_002'] and L['inner_d24_07_status'] == ['NL_SS_D24_07_027', 'NL_SS_D24_07_025', 'NL_SS_D24_07_004'] and ['inner_d24_gull', ['proceed', 'wait1', 'review'], 'proceed'] in A['choices']
+       L['inner_d24_07_arrive'] == ['NL_SS_D24_07_001', 'NL_SS_D24_07_002'] and L['inner_d24_07_status'] == ['inner_gull_lead', 'NL_SS_D24_07_027', 'NL_SS_D24_07_025', 'NL_SS_D24_07_004']
+       and any('Passage is permitted on the current check. Going now or waiting another 20 min is your decision.' in t for t in A['seen']) and ['inner_d24_gull', ['proceed', 'wait1', 'review'], 'proceed'] in A['choices']
        and A['state']['route_state']['SHERRARD_SOUND']['gull']['events'][-1]['end'] == 24 * 1440 + 1065, [L['inner_d24_07_status'], A['choices']])
     ck('A_NORMAL D24-08/09: Claire\'s summary (repairs clear, deck cleared); the way out is Cape Wren at dusk (Day 24 at W0); the lighthouse, Claire, Marek; the photograph is taken by the player\'s own choice (one sheet: 9 left)',
        L['inner_d24_08_summary'] == ['NL_SS_D24_08_001'] and ['inner_d24_summary', ['cape'], 'cape'] in A['choices'] and L['inner_d24_09_cape'] == ['NL_SS_D24_09_001', 'NL_D24_10_002', 'NL_D24_10_003']
@@ -108,9 +111,10 @@ with sync_playwright() as p:
     ck('A_NORMAL Day 25: the night at W0 (the Cape\'s light astern); the briefing with Marek free; the Day 25 board offers 25-O2 because Sam\'s stowing moved gear and left the ledger unsynced; the Cape is still physically in view, but no Day 24 photo opportunity exists on Day 25',
        L['inner_d24_10_jonas'][0] == 'NL_SS_D24_10_001' and L['inner_d25_01_brief'] == ['NL_D25_01_002', 'NL_D25_01_003', 'NL_SS_D25_01_002', 'NL_SS_D25_01_003']
        and b25['cards'] == ['FRESHWATER_PLAN', 'COASTAL_RADIO', '25-O1', '25-O3', '25-O2'] and b25['cape'] is True and b25['capephoto'] is False, b25)
-    ck('A_NORMAL D25-05: the Captain\'s verified water (60 h basis: NORMAL 200 L, deferred 260 L, target 120 L, shown as numbers), Sam\'s radio watch with the alias and the 10:40 update, 25-O1 by Claire; the player keeps the normal plan, which closes the Core (no water debited)',
-       L['inner_d25_05_results'] == ['NL_SS_D25_05_006', 'NL_SS_D25_05_011', 'NL_SS_D25_05_034', 'NL_SS_D25_05_023', 'NL_SS_D25_05_024', 'NL_SS_OP_D25_O1_INTRO', 'NL_SS_OP_D25_O1_CLA']
-       and any('normal: 200 L' in t and 'deferred: 260 L' in t and 'Target: 120 L' in t for t in A['seen']) and ['inner_d25_results', ['keep', 'defer', 'leave'], 'keep'] in A['choices']
+    ck('A_NORMAL D25-05: the Captain\'s verified water, conclusion first in plain words (both plans keep the target; the choice is the player\'s); the figures (60 h basis: NORMAL 200 L, deferred 260 L, target 120 L) in the verification sheet from the real state, not spoken, Sam\'s radio watch with the alias and the 10:40 update, 25-O1 by Claire; the player keeps the normal plan, which closes the Core (no water debited)',
+       L['inner_d25_05_results'] == ['inner_d25_water_lead', 'NL_SS_D25_05_006', 'NL_SS_D25_05_023', 'NL_SS_D25_05_024', 'NL_SS_OP_D25_O1_INTRO', 'NL_SS_OP_D25_O1_CLA']
+       and any('both plans keep the reserve target' in t and 'The choice is yours' in t for t in A['seen']) and not any('normal: 200 L' in t for t in A['seen'])
+       and all(x in (A['water_record'] or '') for x in ('800 L usable', 'normal: 200 L', 'deferred: 260 L', 'Target: 120 L')) and '{{' not in (A['water_record'] or '{{') and ['inner_d25_results', ['keep', 'defer', 'leave'], 'keep'] in A['choices']
        and A['state']['cores']['FRESHWATER_PLAN']['plan']['confirmed'] == {'mode': 'NORMAL', 'version': 1, 'batch_deferred': False, 'actual_debit_l': 0}, L['inner_d25_05_results'])
     ck('A_NORMAL D25-08: the log with every summary filled from the state, the clean-board line (repairs, deck and water signed off, the passage made), the closing line; the Day 26 handoff is recorded once with its obligations',
        L['inner_d25_08_log'] == ['NL_SS_D25_08_001', 'NL_SS_D25_08_002', 'NL_SS_D25_08_003', 'NL_SS_D25_08_004', 'NL_SS_D25_08_005', 'NL_SS_D25_08_006', 'NL_SS_D25_08_011', 'NL_D25_08_011']
@@ -122,18 +126,23 @@ with sync_playwright() as p:
        [c[1:] for c in C['choices'] if c[0] == 'inner_d24_gull'] == [[['wait1', 'review'], 'wait1'], [['wait2', 'review'], 'wait2'], [['review', 'hold'], 'hold']]
        and L['inner_d24_07_decide'] == ['0wait1.0', '0wait1.3', '0wait2.0', '0wait2.3', '0hold.0', '0hold.1'] and L['inner_d24_09_plain'] == ['NL_SS_D24_09_012'] and 'inner_d24_dusk' not in C['visited'] and BAD_SEEN(C), [C['choices'], L.get('inner_d24_09_plain')])
     ck('C_RECOVER Day 25: the held morning, the 07:30 review (both marks visible again), PROCEED: X0 at 08:10, the briefing, W0 at 08:55 before the 09:00 board; the Cape is in view at the board but its Day 24 photograph is not offered on Day 25 and nothing was granted',
-       L['inner_d25_01_open'] == ['NL_SS_D25_01_005'] and L['inner_d25_01_review'] == ['NL_SS_D25_01_006', '1proceed.0'] and C['ledger'][C['ledger'].index('advance:25') + 1:C['ledger'].index('d25:dispatch:morning')] == ['d25:localradio:e25_local_01', 'd25:localradio:e25_alias', 'd25:gull:review', 'd25:gull:proceed', 'd25:gull:onward']
+       L['inner_d25_01_open'] == ['NL_SS_D25_01_005'] and L['inner_d25_01_review'] == ['inner_gull_lead', 'NL_SS_D25_01_006', '2proceed.0']
+       and any('Passage is permitted on the current check. Going now or staying on hold is your decision.' in t for t in C['seen'])
+       and any('Passage is not permitted on the current check, so the ship has to hold here. Another check is possible after 20 min.' in t for t in C['seen'])
+       and any('Passage is not permitted on the current check, and no further check is possible today, so the ship stays on hold. Next review: Day 25 07:30 ST.' in t for t in C['seen']) and C['ledger'][C['ledger'].index('advance:25') + 1:C['ledger'].index('d25:dispatch:morning')] == ['d25:localradio:e25_local_01', 'd25:localradio:e25_alias', 'd25:gull:review', 'd25:gull:proceed', 'd25:gull:onward']
        and C['boards'][25]['cape'] is True and C['boards'][25]['capephoto'] is False and C['photos'] == [] and 'photo:inner_photo_ss_d24_cape_wren' not in C['ledger'], [L['inner_d25_01_review'], C['ledger']])
-    ck('C_RECOVER water: the forecast from the 08:10 crossing (75.2 h) leaves one workable plan, the wider margin (63.5 / 123.5 L): the summary names it and only it is confirmable; confirming defers the cleaning batch; the log says so',
-       L['inner_d25_05_water'] == ['NL_SS_D25_05_031'] and ['inner_d25_results', ['confirm_wider', 'leave'], 'confirm_wider'] in C['choices'] and any('123.5 L' in t and 'wider-margin' in t for t in C['seen'])
+    ck('C_RECOVER water: the forecast from the 08:10 crossing (75.2 h) leaves one workable plan, the wider margin (63.5 / 123.5 L): the summary names it in plain words (postpone the spare-box cleaning; editorial V2) and only it is confirmable; confirming defers the cleaning batch; the log says so',
+       L['inner_d25_05_water'] == ['NL_SS_D25_05_031'] and ['inner_d25_results', ['confirm_wider', 'leave'], 'confirm_wider'] in C['choices'] and any('123.5 L' in t and 'postpone the spare-box cleaning' in t for t in C['seen'])
+       and any('original water plan would leave less than the reserve target' in t for t in C['seen']) and all(x in (C['water_record'] or '') for x in ('normal: 63.5 L', 'deferred: 123.5 L'))
        and C['state']['cores']['FRESHWATER_PLAN']['plan']['batch']['status'] == 'DEFERRED_PENDING' and any('cleaning batch deferred' in t for t in C['seen']), [L['inner_d25_05_water'], C['choices']])
     # ── C_PERSIST_NEXT_DAY, Chinese ──
     P = run(br, 'A', 'C_PERSIST_NEXT_DAY', 'zh', [['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS'], ['CAPTAIN', '24-O1'], ['MAREK', 'HOLD2']], [['CAPTAIN', 'FRESHWATER_PLAN'], ['SAM', 'COASTAL_RADIO'], ['CLAIRE', '25-O1']])
     L = P['lines']
     ck('C_PERSIST (Chinese): the 07:30 review offers only to stay on hold; the water verification stays incomplete (no forecast: nothing projected, no plan to confirm); the log is the held log (still outside Gull Cut, water open) with its own closing line',
-       [c[1:] for c in P['choices'] if c[0] == 'inner_d25_morning'] == [[['hold'], 'hold']] and 'NL_SS_D25_05_022' in L['inner_d25_05_results'] and not L.get('inner_d25_05_water')
+       [c[1:] for c in P['choices'] if c[0] == 'inner_d25_morning'] == [[['hold'], 'hold']]
+       and any('按当前核查，暂不具备通航条件，今天也无法再查，船继续待航。下次复核：第 26 天 船时 07:30。' in t for t in P['seen']) and 'NL_SS_D25_05_022' in L['inner_d25_05_results'] and not L.get('inner_d25_05_water') and 'inner_d25_water_lead' not in L['inner_d25_05_results'] and P['water_record'] is None
        and L['inner_d25_08_log'] == ['NL_SS_D25_08_012', 'NL_SS_D25_08_002', 'NL_SS_D25_08_003', 'NL_SS_D25_08_004', 'NL_SS_D25_08_005', 'NL_SS_D25_08_006', 'NL_SS_D25_08_009', 'NL_SS_D25_08_013']
-       and P['state']['route_state']['SHERRARD_SOUND']['d26']['passage']['phase'] == 'HELD' and BAD_SEEN(P) and any('第 26 天 船时 07:30' in t for t in P['seen']), [P['choices'], L['inner_d25_08_log'], P['bad'][:2]])
+       and P['state']['route_state']['SHERRARD_SOUND']['d26']['passage']['phase'] == 'HELD' and BAD_SEEN(P) and any('第 26 天船时 07:30' in t for t in P['seen']), [P['choices'], L['inner_d25_08_log'], P['bad'][:2]])
     # ── plan C: both repairs open, Chinese ──
     D = run(br, 'C', '', 'zh', [['MAREK', '24-O1'], ['SAM', 'DECK_TIDY'], ['CLAIRE', 'SHORELINE_VIS']], [['MAREK', 'HOLD2'], ['CAPTAIN', 'FRESHWATER_PLAN'], ['CLAIRE', 'COASTAL_RADIO'], ['SAM', '25-O1']])
     L = D['lines']

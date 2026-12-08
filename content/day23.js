@@ -1278,7 +1278,7 @@ window.VOYAGE_CONTENT = {
       recap_done: 'Done today',
       recap_open: 'Still unresolved',
       recap_missing: 'Not known',
-      recap_note: 'A record of what stood at 18:00, not a verdict on it. Day 24 is not part of this prototype.',
+      recap_note: 'A record of what stood at 18:00, not a verdict on it.',
       rc_wx: 'Own pressure log kept, 09:00–13:00',
       rc_ns: 'Report from the Northern Star',
       rc_coast: 'Coast station broadcast logged',

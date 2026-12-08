@@ -32,6 +32,14 @@ Changed against the catalogue by the design amendment of 2026-12-01 (reassignmen
 English of NL_D24_06_021 reads "there’s no changing it back today" instead of "we won’t have another switch left
 today" (its Chinese is the catalogue's, unchanged). The English sentence is provisional wording.
 
+Changed against the catalogue by the owner's editorial decisions of 2026-12-08 (Global Editorial V2; `OVR` in
+`gen_outer.py`): NL_D24_10_005 (the dusk photo option) reads "Skip Photo, Return to Deck" / 先不拍，返回甲板 like
+NL_D24_03_007, because the option closes back onto the Foredeck scene and the game has no Bridge Wing (CONF-02);
+NL_D24_10_010 and NL_D25_07_009 (no film left) keep "all ten sheets" (the approved initial capacity) and drop the claim
+that the Mess wall is full, which no record supports (CONF-03). The Sherrard Sound files reuse these lines from here. Also
+edited then (provisional wording, not catalogue): the Day 25 end card, `outer_d24_arr_sam_passage_note`, and the Chinese
+section label UNKNOWN of Sam's cargo record (未知, as in the other records).
+
 Taken from inside a catalogue string rather than written: `outer_d24_res_sc_stage1` (the red-ink line in NL_D24_07_001),
 `outer_d25_res_h2_done` (NL_D24_UI_CORE_001 without its Day 25 clause).
 

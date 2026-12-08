@@ -169,30 +169,30 @@
 
   /* ── texts: shared labels here (both languages); a scene's own texts by id from content `prompts` ─── */
   const TXT = {
-    en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'asleep after the night watch', take_off: 'Take {name} off this task',
-      at_task: '→ {task}', no_one: 'No one on this yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
+    en: { tab: 'Today’s Work', crew_h: 'The crew', free: 'Available', reserve: 'Reserve', add: '+ Assign', off_duty: 'Off Duty', off_line: 'resting after night watch', take_off: 'Take {name} off this task',
+      at_task: '→ {task}', no_one: 'No one assigned yet.', room: 'Room for one more.', locked: 'Mandatory today', choose: 'Choose one',
       sel: 'Now choose a task for {name}.', results_h: 'Work results', nothing: 'No work was assigned today.', records_h: 'Records', wall_h: 'Photo wall', wall_left: 'Film left: {n} of {of}', wall_sheet: 'Sheet {n}', wall_close: 'Back',
-      jw_h: 'Today’s Work · Day {n}', jw_pre: 'Not dispatched yet. The day’s plan is made at the chart table.', jw_sent: 'Dispatched at {time}. The assignments are confirmed.', jw_done: 'Dispatched at {time}. The day’s results are filed.',
-      jw_prog: 'in progress', jw_none: 'not assigned today', jw_open: 'not planned yet', jw_crew: 'Crew today', jw_ro: 'For reading only: the plan is not changed from the Journal.', jw_no_task: 'no primary task',
+      jw_h: 'Today’s Work · Day {n}', jw_pre: 'Not dispatched yet. Set today’s plan at the chart table.', jw_sent: 'Dispatched at {time}. Assignments confirmed.', jw_done: 'Dispatched at {time}. Today’s results are filed.',
+      jw_prog: 'in progress', jw_none: 'not assigned today', jw_open: 'not planned yet', jw_crew: 'Crew today', jw_ro: 'Read-only view: assignments cannot be changed from the Journal.', jw_no_task: 'no primary task',
       jr_day: 'Day {n}', jr_dispatch: 'Today’s work confirmed', jr_reserve: 'Reserve', jr_nobody: 'Nobody', jr_arr_SAM_RESERVE_PASSAGE: 'Asked while in Reserve: pass the Hold 2 companionway this morning (not an assignment)',
       jr_filed: 'Filed {time} · {name}', jr_passage_SWELL_NEAR_H2: 'seen during the swell watch near Hold 2', jr_passage_RESERVE_PASSAGE: 'seen while passing the Hold 2 companionway, as asked', jr_passage_H2_TOOL_WORK: 'seen during tool work in Hold 2', jr_passage_NIGHT_WATCH: 'reported at the morning handover; seen from the wheelhouse on the night watch, about {at}',
-      jr_noon_KEEP: 'Noon: the plan is kept', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stays on the sea-chest.', jr_noon_re_l: 'Marek leaves the sea-chest after the filter stage (signed {a}) and goes to Hold 2 ({b}).', jr_noon_basis: 'Decided on',
+      jr_noon_KEEP: 'Noon: kept original plan', jr_noon_REASSIGN: 'Noon: Marek reassigned to Hold 2', jr_noon_keep_l: 'Marek stayed on the sea-chest.', jr_noon_re_l: 'Marek left the sea-chest after the filter stage (signed {a}) for Hold 2 ({b}).', jr_noon_basis: 'Decided on',
       jr_out_RESOLVED: 'completed', jr_out_OPEN: 'still open', jr_out_DONE: 'done', jr_by: 'Done by', jr_radio: 'Northlight Station · 11:30 radio window', jr_operator: 'On the radio', jr_eta_at: 'Arrival estimate at the call',
       jr_eta_STARTED_0900: 'Review started at 09:00, not finished at the call', jr_eta_NOT_STARTED: 'Passage not reviewed', jr_made_by: 'Promised by', jr_pending: 'Open', jr_lock: 'Mandatory assignment',
-      NOT_QUALIFIED: '{name} is not qualified for this work.', CAPACITY_EXCEEDED: 'This task has no place left.', NEEDS_ONE_OF_UNMET: 'This team cannot start the work: it needs {who}.', SPECIALIST_REQUIRED: 'The work that is left here needs {who}.',
-      PRIMARY_ASSIGNMENT_USED: '{name} already has today’s primary task.', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek’s place on this task is fixed today.', MANDATORY_CHOICE_REQUIRED: 'Choose which task Marek takes first.', REFUSED: 'That assignment is not possible.' },
-    zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '值完夜班在睡觉', take_off: '把 {name} 从这项任务撤下',
-      at_task: '→ {task}', no_one: '还没有人去。', room: '还可以再去一个人。', locked: '今天必须安排', choose: '请选一项',
+      NOT_QUALIFIED: '{name} is not qualified for this task.', CAPACITY_EXCEEDED: 'No open slots left on this task.', NEEDS_ONE_OF_UNMET: 'This crew cannot start without {who}.', SPECIALIST_REQUIRED: 'The remaining work requires {who}.',
+      PRIMARY_ASSIGNMENT_USED: '{name} already has a primary task today.', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek is locked to this task today.', MANDATORY_CHOICE_REQUIRED: 'Choose which task Marek takes first.', REFUSED: 'That assignment isn’t available.' },
+    zh: { tab: '今天的工作', crew_h: '船员', free: '可安排', reserve: '预备', add: '+ 安排', off_duty: '休息中', off_line: '夜班后休息中', take_off: '把 {name} 从这项任务撤下',
+      at_task: '→ {task}', no_one: '暂未安排人手。', room: '还可再安排一人。', locked: '今天必须安排', choose: '请选一项',
       sel: '现在给 {name} 选一项任务。', results_h: '工作结果', nothing: '今天没有安排工作。', records_h: '记录', wall_h: '照片墙', wall_left: '相纸还剩 {n} 张（共 {of} 张）', wall_sheet: '第 {n} 张', wall_close: '返回',
-      jw_h: '今天的工作 · 第 {n} 天', jw_pre: '还没有派工。当天的安排在海图桌上做。', jw_sent: '{time} 已派工。安排已确认。', jw_done: '{time} 已派工。当天的结果已归档。',
-      jw_prog: '进行中', jw_none: '今天没有安排人', jw_open: '尚未安排', jw_crew: '今天的船员', jw_ro: '仅供查看：在航海日志里不能改动安排。', jw_no_task: '没有主要任务',
+      jw_h: '今天的工作 · 第 {n} 天', jw_pre: '尚未派工，请在海图桌确定今天的安排。', jw_sent: '{time} 已派工，安排已确认。', jw_done: '{time} 已派工，当天结果已归档。',
+      jw_prog: '进行中', jw_none: '今天没有安排人', jw_open: '尚未安排', jw_crew: '今天的船员', jw_ro: '仅供查看：无法在船长手记中修改派工安排。', jw_no_task: '没有主要任务',
       jr_day: '第 {n} 天', jr_dispatch: '当天工作已确认', jr_reserve: '预备', jr_nobody: '无人', jr_arr_SAM_RESERVE_PASSAGE: '留作预备时受托：上午经过一趟 2 号货舱通道（不是派工）',
       jr_filed: '{time} 归档 · {name}', jr_passage_SWELL_NEAR_H2: '在 2 号货舱附近记录涌浪时看到', jr_passage_RESERVE_PASSAGE: '按安排经过 2 号货舱通道时看到', jr_passage_H2_TOOL_WORK: '在 2 号货舱做工具加固时看到', jr_passage_NIGHT_WATCH: '早晨交班时报告；夜间值班时在驾驶台看到，约 {at}',
-      jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 去 2 号货舱', jr_noon_keep_l: 'Marek 继续做海底门。', jr_noon_re_l: 'Marek 做完滤网阶段（{a} 签字）后离开海底门，去 2 号货舱（{b}）。', jr_noon_basis: '依据',
+      jr_noon_KEEP: '正午：维持原计划', jr_noon_REASSIGN: '正午：改派 Marek 前往 2 号货舱', jr_noon_keep_l: 'Marek 继续留在海底门。', jr_noon_re_l: 'Marek 完成滤网阶段（{a} 签结）后离开海底门，转往 2 号货舱（{b}）。', jr_noon_basis: '依据',
       jr_out_RESOLVED: '已完成', jr_out_OPEN: '仍未完成', jr_out_DONE: '已做', jr_by: '执行', jr_radio: 'Northlight 研究站 · 11:30 通联窗口', jr_operator: '通话人', jr_eta_at: '通话时的到港估算',
-      jr_eta_STARTED_0900: '09:00 开始核对，通话时还没做完', jr_eta_NOT_STARTED: '航程尚未核对', jr_made_by: '承诺人', jr_pending: '未了', jr_lock: '强制派工',
-      NOT_QUALIFIED: '{name} 做不了这项工作。', CAPACITY_EXCEEDED: '这项任务没有空位了。', NEEDS_ONE_OF_UNMET: '这几个人开不了工：需要 {who}。', SPECIALIST_REQUIRED: '剩下的工作需要 {who}。',
-      PRIMARY_ASSIGNMENT_USED: '{name} 今天已经有主要任务了。', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek 今天必须留在这项任务上。', MANDATORY_CHOICE_REQUIRED: '请先选 Marek 今天做哪一项。', REFUSED: '不能这样安排。' }
+      jr_eta_STARTED_0900: '09:00 开始核对，通话时还没做完', jr_eta_NOT_STARTED: '航程尚未核对', jr_made_by: '承诺人', jr_pending: '待履行', jr_lock: '强制派工',
+      NOT_QUALIFIED: '{name} 无法承担这项工作。', CAPACITY_EXCEEDED: '这项任务已满员。', NEEDS_ONE_OF_UNMET: '缺少 {who}，这组人手无法开工。', SPECIALIST_REQUIRED: '剩余工作需要由 {who} 完成。',
+      PRIMARY_ASSIGNMENT_USED: '{name} 今天已有主要任务。', MANDATORY_ASSIGNMENT_REQUIRED: 'Marek 今天必须负责这项任务。', MANDATORY_CHOICE_REQUIRED: '请先选择 Marek 今天优先处理哪一项。', REFUSED: '无法这样安排。' }
   };
   const tx = (k, vars) => { let s = (zh() && TXT.zh[k]) || TXT.en[k] || k; Object.keys(vars || {}).forEach(n => { s = s.replace('{' + n + '}', vars[n]); }); return s; };
   // a scene's own text, by its id in content `prompts` (route files own theirs)
@@ -383,7 +383,7 @@
      Nothing is stored here: after a restore the same state gives the same records, each once.
      Texts: the route's prompts ending in `_jr_<key>` and its notes that name an `evidence` id. */
   const PJ = key => { const want = '_jr_' + String(key).toLowerCase().replace(/-/g, '_'), k = routeKey(Object.keys(V.content.prompts || {}).filter(x => x.endsWith(want))); return k ? P(k) : ''; };
-  const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; return Object.assign({ id }, N[id], z); };
+  const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; const o = Object.assign({ id }, N[id], z); o.heading = fillLive(o.heading); o.text = fillLive(o.text); return o; };
   const JCAT = { HOLD2: 'cargo', SEA_CHEST: 'eng', 'O24-ETA': 'route', 'D24-SWELL': 'weather', 'O25-RECV': 'route' };
   const names = list => (list || []).map(crewName).join(zh() ? '、' : ', ');
   /* A report's illustration: the route's art file may bind a picture to a result by what the result IS
@@ -531,6 +531,11 @@
   Wv.gullCutNextInfoSource = () => { const g = gullNow(), a = K.active(), w = K.gullOptions(a).find(o => /^WAIT_/.test(o)); if (!g) return '';
     return w ? PV('gull_next_wait', { time: hm(g.minute + K.INNER.gull.wait) }) : PV('gull_next_review', { day: a.voyage.day + 1, time: hm(K.INNER.gull.review) }); };
   Wv.gullCutWaitDuration = () => (K.gullOptions(K.active()).some(o => /^WAIT_/.test(o)) ? PV('minutes', { n: K.INNER.gull.wait }) : PV('na'));
+  // [DEC-ED-02] the passage status first, from the options the passage really offers now (K.gullOptions): permitted or
+  // not, and what is left to the player (go or wait / go or stay on hold) or imposed (hold, next review). Read-only.
+  Wv.gullCutVerdict = () => { const a = K.active(), g = gullNow(); if (!a || !g) return ''; const o = K.gullOptions(a), go = o.includes('PROCEED'), w = o.some(x => /^WAIT_/.test(x)), h = o.includes('HOLD');
+    const key = go ? (w ? 'open_wait' : h ? 'open_hold' : 'open') : (w ? 'closed_wait' : 'closed_hold');
+    return PV('gull_verdict_' + key, { wait: PV('minutes', { n: K.INNER.gull.wait }), next: PV('ship_time', { day: a.voyage.day + 1, time: hm(K.INNER.gull.review) }) }); };
   Wv.gullCutMainDuration = () => PV('minutes', { n: K.INNER.gull.approach + K.INNER.gull.transit });
   Wv.waterConfirmedReserve = () => { const p = plan(); return p ? PV('water_reserve', { l: p.measured.l, time: hm(p.measured.at) }) : PV('na'); };
   Wv.waterRecentUsage = () => PV('water_usage', { l: K.INNER.water.use_l_per_day, batch: K.INNER.water.batch.l });
@@ -540,6 +545,10 @@
   Wv.deferredArrivalReserve = () => { const p = plan(); return litres(p ? p.wider : null); };
   Wv.arrivalReserveTarget = () => litres(K.INNER.water.reserve_l);
   Wv.waterSinglePlanSummary = () => { const p = plan(); if (!p || p.feasible.length !== 1) return PV('na'); const m = p.feasible[0]; return PV('water_plan_' + m.toLowerCase(), { l: m === 'NORMAL' ? p.normal : p.wider }); };
+  // [DEC-ED-01] the conclusion of a freshwater verification in plain words, by the plans it found feasible (the route's
+  // `_val_water_lead_*`); nothing before a verification with a passage forecast, nothing for “no feasible plan” (said by its own line)
+  Wv.waterConclusion = () => { const p = plan(); if (!p || !p.forecast || !(p.feasible || []).length) return ''; const f = p.feasible;
+    return PV('water_lead_' + (f.length === 2 ? 'two' : f[0] === 'NORMAL' ? 'normal' : 'wider')); };
   Wv.deckActor = () => { const D = coreNow('DECK_TIDY'), s = D ? D.stages.filter(x => x.state === 'DONE').pop() : null; return s ? crewName(s.performers[0]) : ''; };
   Wv.queuedCoreName = () => { const a = K.active(); return a ? ['HOLD2', 'SEA_CHEST'].filter(id => a.cores[id] && a.cores[id].resolved === false && a.cores[id].mandatory_day <= a.voyage.day).map(id => PV('core_' + id.toLowerCase())).join(zh() ? '、' : ', ') : ''; };
   Wv.overdueSingleCoreName = () => { const a = K.active(), L = a ? T.lockState(a) : null; return L && L.state === 'LOCKED_SINGLE' ? PV('core_' + L.due[0].toLowerCase()) : ''; };
