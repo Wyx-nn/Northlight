@@ -137,7 +137,8 @@ is NOT from the catalogue; the catalogue itself is not in the repository). Outer
 the Captain's log at the end of Day 25 (the last playable day);
 Sherrard Sound (inner V1.4) is playable from `d24_inner` to the Captain's log of Day 25 the same way: `content/route-inner.js`
 and `.zh.js` are GENERATED from the V1.4 string table (`src: 'NL_SS_…'`; reused V3.3 lines as corrected in the Outer
-files); the generator is not in the repository yet; its header lists what is not played, placeholder wording and art.
+files; generator, sources and the status of every V1.4 parameter: `tools/route-inner/README.md`); the header lists what is
+not played, placeholder wording and art.
 `d24_outer` / `d24_inner` enter the day only if `state:playable` (a real handoff, no legacy-excluded Core); otherwise
 they show the preview end card. `tests/inner_route_play.py` plays the inner route end to end.
 
