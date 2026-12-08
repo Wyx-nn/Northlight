@@ -1220,7 +1220,8 @@
     draw() {
       const n = C.notes[this.cur]; if (!n) return '';
       const z = at(['notes', this.cur]);
-      const heading = pick(n, z, 'heading') || '', text = pick(n, z, 'text') || '';
+      // [DEC-ED-01] a record may hold live values ({{name}}: Voyage.values, read-only), e.g. the figures of a freshwater verification
+      const heading = fillValues(pick(n, z, 'heading') || ''), text = fillValues(pick(n, z, 'text') || '');
       /* Historical evidence card (content: notes.<id>.card): the same record laid out as date and source → what was
          found at the time → any note on it. Presentation only: `text` above stays the full record (Journal, Records &
          Log, the log's `chars`), and the card must not say more than that text does. */

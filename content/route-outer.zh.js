@@ -38,10 +38,10 @@ window.VOYAGE_I18N = { zh: {
     outer_d25_evening_bridge: { day: '第 25 天', place: '驾驶台', time: '傍晚',
       hotspots: { outer_jonas_talk: 'Jonas', outer_night_log: '写夜班航行日志', outer_stairs_mess_eve: '楼梯 · 下到餐厅' } },
     outer_d25_log: { day: '第 25 天', place: '驾驶台', time: '傍晚',
-      end: { kicker: '这个版本到此为止', text: '第 25 天', sub: '第 26 天还不在这个版本里。航程继续向北。' } }
+      end: { kicker: '当前版本到此结束', text: '第 25 天', sub: '第 26 天尚未纳入当前版本，航程继续向北。' } }
   },
   notes: {
-    outer_d24_sam_cargo_note: { title: 'Sam 的货物记录', heading: '2 号货舱 · 第 24 天 · 10:30 · Sam', text: '观察到\nH2-01 保持直立，相对早前地面粉笔线有轻微移位；外部未见明显碰伤。\n\n可能的问题\n第 23 天记录的支架 6 毫米横向松动尚未加固，横摇加深可能带来继续移位风险。\n\n不知道\n科研仪器内部状态未知；本记录不认定第 23 天夜班异响来源。' },
+    outer_d24_sam_cargo_note: { title: 'Sam 的货物记录', heading: '2 号货舱 · 第 24 天 · 10:30 · Sam', text: '观察到\nH2-01 保持直立，相对早前地面粉笔线有轻微移位；外部未见明显碰伤。\n\n可能的问题\n第 23 天记录的支架 6 毫米横向松动尚未加固，横摇加深可能带来继续移位风险。\n\n未知\n科研仪器内部状态未知；本记录不认定第 23 天夜班异响来源。' },
     outer_d24_jonas_watch_note: { title: 'Jonas 的夜班报告', heading: '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告', text: '观察到\n值班安静。凌晨三点前后，短碎浪拉成了长涌浪，没有突兀的晃动。' },
     outer_d25_h2_delayed_note: { title: '2 号货舱 · Marek 的观察记录', heading: '2 号货舱 · 第 25 天 · Marek', text: '观察到\n第 25 天发现货箱位置与第 23 天标线不符；实际移动时间未知；未据此认定箱内仪器损坏。' }
   },
@@ -95,7 +95,7 @@ window.VOYAGE_I18N = { zh: {
       { choice: {
           take: { text: '拍一张留念（共用相纸余 {{sharedFilmRemaining}} 张）' },
           no_film: { text: '相纸已用完（静静看一会儿）' },
-          skip: { text: '先不拍，返回翼桥' }
+          skip: { text: '先不拍，返回甲板' }
         } }
     ],
     outer_d25_02_photo: [
@@ -109,7 +109,7 @@ window.VOYAGE_I18N = { zh: {
       { text: '船上这盒相纸还剩 {{sharedFilmRemaining}} 张，省着点够咱们拍到 Northlight 研究站。' },
       { text: '这盒相纸只剩 {{sharedFilmRemaining}} 张了，后面得挑着拍。' },
       { text: '只剩最后一张相纸了，留给 Northlight 研究站码头吧。' },
-      { text: '十张相纸全用光了，不过餐厅墙上贴得挺热闹的——剩下的风景用眼睛记吧。' },
+      { text: '十张相纸全用光了，剩下的风景用眼睛记吧。' },
       { text: '货舱稳住了，今天拍风景也不用老惦记底下的绑带。' },
       { text: '脑子里还在惦记楼下那个松动的支架，一上来却看见这样的晚霞。真奇妙，两件事居然能同时存在。' },
       { text: '楼下 2 号货舱还没正经查过，心里总悬着点。可一上来看到这样的晚霞，又觉得挺奇妙的。' }
@@ -126,7 +126,7 @@ window.VOYAGE_I18N = { zh: {
       { text: '相纸只剩 {{sharedFilmRemaining}} 张了，后面得省着点留给 Northlight 研究站。' },
       { text: '记得昨天聊相纸吗？现在真就只剩最后一张了，留着拍 Northlight 研究站吧。' },
       { text: '这盒相纸只剩最后一张了，留着拍 Northlight 研究站码头吧。' },
-      { text: '十张相纸全拍完了。刚才抬头看了一眼餐厅照片墙，贴得挺满的——最后靠岸那段咱们用眼睛记吧。' }
+      { text: '十张相纸全拍完了，最后靠岸那段咱们用眼睛记吧。' }
     ],
     outer_d24_05_report: [
       { text: '十点半，船身开始带出更沉的横摇。驾驶台对讲机响了两声。' },
@@ -380,7 +380,7 @@ window.VOYAGE_I18N = { zh: {
     outer_photo_outer_photo_d25_mist: '清晨海雾与远海',
     outer_wall_empty: '软木板上只留着几枚空图钉与一张旧航线备忘条。',
     outer_d24_arr_sam_passage: '请 Sam 上午经过一趟 2 号货舱通道',
-    outer_d24_arr_sam_passage_note: '只在 Sam 留作预备时有效。这不是派工，不算完成任何工作。',
+    outer_d24_arr_sam_passage_note: '仅在 Sam 处于预备状态时生效。这不是派工，也不算完成任何任务。',
     outer_d24_rec_sam_note: 'Sam 的货物记录 · 10:30',
     outer_d24_results_go: '继续',
     outer_d25_results_when: '第 25 天 · 船时 {{dayResultsFrom}}–{{dayResultsTo}}',

@@ -52,6 +52,14 @@ Wording that is not in the package (both languages):
 | `inner_photo_inner_photo_ss_d24_shore_cabin`, `inner_photo_inner_photo_ss_d24_cape_wren` | photo captions (spot #3 uses NL_SS_D25_02_008) |
 | hotspot labels without a string id (doors, stairs, ladder, coffee corner, photo wall, old parts box, Sam / Marek / Jonas), the Day 25 end card | scene controls |
 
+Editorial V2 (owner decisions 2026-12-08; inputs in `gen_inner.py`): result and summary wording edited as listed in the
+editorial integration report (`inner_res_*`, `inner_val_*`, the end card's Chinese). The freshwater plan is named by
+what it does ("keep the original water plan" / "postpone the spare-box cleaning; essential use stays as planned and the
+cleaning remains to be done"), not "normal" / "wider margin". No player-facing text names the internal passage points:
+the Gull Cut scene is "Gull Cut · holding area" and the held summary says "holding outside Gull Cut" (H0, E0, X0, W0 stay
+in the state and the tests). `zfix` drops the space between a Chinese character and 第 N 天 (spacing only; package and
+catalogue wording unchanged).
+
 Placeholder art (`src/art/route-inner.art.js`): `inner_gull` (Gull Cut schematic, no location marker), `inner_cape` (a
 neutral lighthouse), `inner_engine` (engine-room silhouette). Stand-ins: Foredeck = the route's sea view; night = the
 evening Wheelhouse. No route recordings.
@@ -89,7 +97,32 @@ ETA. DEC-05, COAST-01 and Recovery events stay disabled. Where the numbers live:
 Behaviour decided by the product owner on 2026-12-07 (not numbers): Cape Wren visibility vs the Day 24 photo opportunity;
 per-actor deck outcomes and ledger sync; 25-O2 eligibility; the sixth candidate; event-driven reassignment only.
 
-## Presentation for learners without maritime knowledge (recorded 2026-12-07; NOT implemented in this package)
+## Presentation for learners without maritime knowledge (recorded 2026-12-07; partly implemented 2026-12-08)
+
+Implemented with editorial V2: the plan summary and the Day 25 log summaries (`inner_val_*`) say what the plan does
+and what stays open.
+
+DEC-ED-01 (owner decision 2026-12-08), freshwater: the SS-D25-05 results open the water part with one line in plain
+words (`inner_d25_water_lead`, text `{{waterConclusion}}` from `inner_val_water_lead_two / _wider / _normal`, chosen
+by dayflow from the plans the verification found feasible): why the plan needs adjusting, what is adjusted, what stays
+to do. The verified inputs and projections (NL_SS_D25_05_011 / _034) are no longer said there; they are the body of
+the freshwater verification sheet (`inner_d25_water_note`, EV_SS_D25_WATER_PLAN), one item per row, filled from the
+Campaign State when the record is shown (engine notes and the Journal now fill `{{…}}` in a record's text,
+read-only). The record exists only after a verification with a passage forecast, so a voyage without one shows no
+figures; “no feasible plan” keeps its own line (NL_SS_D25_05_033) and gets no lead. One feasible plan is confirmed
+(confirm / leave), two keep both choices. Water rules, thresholds and settlement are unchanged.
+
+DEC-ED-02 (owner decision 2026-12-08), Gull Cut: the SS-D24-07 status and the Day 25 07:30 review open with one
+sentence (`inner_gull_lead`, text `{{gullCutVerdict}}` from `inner_val_gull_verdict_*`, chosen by dayflow from the
+options the passage really offers now): whether passage is permitted, and what is the player's decision (go now or
+wait / go now or stay on hold) or what the conditions impose (hold here; no further check today, next review). A
+permitted passage is never said to be required; a forced hold is never offered as a choice. Then Claire's reading
+and the package status line (NL_SS_D24_07_004 / NL_SS_D25_01_006) with the observations and the basis, unchanged.
+Gull Cut rules, events and timeline are unchanged.
+
+DEC-ED-03 (owner decision 2026-12-08): Jonas's watch record (`inner_d24_jonas_note`) is a short summary of what his
+report says (observed, engine state, not known), no longer his two lines word for word.
+
 
 Audience: undergraduate business students. Simplify the domain, keep the decision. These changes need implementation and
 a bilingual editorial pass (Gemini first); the published integration candidate is unchanged by them.

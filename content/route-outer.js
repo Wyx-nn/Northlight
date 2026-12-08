@@ -442,7 +442,7 @@ window.VOYAGE_CONTENT = {
       onFirstEnter: [
         { checkpoint: 'outer_d25_log' },
         { dialogue: 'outer_d25_08_log' },
-        { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'Day 26 is not part of this build. The voyage goes on north.', i18n: ['scenes', 'outer_d25_log', 'end'] } }
+        { title: { persist: true, prompt: false, fade: true, kicker: 'End of this build', text: 'DAY 25', sub: 'Day 26 is not part of this build. The voyage continues north.', i18n: ['scenes', 'outer_d25_log', 'end'] } }
       ]
     }
   },
@@ -521,7 +521,7 @@ window.VOYAGE_CONTENT = {
       { id: 'outer_d24_10_photo_choice', kind: 'required', choice: [
           { id: 'take', src: 'NL_D24_03_005', when: ['state:canphoto.outer_photo_d24_sunset'], text: 'Take a Photo (Shared film left: {{sharedFilmRemaining}})', do: [{ dayPhoto: 'outer_photo_d24_sunset' }] },
           { id: 'no_film', src: 'NL_D24_03_006', when: ['state:film=0', '!state:photo.outer_photo_d24_sunset'], text: 'Out of Film (Take a moment to look)' },
-          { id: 'skip', src: 'NL_D24_10_005', text: 'Skip Photo, Return to Bridge Wing' }
+          { id: 'skip', src: 'NL_D24_10_005', text: 'Skip Photo, Return to Deck' }
         ] }
     ],
     /* D25-02 · photo spot #3: the player’s own choice. "Take a Photo" is the only thing that uses a sheet (one, once); with no film the scenery is still there */
@@ -537,7 +537,7 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_D24_10_007', if: ['state:filmband=SIX_PLUS'], who: 'sam', text: 'We’ve got {{sharedFilmRemaining}} sheets left in the pack. If we’re selective, that’ll carry us all the way to Northlight.' },
       { src: 'NL_D24_10_008', if: ['state:filmband=TWO_TO_FIVE'], who: 'sam', text: 'Down to {{sharedFilmRemaining}} sheets left in the pack—we’ll have to pick our shots from here.' },
       { src: 'NL_D24_10_009', if: ['state:filmband=ONE'], who: 'sam', text: 'Only one sheet left. Better save it for the Northlight pier.' },
-      { src: 'NL_D24_10_010', if: ['state:filmband=NONE'], who: 'sam', text: 'All ten sheets gone. Mess wall’s looking pretty full, though—we’ll keep the rest of the trip in our heads.' },
+      { src: 'NL_D24_10_010', if: ['state:filmband=NONE'], who: 'sam', text: 'All ten sheets gone. We’ll keep the rest of the trip in our heads.' },
       { src: 'NL_D24_10_011', if: ['state:h2=TOOL_SECURED_RESOLVED'], who: 'sam', text: 'With the hold braced, it’s nice taking a photo without thinking about straps down below.' },
       { src: 'NL_D24_10_012', if: ['state:h2=INSPECTED_UNRESOLVED'], who: 'sam', text: 'Half my head’s still down on that loose frame, and then you step up here to a sky like this. Funny how both fit in the same day.' },
       { src: 'NL_D24_10_013', if: ['state:h2=NOT_INSPECTED'], who: 'sam', text: 'Still feels a bit unsettled not having formally checked Hold 2 yet—and then you walk up to a sunset like this. Strange contrast.' }
@@ -556,7 +556,7 @@ window.VOYAGE_CONTENT = {
       { src: 'NL_D25_07_006', if: ['state:filmband=TWO_TO_FIVE', '!outer_sam_photo_talk_d24'], who: 'sam', text: 'Down to {{sharedFilmRemaining}} sheets left. We should stretch them so there’s one left for Northlight.' },
       { src: 'NL_D25_07_007', if: ['state:filmband=ONE', 'outer_sam_photo_talk_d24'], who: 'sam', text: 'Remember talking film yesterday? Down to the very last sheet now—let’s save it for Northlight.' },
       { src: 'NL_D25_07_008', if: ['state:filmband=ONE', '!outer_sam_photo_talk_d24'], who: 'sam', text: 'Only one sheet left in the pack. Let’s save it for the Northlight pier.' },
-      { src: 'NL_D25_07_009', if: ['state:filmband=NONE'], who: 'sam', text: 'All ten sheets used up. Glanced at the mess photo wall earlier, though—it’s pretty full. We’ll remember the approach by eye.' }
+      { src: 'NL_D25_07_009', if: ['state:filmband=NONE'], who: 'sam', text: 'All ten sheets used up. We’ll remember the approach by eye.' }
     ],
     /* D24-05 · 10:30 · Sam’s report, only when he really saw it (the scene is entered only with his filed report). The card can be opened or left: it is filed either way */
     outer_d24_05_report: [
@@ -837,7 +837,7 @@ window.VOYAGE_CONTENT = {
     outer_photo_outer_photo_d25_mist: 'Morning mist and open sea',
     outer_wall_empty: 'The board holds only a few empty pushpins and an old routing note.',
     outer_d24_arr_sam_passage: 'Ask Sam to pass the Hold 2 companionway this morning',
-    outer_d24_arr_sam_passage_note: 'Only while Sam stays in Reserve. Not an assignment: no task is done by it.',
+    outer_d24_arr_sam_passage_note: 'Applies only while Sam stays in Reserve. Not an assignment—no task is completed by it.',
     outer_d24_rec_sam_note: 'Sam’s cargo note · 10:30',
     outer_d24_results_go: 'Continue',
     outer_d25_results_when: 'Day 25 · {{dayResultsFrom}}–{{dayResultsTo}} ST',

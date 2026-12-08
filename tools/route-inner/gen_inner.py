@@ -40,6 +40,7 @@ def zfix(t):
         t = t.replace(x, y)
     t = re.sub(r'Day\s*(\d+)', r'第 \1 天', t)
     t = re.sub(r'(第 \d+ 天) (?=[\u4e00-\u9fff])', r'\1', t)
+    t = re.sub(r'(?<=[\u4e00-\u9fff]) (?=第 \d+ 天)', '', t)        # “若 Day 24” → “若第 24 天” (editorial V2: no space before 第 after a Chinese character)
     return t.replace('Cormorant 号 ，', 'Cormorant 号，').replace('Cormorant 号 。', 'Cormorant 号。').strip()
 def strip_code(t):
     t = re.sub(r'\s*[（(][^()（）]*`[^`]*`[^()（）]*[)）]', '', t)
@@ -88,6 +89,14 @@ def O(oid, src, when=None, do=None, then=None, en=None, zh=None):
     return (d, zd)
 def C(cid, *opts):
     return ({'id': cid, 'kind': 'required', 'choice': [o[0] for o in opts]}, {'choice': {o[0]['id']: o[1] for o in opts}})
+
+# A line that is not in the package: provisional wording around live values (text kept apart from logic: the words
+# are the route's `_val_` prompts, chosen by dayflow from the state). It carries an id instead of a string id.
+def N(lid, *cond, en, zh):
+    d = {'id': lid}
+    if cond: d['if'] = list(cond)
+    d['text'] = en
+    return (d, {'text': zh})
 
 DIA, DIA_ZH, NOTES, NOTES_ZH, PROMPTS, PROMPTS_ZH = {}, {}, {}, {}, {}, {}
 def D(name, *lines, comment=None):
@@ -198,7 +207,12 @@ D('inner_d24_07_arrive',
   L('NL_SS_D24_07_023', 'state:seen.EV_SS_D24_SHORELINE_LOG', '!' + by('SHORELINE_VIS', 'CLAIRE')),
   L('NL_SS_D24_07_003', '!state:seen.EV_SS_D24_SHORELINE_LOG'),
   comment='SS-D24-07 · arrival at H0 (the passage’s own time; 16:20 baseline)')
-STATUS = [L('NL_SS_D24_07_027', 'state:gullmain'), L('NL_SS_D24_07_024', '!state:gullmain'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_1'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_2'), L('NL_SS_D24_07_004')]
+# [DEC-ED-02] the conclusion first: whether passage is permitted now, and what the player may still decide (go or wait /
+# go or stay on hold) or what the conditions impose (hold here; no further check today). Worded by the route's
+# inner_val_gull_verdict_* prompts, chosen by dayflow from the options the passage really offers; then Claire's
+# reading and the status line with the observations and the basis.
+LEAD = N('inner_gull_lead', en='{{gullCutVerdict}}', zh='{{gullCutVerdict}}')
+STATUS = [LEAD, L('NL_SS_D24_07_027', 'state:gullmain'), L('NL_SS_D24_07_024', '!state:gullmain'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_1'), L('NL_SS_D24_07_025', 'state:gullcan.WAIT_2'), L('NL_SS_D24_07_004')]
 D('inner_d24_07_status', *STATUS, comment='SS-D24-07 · what the latest check supports, and the status line (values: the passage record and the authored check)')
 def gull_choice(cid, review=True):
     after_wait = [L('NL_SS_D24_07_011'), L('NL_SS_D24_07_012', 'state:gullmain', 'state:gullchange'), L('NL_SS_D24_07_014', 'state:gullmain', '!state:gullchange'), L('NL_SS_D24_07_026', '!state:gullmain')]
@@ -239,7 +253,7 @@ D('inner_d24_10_jonas',
 # ═════════════ DAY 25 ═════════════
 D('inner_d25_01_open', L('NL_SS_D25_01_001', 'state:transited'), L('NL_SS_D25_01_005', '!state:transited', nowho=True), comment='SS-D25-01 · the morning, by where the ship really is')
 D('inner_d25_01_review',
-  L('NL_SS_D25_01_006'),
+  LEAD, L('NL_SS_D25_01_006'),
   C('inner_d25_01_passage',
     O('proceed', 'NL_SS_D25_01_007', when=['state:gullcan.PROCEED'], do=[{'dayGull': 'PROCEED'}], then=[L('NL_SS_D25_01_010')]),
     O('hold', 'NL_SS_D25_01_009', when=['state:gullcan.HOLD'], do=[{'dayGull': 'HOLD'}])),
@@ -300,10 +314,11 @@ D('inner_d25_05_results',
   # water
   L('NL_SS_D25_05_030', 'state:water=UNASSIGNED'), L('NL_SS_D25_05_022', 'state:water=ASSIGNED_DATA_INSUFFICIENT'),
   L('NL_SS_D25_05_033', 'state:water=VERIFIED_NO_FEASIBLE_PLAN'),
+  # [DEC-ED-01] the conclusion first, in plain words (why, what is adjusted, what stays to do); the verified figures
+  # (NL_SS_D25_05_011 / _034) are in the freshwater verification sheet (inner_d25_water_note), not said here
+  N('inner_d25_water_lead', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY', '!state:water=VERIFIED_NO_FEASIBLE_PLAN', en='{{waterConclusion}}', zh='{{waterConclusion}}'),
   *[L(s, 'state:res.FRESHWATER_PLAN=OPEN', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY', by('FRESHWATER_PLAN', w)) for s, w in (('NL_SS_D25_05_006', 'CAPTAIN'), ('NL_SS_D25_05_007', 'SAM'), ('NL_SS_D25_05_008', 'MAREK'), ('NL_SS_D25_05_009', 'CLAIRE'))],
   L('NL_SS_D25_05_010', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY', by('FRESHWATER_PLAN', 'CLAIRE')),
-  L('NL_SS_D25_05_011', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY'),
-  L('NL_SS_D25_05_034', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY'),
   # radio
   L('NL_SS_D25_05_023', 'state:res.COASTAL_RADIO=DONE', by('COASTAL_RADIO', 'SAM'), 'state:lradio.E25-ALIAS', 'state:lradio.E25-LOCAL-02'), L('NL_SS_D25_05_024', 'state:res.COASTAL_RADIO=DONE', by('COASTAL_RADIO', 'SAM'), 'state:lradio.E25-ALIAS', 'state:lradio.E25-LOCAL-02'),
   L('NL_SS_D25_05_025', 'state:res.COASTAL_RADIO=DONE', by('COASTAL_RADIO', 'CLAIRE'), 'state:lradio.E25-LOCAL-02'),
@@ -373,12 +388,12 @@ P('inner_res_h2_done', 'NL_D24_UI_CORE_001'); P('inner_res_h2_done_d25', en=_o['
 P('inner_res_h2_open', 'NL_D24_UI_CORE_002'); P('inner_res_sc_done', 'NL_D24_UI_CORE_003')
 PH = {  # placeholder wording to review: key -> (en, zh)
   'inner_res_sc_stage1': ('Filter cleaned and reassembled (Stage 1 complete); cooling flow pending.', '滤网已清理复装（第一阶段完成），冷却水流待查。'),
-  'inner_res_deck_done': ('Completed — the designated deck gear is stowed, lashed and marked.', '已完成——指定的甲板杂物已整理、绑扎并标记。'),
+  'inner_res_deck_done': ('Completed — designated deck gear is stowed, lashed, and marked.', '已完成——指定甲板器材已收纳、固定并做好标记。'),
   'inner_res_deck_open': ('Part of the deck scope is stowed; the remaining scope is marked on the sheet (due Day 26).', '甲板整理完成了一部分，剩余范围已在清单上标明（第 26 天到期）。'),
   'inner_res_shore_done': ('Shoreline and local visibility observations are logged against the ship’s position and time.', '岸线与局部能见度观察已按船位和时间记录。'),
   'inner_res_water_open': ('Freshwater figures gathered; the plan is not signed off yet (due Day 27).', '淡水数据已汇总；计划尚未签认（第 27 天到期）。'),
   'inner_res_radio_done': ('Local coastal radio notices received today are sorted and logged.', '今天实际收到的近岸本地广播已整理入档。'),
-  'inner_res_op_done': ('Completed — the full scope of this task is done.', '已完成——这项任务的全部范围已完成。'),
+  'inner_res_op_done': ('Completed — full scope finished.', '已完成——该项任务全部范围均已收尾。'),
   'inner_results_go': ('Continue', '继续'),
   'inner_wall_empty': ('A few empty pushpins and an old routing note sit on the corkboard.', '软木板上只有几枚空图钉和一张旧航线便条。'),
 }
@@ -412,9 +427,16 @@ VAL = {
   'water_usage': ('{l} L/day; cleaning batch {batch} L counted separately', '每日 {l} 升；清洗批次 {batch} 升单列'),
   'water_basis': ('forecast arrival Day {day} {time} ST, {h} h of passage remaining from the measurement', '预计第 {day} 天 船时 {time} 抵达，自测量时起剩余航程 {h} 小时'),
   'water_basis_none': ('no passage forecast yet (still holding); no projection is made', '尚无航程预测（仍在待航）；不作推算'),
-  'water_triggers': ('arrival 6 h later or more; a same-time shortfall of {short} L; a projected reserve below {l} L; any material change', '抵达推迟 6 小时及以上；同时刻短缺 {short} 升；预计余量低于 {l} 升；任何重大变化'),
-  'water_plan_normal': ('the normal plan, {l} L projected at arrival', '正常计划，预计抵达余量 {l} 升'),
-  'water_plan_wider_margin': ('the wider-margin plan with the cleaning batch deferred, {l} L projected at arrival', '延后清洗批次的加大余量计划，预计抵达余量 {l} 升'),
+  'water_triggers': ('arrival delayed 6 h or more; a shortfall of {short} L at the same checkpoint; projected reserve below {l} L; or any material change', '抵达推迟 6 小时及以上；同时刻缺口达 {short} 升；预计余量低于 {l} 升；或出现其他重大变化'),
+  # [DEC-ED-01] the conclusion of a verification, by its feasible plans (the figures are in the record)
+  'water_lead_wider': ('Under the current passage forecast, the original water plan would leave less than the reserve target at arrival. Postponing the spare-box cleaning keeps the target; essential use stays as planned, and the cleaning remains to be done. The crew’s figures are in the freshwater verification sheet in the Captain’s Journal.',
+                       '按当前航程预测，原用水计划抵港时的余量会低于储备目标。推迟备用周转箱清洗可以守住目标；必要用水照旧，清洗之后仍须完成。具体数字记在船长手记里的淡水核对表中。'),
+  'water_lead_normal': ('Under the current passage forecast, the original water plan keeps the reserve target at arrival. The crew’s figures are in the freshwater verification sheet in the Captain’s Journal.',
+                        '按当前航程预测，原用水计划抵港时可以守住储备目标。具体数字记在船长手记里的淡水核对表中。'),
+  'water_lead_two': ('Under the current passage forecast, both plans keep the reserve target at arrival: keeping the original water plan, or postponing the spare-box cleaning to keep more water in reserve, which leaves the cleaning to be done. The choice is yours. The crew’s figures are in the freshwater verification sheet in the Captain’s Journal.',
+                     '按当前航程预测，两种安排抵港时都能守住储备目标：维持原用水计划，或推迟备用周转箱清洗以多留一些备用淡水，但清洗之后仍须完成。由你决定。具体数字记在船长手记里的淡水核对表中。'),
+  'water_plan_normal': ('keep the original water plan ({l} L projected at arrival)', '维持原用水计划（预计抵港余量 {l} 升）'),
+  'water_plan_wider_margin': ('postpone the spare-box cleaning; essential use stays as planned and the cleaning remains to be done ({l} L projected at arrival)', '推迟备用周转箱清洗；必要用水照旧，清洗之后仍须完成（预计抵港余量 {l} 升）'),
   'core_hold2': ('Hold 2', '2 号货舱'), 'core_sea_chest': ('The sea-chest', '海底门'),
   'work_hold2_done': ('Hold 2 signed off.', '2 号货舱已签结。'), 'work_hold2_open': ('Hold 2 open ({stages} of {of} stages signed).', '2 号货舱未结（已签 {stages}/{of} 阶段）。'),
   'work_sea_chest_done': ('Sea-chest signed off.', '海底门已签结。'), 'work_sea_chest_open': ('Sea-chest open ({stages} of {of} stages signed).', '海底门未结（已签 {stages}/{of} 阶段）。'),
@@ -422,14 +444,20 @@ VAL = {
   'deck_open': ('not started; due Day 26.', '尚未开始；第 26 天到期。'), 'deck_none': ('—', '—'),
   'water_sum_unassigned': ('not assigned today; due Day 27.', '今天未派人；第 27 天到期。'),
   'water_sum_assigned_data_insufficient': ('verification incomplete (no passage forecast); due Day 27.', '核对未完成（尚无航程预测）；第 27 天到期。'),
-  'water_sum_verified_no_feasible_plan': ('verified; no plan meets the reserve target yet; due Day 27.', '已核对；暂无满足储备目标的方案；第 27 天到期。'),
+  'water_sum_verified_no_feasible_plan': ('verified; no plan meets the reserve target yet; due Day 27.', '已核对；目前没有方案能保住备用淡水目标；第 27 天到期。'),
   'water_sum_verified_single_plan': ('verified, one workable plan; not signed off; due Day 27.', '已核对，有一个可行方案；尚未签认；第 27 天到期。'),
   'water_sum_verified_two_plans': ('verified, two workable plans; not signed off; due Day 27.', '已核对，有两个可行方案；尚未签认；第 27 天到期。'),
   'water_sum_resolved': ('signed off: {mode}{deferred}.', '已签认：{mode}{deferred}。'), 'water_sum_none': ('—', '—'),
-  'water_mode_normal': ('normal plan', '正常计划'), 'water_mode_wider_margin': ('wider margin', '加大余量'), 'water_deferred': ('; cleaning batch deferred and outstanding', '；清洗批次延后、待办'),
-  'radio_sum_done': ('{n} local broadcast(s) received and sorted.', '收到并整理本地广播 {n} 条。'), 'radio_sum_none': ('no local watch kept; {n} broadcast(s) on the log, safety warnings as usual.', '未安排本地广播值守；日志有 {n} 条，安全警告照常接收。'),
-  'gull_sum_passed': ('passed, clear of the exit at Day {day} {time} ST.', '已通过，第 {day} 天 船时 {time} 驶出出口。'),
-  'gull_sum_held': ('holding at H0; next review Day {day} {time} ST.', '在 H0 待航；下次复核第 {day} 天 船时 {time}。'),
+  'water_mode_normal': ('original water plan kept', '维持原用水计划'), 'water_mode_wider_margin': ('spare-box cleaning postponed', '推迟备用周转箱清洗'), 'water_deferred': ('; cleaning batch deferred and outstanding', '；清洗批次延后、待办'),
+  'radio_sum_done': ('{n} local broadcast(s) received and sorted.', '收到并整理本地广播 {n} 条。'), 'radio_sum_none': ('no local watch assigned; {n} broadcast(s) logged, safety warnings received as usual.', '未安排本地广播值守；日志记录 {n} 条，安全警告照常接收。'),
+  # [DEC-ED-02] the passage status in one sentence, before the observations: permitted or not, and whose decision is left
+  'gull_verdict_open_wait': ('Passage is permitted on the current check. Going now or waiting another {wait} is your decision.', '按当前核查，可以通航。现在进入，还是再等 {wait}，由你决定。'),
+  'gull_verdict_open_hold': ('Passage is permitted on the current check. Going now or staying on hold is your decision.', '按当前核查，可以通航。现在通过，还是继续待航，由你决定。'),
+  'gull_verdict_open': ('Passage is permitted on the current check.', '按当前核查，可以通航。'),
+  'gull_verdict_closed_wait': ('Passage is not permitted on the current check, so the ship has to hold here. Another check is possible after {wait}.', '按当前核查，暂不具备通航条件，船只能在此待航。{wait}后可以再查一次。'),
+  'gull_verdict_closed_hold': ('Passage is not permitted on the current check, and no further check is possible today, so the ship stays on hold. Next review: {next}.', '按当前核查，暂不具备通航条件，今天也无法再查，船继续待航。下次复核：{next}。'),
+  'gull_sum_passed': ('passed; cleared the exit at Day {day} {time} ST.', '已通过，第 {day} 天船时 {time} 驶出水道。'),
+  'gull_sum_held': ('holding outside Gull Cut; next review Day {day} {time} ST.', '在 Gull Cut 外待航；下次复核第 {day} 天船时 {time}。'),
 }
 for k, (e, z) in VAL.items(): P('inner_val_' + k, en=e, zh=z)
 # the passage's authored checks (runtime config, fictional fixture): observations and unknowns per evidence id
@@ -443,16 +471,25 @@ P('inner_photo_inner_photo_ss_d25_channel_mist', 'NL_SS_D25_02_008')
 
 # ═════════════ NOTES (filed records) ═════════════
 RADIO = {r['id']: r for r in CFG['localRadio']['records']}
+rows = lambda t: '\n'.join(x.strip() for x in re.split(r'\s*[|｜]\s*', t) if x.strip())   # a package status line, one item per row
 NOTES['inner_d24_jonas_note'] = {'style': 'log', 'evidence': 'EV_SS_D24_JONAS_WATCH', 'title': 'Jonas’s night watch report', 'heading': 'Wheelhouse · night watch · Jonas · reported Day 24, 07:45',
-  'text': 'OBSERVED\n' + text('NL_SS_D24_02_001')[0] + '\n\n' + text('NL_SS_D24_02_003')[0]}
-NOTES_ZH['inner_d24_jonas_note'] = {'title': 'Jonas 的夜班报告', 'heading': '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告', 'text': '观察到\n' + text('NL_SS_D24_02_001')[1] + '\n\n' + text('NL_SS_D24_02_003')[1]}
+  # [DEC-ED-03, 2026-12-08] a watch summary, not his words again: only what NL_SS_D24_02_001 / _003 say (the far slope
+  # hidden by the headland after the bend, conditions here as half an hour before, the engine steady all night; what
+  # lies beyond the point not seen yet). No new fact, inference or risk judgement. His spoken lines are unchanged.
+  'text': 'OBSERVED\nThe far slope was in view until a few minutes before the report; after the bend the headland hid it. Conditions here looked about the same as half an hour earlier. The engine ran steadily all night.\n\nUNKNOWN\nWhat lies beyond the point: not seen until the bow clears it.'}
+NOTES_ZH['inner_d24_jonas_note'] = {'title': 'Jonas 的夜班报告', 'heading': '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告',
+  'text': '观察到\n报告前几分钟还能看见远处那道坡，转过弯后被岬角挡住。此处情况与半小时前大致相同。主机整夜运转平稳。\n\n未知\n岬角后方的情况：要等船头探过去才看得到。'}
 NOTES['inner_d24_shore_note'] = {'style': 'log', 'evidence': 'EV_SS_D24_SHORELINE_LOG', 'title': 'Shoreline & visibility log', 'heading': 'Wheelhouse · Day 24 · 15:30',
   'text': 'OBSERVED\n' + text('NL_SS_D24_06_013')[0] + '\n\nUNRESOLVED\nObservations not matched to a position stay separate; a fresh check is needed at the channel.'}
 NOTES_ZH['inner_d24_shore_note'] = {'title': '岸线与能见度记录', 'heading': '驾驶台 · 第 24 天 · 15:30', 'text': '观察到\n' + text('NL_SS_D24_06_013')[1] + '\n\n未确认\n未能对应船位的观察单独列出；进水道前需要重新核查。'}
 NOTES['inner_d25_water_note'] = {'style': 'log', 'evidence': 'EV_SS_D25_WATER_PLAN', 'title': 'Freshwater verification sheet', 'heading': 'Galley tanks · Day 25 · 16:00',
-  'text': 'VERIFIED\nThe 16:00 tank reading, recent consumption and the passage forecast were checked against each other. Measured values and projections are kept in separate columns.\n\nNOT YET\nThe operating plan is signed only when the Captain confirms it.'}
+  # [DEC-ED-01] the verified figures on demand: the package's own lines NL_SS_D25_05_011 (inputs) and _034
+  # (projections), one item per row; their {{values}} are filled from the Campaign State when the record is shown
+  # (engine Note / dayflow Journal). The record is filed only by a verification that had a passage forecast.
+  'text': 'VERIFIED\nThe 16:00 tank reading, recent consumption and the passage forecast were checked against each other.\n' + rows(text('NL_SS_D25_05_011')[0])
+          + '\n\nPROJECTED AT ARRIVAL (ESTIMATES, NOT MEASUREMENTS)\n' + rows(text('NL_SS_D25_05_034')[0]) + '\n\nNOT YET\nThe operating plan is signed only when the Captain confirms it.'}
 NOTES_ZH['inner_d25_water_note'] = {'title': '淡水核对表', 'heading': '厨房水舱 · 第 25 天 · 16:00',
-  'text': '已核实\n16:00 水舱读数、近期消耗与航程预测已相互核对；实测值与推算值分栏记录。\n\n尚未完成\n运行方案须由船长确认后才算签认。'}
+  'text': '已核实\n16:00 水舱读数、近期消耗与航程预测已相互核对。\n' + rows(text('NL_SS_D25_05_011')[1]) + '\n\n抵港预计（推算值，非实测）\n' + rows(text('NL_SS_D25_05_034')[1]) + '\n\n尚未完成\n运行方案须由船长确认后才算签认。'}
 NOTES['inner_d25_radio_note'] = {'style': 'log', 'evidence': 'EV_SS_D25_RADIO_LOG', 'title': 'Local radio log', 'heading': 'Wheelhouse · Day 25 · 16:30',
   'text': 'RECEIVED\n07:10 · ' + RADIO['E25-LOCAL-01']['en'] + '\n\nONBOARD GAZETTEER\n' + RADIO['E25-ALIAS']['en']}
 NOTES_ZH['inner_d25_radio_note'] = {'title': '本地无线电记录', 'heading': '驾驶台 · 第 25 天 · 16:30',
@@ -463,7 +500,7 @@ SC, SC_ZH = {}, {}
 WH = lambda **k: dict({'logOpen': False, 'mug': True, 'day23': True}, **k)
 CREW4 = [{'id': 'claire', 'x': 24, 'bottom': 0, 'h': 56}, {'id': 'jonas', 'x': 43, 'bottom': 0, 'h': 60, 'prop': 'mug'}, {'id': 'sam', 'x': 62, 'bottom': 0, 'h': 60}, {'id': 'marek', 'x': 81, 'bottom': 0, 'h': 64, 'prop': 'thermos'}]
 BOARD_RECT, DOOR_RECT, STAIRS_RECT = [230.5, 690, 291.5, 172], [1400, 220, 200, 700], [1110, 792, 280, 208]
-PLACE = {'Wheelhouse': '驾驶台', 'Foredeck': '前甲板', 'Mess': '餐厅', 'Engine room': '轮机舱', 'Gull Cut · H0': 'Gull Cut · H0 待航水域', 'Foredeck · Cape Wren': '前甲板 · Cape Wren'}
+PLACE = {'Wheelhouse': '驾驶台', 'Foredeck': '前甲板', 'Mess': '餐厅', 'Engine room': '轮机舱', 'Gull Cut · holding area': 'Gull Cut · 待航水域', 'Foredeck · Cape Wren': '前甲板 · Cape Wren'}
 def zt(t):
     if t in ('Dusk',): return '黄昏'
     if t in ('Evening',): return '傍晚'
@@ -544,7 +581,7 @@ scene('inner_d24_results', 24, 'Wheelhouse', '15:45 ST', 'wheelhouse', 'SS-D24-0
                        'records': [{'evidence': 'EV_SS_D24_SHORELINE_LOG', 'note': 'inner_d24_shore_note', 'label': 'inner_rec_shore'}, {'evidence': 'EV_SS_D24_JONAS_WATCH', 'note': 'inner_d24_jonas_note', 'label': 'inner_rec_jonas'}]}},
         go('inner_d24_gull')])
 DECIDE = [{'dialogue': 'inner_d24_07_status', 'if': 'state:gullphase=H0_REVIEW'}, {'dialogue': 'inner_d24_07_decide', 'if': 'state:gullphase=H0_REVIEW'}]
-scene('inner_d24_gull', 24, 'Gull Cut · H0', '16:20 ST', 'inner_gull', 'SS-D24-07 · Gull Cut, at the ship’s actual H0 arrival (16:20 baseline). Every step is one committed passage step; the HUD clock follows the passage. After a wait the same options come back (at most two waits); reviewing the sources changes nothing. ONWARD (X0 → W0, 45 min) follows a crossing. PLACEHOLDER art: the paper schematic H0 → E0 → X0 → W0 (no location marker yet)',
+scene('inner_d24_gull', 24, 'Gull Cut · holding area', '16:20 ST', 'inner_gull', 'SS-D24-07 · Gull Cut, at the ship’s actual H0 arrival (16:20 baseline). Every step is one committed passage step; the HUD clock follows the passage. After a wait the same options come back (at most two waits); reviewing the sources changes nothing. ONWARD (X0 → W0, 45 min) follows a crossing. PLACEHOLDER art: the paper schematic H0 → E0 → X0 → W0 (no location marker yet)',
       audio={'engine': 0.8, 'sea': 0.3, 'wind': 0.2}, actors=[{'id': 'claire', 'x': 72, 'bottom': 0, 'h': 56}], title_zh={'text': '船时 {{gullClock}}', 'sub': 'Gull Cut'},
       onFirstEnter=[{'checkpoint': 'inner_d24_gull'}, {'dayGull': 'ARRIVE'}, ttl('{{gullClock}} ST', 'Gull Cut'), {'dialogue': 'inner_d24_07_arrive'}] + DECIDE * 4
         + [{'dialogue': 'inner_d24_07_status', 'if': 'state:gullphase=H0_REVIEW'}, {'dialogue': 'inner_d24_07_decide_last', 'if': 'state:gullphase=H0_REVIEW'},
@@ -619,7 +656,7 @@ scene('inner_d25_evening_mess', 25, 'Mess', 'Evening', 'mess', 'SS-D25-07 · the
                 hs('inner_wall_eve', 'Photo wall', '照片墙', kind='optional', rect=[1040, 250, 300, 230], onClick=[{'dayWall': {'empty': 'inner_wall_empty'}}])])
 scene('inner_d25_log', 25, 'Wheelhouse', 'Night', 'wheelhouse', 'SS-D25-08 · the Captain’s log, the Day 26 handoff record (once), then the end of this build: Day 25 is the last playable day',
       artState=WH(logOpen=True, mug=False, evening=True), audio={'engine': 1, 'sea': 0.3},
-      extra_zh={'end': {'kicker': '这个版本到此为止', 'text': '第 25 天', 'sub': '第 26 天还不在这个版本里。'}},
+      extra_zh={'end': {'kicker': '当前版本到此结束', 'text': '第 25 天', 'sub': '第 26 天尚未纳入当前版本。'}},
       onFirstEnter=[{'checkpoint': 'inner_d25_log'}, {'dayHandoff26': True}, {'dialogue': 'inner_d25_08_log'},
                     {'title': {'persist': True, 'prompt': False, 'fade': True, 'kicker': 'End of this build', 'text': 'DAY 25', 'sub': 'Day 26 is not part of this build.', 'i18n': ['scenes', 'inner_d25_log', 'end']}}])
 

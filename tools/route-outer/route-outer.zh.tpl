@@ -38,7 +38,7 @@ window.VOYAGE_I18N = { zh: {
     outer_d25_evening_bridge: { day: '第 25 天', place: '驾驶台', time: '傍晚',
       hotspots: { outer_jonas_talk: 'Jonas', outer_night_log: '写夜班航行日志', outer_stairs_mess_eve: '楼梯 · 下到餐厅' } },
     outer_d25_log: { day: '第 25 天', place: '驾驶台', time: '傍晚',
-      end: { kicker: '这个版本到此为止', text: '第 25 天', sub: '第 26 天还不在这个版本里。航程继续向北。' } }
+      end: { kicker: '当前版本到此结束', text: '第 25 天', sub: '第 26 天尚未纳入当前版本，航程继续向北。' } }
   },
   notes: {
 /*NOTES*/
