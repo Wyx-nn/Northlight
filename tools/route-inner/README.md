@@ -100,9 +100,17 @@ per-actor deck outcomes and ledger sync; 25-O2 eligibility; the sixth candidate;
 ## Presentation for learners without maritime knowledge (recorded 2026-12-07; partly implemented 2026-12-08)
 
 Implemented with editorial V2: the plan summary and the Day 25 log summaries (`inner_val_*`) say what the plan does
-and what stays open. Still NOT implemented: moving the verified inputs and projections out of the results into the
-water record, and the Gull Cut status lead line. The first needs a shared change (records do not fill live values;
-only the results page's `when` line does) and both reorder approved package beats, so they wait for the owner.
+and what stays open.
+
+DEC-ED-01 (owner decision 2026-12-08), freshwater: the SS-D25-05 results open the water part with one line in plain
+words (`inner_d25_water_lead`, text `{{waterConclusion}}` from `inner_val_water_lead_two / _wider / _normal`, chosen
+by dayflow from the plans the verification found feasible): why the plan needs adjusting, what is adjusted, what stays
+to do. The verified inputs and projections (NL_SS_D25_05_011 / _034) are no longer said there; they are the body of
+the freshwater verification sheet (`inner_d25_water_note`, EV_SS_D25_WATER_PLAN), one item per row, filled from the
+Campaign State when the record is shown (engine notes and the Journal now fill `{{…}}` in a record's text,
+read-only). The record exists only after a verification with a passage forecast, so a voyage without one shows no
+figures; “no feasible plan” keeps its own line (NL_SS_D25_05_033) and gets no lead. One feasible plan is confirmed
+(confirm / leave), two keep both choices. Water rules, thresholds and settlement are unchanged.
 
 
 Audience: undergraduate business students. Simplify the domain, keep the decision. These changes need implementation and

@@ -383,7 +383,7 @@
      Nothing is stored here: after a restore the same state gives the same records, each once.
      Texts: the route's prompts ending in `_jr_<key>` and its notes that name an `evidence` id. */
   const PJ = key => { const want = '_jr_' + String(key).toLowerCase().replace(/-/g, '_'), k = routeKey(Object.keys(V.content.prompts || {}).filter(x => x.endsWith(want))); return k ? P(k) : ''; };
-  const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; return Object.assign({ id }, N[id], z); };
+  const noteOf = ev => { const N = V.content.notes || {}, id = Object.keys(N).find(k => N[k] && N[k].evidence === ev); if (!id) return null; const z = (zh() && V.i18n.zh && V.i18n.zh.notes && V.i18n.zh.notes[id]) || {}; const o = Object.assign({ id }, N[id], z); o.heading = fillLive(o.heading); o.text = fillLive(o.text); return o; };
   const JCAT = { HOLD2: 'cargo', SEA_CHEST: 'eng', 'O24-ETA': 'route', 'D24-SWELL': 'weather', 'O25-RECV': 'route' };
   const names = list => (list || []).map(crewName).join(zh() ? '、' : ', ');
   /* A report's illustration: the route's art file may bind a picture to a result by what the result IS
@@ -540,6 +540,10 @@
   Wv.deferredArrivalReserve = () => { const p = plan(); return litres(p ? p.wider : null); };
   Wv.arrivalReserveTarget = () => litres(K.INNER.water.reserve_l);
   Wv.waterSinglePlanSummary = () => { const p = plan(); if (!p || p.feasible.length !== 1) return PV('na'); const m = p.feasible[0]; return PV('water_plan_' + m.toLowerCase(), { l: m === 'NORMAL' ? p.normal : p.wider }); };
+  // [DEC-ED-01] the conclusion of a freshwater verification in plain words, by the plans it found feasible (the route's
+  // `_val_water_lead_*`); nothing before a verification with a passage forecast, nothing for “no feasible plan” (said by its own line)
+  Wv.waterConclusion = () => { const p = plan(); if (!p || !p.forecast || !(p.feasible || []).length) return ''; const f = p.feasible;
+    return PV('water_lead_' + (f.length === 2 ? 'two' : f[0] === 'NORMAL' ? 'normal' : 'wider')); };
   Wv.deckActor = () => { const D = coreNow('DECK_TIDY'), s = D ? D.stages.filter(x => x.state === 'DONE').pop() : null; return s ? crewName(s.performers[0]) : ''; };
   Wv.queuedCoreName = () => { const a = K.active(); return a ? ['HOLD2', 'SEA_CHEST'].filter(id => a.cores[id] && a.cores[id].resolved === false && a.cores[id].mandatory_day <= a.voyage.day).map(id => PV('core_' + id.toLowerCase())).join(zh() ? '、' : ', ') : ''; };
   Wv.overdueSingleCoreName = () => { const a = K.active(), L = a ? T.lockState(a) : null; return L && L.state === 'LOCKED_SINGLE' ? PV('core_' + L.due[0].toLowerCase()) : ''; };

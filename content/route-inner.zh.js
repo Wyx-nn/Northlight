@@ -37,7 +37,7 @@ window.VOYAGE_I18N = { zh: {
   notes: {
     inner_d24_jonas_note: { title: 'Jonas 的夜班报告', heading: '驾驶台 · 夜间值班 · Jonas · 第 24 天 07:45 报告', text: '观察到\n报告前几分钟还能看见远处那道坡，转过弯后被岬角挡住。此处情况与半小时前大致相同。主机整夜运转平稳。\n\n未知\n岬角后方的情况：要等船头探过去才看得到。' },
     inner_d24_shore_note: { title: '岸线与能见度记录', heading: '驾驶台 · 第 24 天 · 15:30', text: '观察到\n窗外的近岸礁石依然清晰，远处那道原本能望见的山脊地标却不知什么时候隐没了。\n\n未确认\n未能对应船位的观察单独列出；进水道前需要重新核查。' },
-    inner_d25_water_note: { title: '淡水核对表', heading: '厨房水舱 · 第 25 天 · 16:00', text: '已核实\n16:00 水舱读数、近期消耗与航程预测已相互核对；实测值与推算值分栏记录。\n\n尚未完成\n运行方案须由船长确认后才算签认。' },
+    inner_d25_water_note: { title: '淡水核对表', heading: '厨房水舱 · 第 25 天 · 16:00', text: '已核实\n16:00 水舱读数、近期消耗与航程预测已相互核对。\n已确认可用储量：{{waterConfirmedReserve}}\n已核对近期消耗：{{waterRecentUsage}}\n剩余航程估算依据：{{waterPassageBasis}}\n需重新核对的触发条件：{{waterRecheckTriggers}}\n\n抵港预计（推算值，非实测）\n正常预计抵达余量：{{normalArrivalReserve}}\n延期清洗预计余量：{{deferredArrivalReserve}}\n储备目标：{{arrivalReserveTarget}}\n\n尚未完成\n运行方案须由船长确认后才算签认。' },
     inner_d25_radio_note: { title: '本地无线电记录', heading: '驾驶台 · 第 25 天 · 16:30', text: '收到\n07:10 · 北岸作业点：今天补给作业预计15:00结束，变更另报。\n\n船上地名簿\n旧棚屋＝北岸作业点' }
   },
   dialogues: {
@@ -301,13 +301,12 @@ window.VOYAGE_I18N = { zh: {
       { text: '今日未安排淡水储量与剩余航程核对，该项保持未完成状态（第 27 天到期）。' },
       { text: '桌上的记录仍缺关键核对项。你把已经查清的读数与缺口一并留存，暂不签发完整方案，明天继续补齐（第 27 天到期）。' },
       { text: '储量、用量和剩余航程已经核对，但当前没有满足储备目标的可行方案。记录预计缺口，留待后续处理。' },
+      { text: '{{waterConclusion}}' },
       { text: '你把实际储量读数与现有航程资料并排放开，逐项划去重复计算的部分。桌上已经摆出有依据的核对结果，只差把执行方案定下来。' },
       { text: '我把用途分开记了。那批备用周转箱的用途和清洗计划也核过，能不能延后看这张单子。' },
       { text: '水舱读数和用水记录核过了。实测值和航程估算分开写，免得混在一起。' },
       { text: '清洁这笔预算重复加了。我找到原单，已经改过，这张才是核对后的。' },
       { text: '她在旧稿上划了一道清晰的标记，没有把它塞到新稿下面假装没有发生。' },
-      { text: '已确认可用储量：{{waterConfirmedReserve}} | 已核对近期消耗：{{waterRecentUsage}} | 剩余航程估算依据：{{waterPassageBasis}} | 需重新核对的触发条件：{{waterRecheckTriggers}}' },
-      { text: '正常预计抵达余量：{{normalArrivalReserve}}｜延期清洗预计余量：{{deferredArrivalReserve}}｜储备目标：{{arrivalReserveTarget}}' },
       { text: '电台上说的是‘旧棚屋’。我对了船上的地方资料，就是北岸作业点。不是新地点。' },
       { text: '他在原称呼旁注上正式海图名，没有删掉广播里的原话。' },
       { text: '原通告到15:00；10:40收到的更新改到17:00。我留了原文，摘要按最新记录写。' },
@@ -484,6 +483,9 @@ window.VOYAGE_I18N = { zh: {
     inner_val_water_basis: '预计第 {day} 天 船时 {time} 抵达，自测量时起剩余航程 {h} 小时',
     inner_val_water_basis_none: '尚无航程预测（仍在待航）；不作推算',
     inner_val_water_triggers: '抵达推迟 6 小时及以上；同时刻缺口达 {short} 升；预计余量低于 {l} 升；或出现其他重大变化',
+    inner_val_water_lead_wider: '按当前航程预测，原用水计划抵港时的余量会低于储备目标。推迟备用周转箱清洗可以守住目标；必要用水照旧，清洗之后仍须完成。具体数字记在船长手记里的淡水核对表中。',
+    inner_val_water_lead_normal: '按当前航程预测，原用水计划抵港时可以守住储备目标。具体数字记在船长手记里的淡水核对表中。',
+    inner_val_water_lead_two: '按当前航程预测，两种安排抵港时都能守住储备目标：维持原用水计划，或推迟备用周转箱清洗以多留一些备用淡水，但清洗之后仍须完成。由你决定。具体数字记在船长手记里的淡水核对表中。',
     inner_val_water_plan_normal: '维持原用水计划（预计抵港余量 {l} 升）',
     inner_val_water_plan_wider_margin: '推迟备用周转箱清洗；必要用水照旧，清洗之后仍须完成（预计抵港余量 {l} 升）',
     inner_val_core_hold2: '2 号货舱',

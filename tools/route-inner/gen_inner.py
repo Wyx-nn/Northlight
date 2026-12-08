@@ -90,6 +90,14 @@ def O(oid, src, when=None, do=None, then=None, en=None, zh=None):
 def C(cid, *opts):
     return ({'id': cid, 'kind': 'required', 'choice': [o[0] for o in opts]}, {'choice': {o[0]['id']: o[1] for o in opts}})
 
+# A line that is not in the package: provisional wording around live values (text kept apart from logic: the words
+# are the route's `_val_` prompts, chosen by dayflow from the state). It carries an id instead of a string id.
+def N(lid, *cond, en, zh):
+    d = {'id': lid}
+    if cond: d['if'] = list(cond)
+    d['text'] = en
+    return (d, {'text': zh})
+
 DIA, DIA_ZH, NOTES, NOTES_ZH, PROMPTS, PROMPTS_ZH = {}, {}, {}, {}, {}, {}
 def D(name, *lines, comment=None):
     DIA[name] = ([comment], [l[0] for l in lines]); DIA_ZH[name] = [l[1] for l in lines]
@@ -301,10 +309,11 @@ D('inner_d25_05_results',
   # water
   L('NL_SS_D25_05_030', 'state:water=UNASSIGNED'), L('NL_SS_D25_05_022', 'state:water=ASSIGNED_DATA_INSUFFICIENT'),
   L('NL_SS_D25_05_033', 'state:water=VERIFIED_NO_FEASIBLE_PLAN'),
+  # [DEC-ED-01] the conclusion first, in plain words (why, what is adjusted, what stays to do); the verified figures
+  # (NL_SS_D25_05_011 / _034) are in the freshwater verification sheet (inner_d25_water_note), not said here
+  N('inner_d25_water_lead', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY', '!state:water=VERIFIED_NO_FEASIBLE_PLAN', en='{{waterConclusion}}', zh='{{waterConclusion}}'),
   *[L(s, 'state:res.FRESHWATER_PLAN=OPEN', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY', by('FRESHWATER_PLAN', w)) for s, w in (('NL_SS_D25_05_006', 'CAPTAIN'), ('NL_SS_D25_05_007', 'SAM'), ('NL_SS_D25_05_008', 'MAREK'), ('NL_SS_D25_05_009', 'CLAIRE'))],
   L('NL_SS_D25_05_010', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY', by('FRESHWATER_PLAN', 'CLAIRE')),
-  L('NL_SS_D25_05_011', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY'),
-  L('NL_SS_D25_05_034', 'state:did.FRESHWATER_PLAN.GATHER_AND_VERIFY'),
   # radio
   L('NL_SS_D25_05_023', 'state:res.COASTAL_RADIO=DONE', by('COASTAL_RADIO', 'SAM'), 'state:lradio.E25-ALIAS', 'state:lradio.E25-LOCAL-02'), L('NL_SS_D25_05_024', 'state:res.COASTAL_RADIO=DONE', by('COASTAL_RADIO', 'SAM'), 'state:lradio.E25-ALIAS', 'state:lradio.E25-LOCAL-02'),
   L('NL_SS_D25_05_025', 'state:res.COASTAL_RADIO=DONE', by('COASTAL_RADIO', 'CLAIRE'), 'state:lradio.E25-LOCAL-02'),
@@ -414,6 +423,13 @@ VAL = {
   'water_basis': ('forecast arrival Day {day} {time} ST, {h} h of passage remaining from the measurement', '预计第 {day} 天 船时 {time} 抵达，自测量时起剩余航程 {h} 小时'),
   'water_basis_none': ('no passage forecast yet (still holding); no projection is made', '尚无航程预测（仍在待航）；不作推算'),
   'water_triggers': ('arrival delayed 6 h or more; a shortfall of {short} L at the same checkpoint; projected reserve below {l} L; or any material change', '抵达推迟 6 小时及以上；同时刻缺口达 {short} 升；预计余量低于 {l} 升；或出现其他重大变化'),
+  # [DEC-ED-01] the conclusion of a verification, by its feasible plans (the figures are in the record)
+  'water_lead_wider': ('Under the current passage forecast, the original water plan would leave less than the reserve target at arrival. Postponing the spare-box cleaning keeps the target; essential use stays as planned, and the cleaning remains to be done. The crew’s figures are in the freshwater verification sheet in the Captain’s Journal.',
+                       '按当前航程预测，原用水计划抵港时的余量会低于储备目标。推迟备用周转箱清洗可以守住目标；必要用水照旧，清洗之后仍须完成。具体数字记在船长手记里的淡水核对表中。'),
+  'water_lead_normal': ('Under the current passage forecast, the original water plan keeps the reserve target at arrival. The crew’s figures are in the freshwater verification sheet in the Captain’s Journal.',
+                        '按当前航程预测，原用水计划抵港时可以守住储备目标。具体数字记在船长手记里的淡水核对表中。'),
+  'water_lead_two': ('Under the current passage forecast, both plans keep the reserve target at arrival: keeping the original water plan, or postponing the spare-box cleaning to keep more water in reserve, which leaves the cleaning to be done. The choice is yours. The crew’s figures are in the freshwater verification sheet in the Captain’s Journal.',
+                     '按当前航程预测，两种安排抵港时都能守住储备目标：维持原用水计划，或推迟备用周转箱清洗以多留一些备用淡水，但清洗之后仍须完成。由你决定。具体数字记在船长手记里的淡水核对表中。'),
   'water_plan_normal': ('keep the original water plan ({l} L projected at arrival)', '维持原用水计划（预计抵港余量 {l} 升）'),
   'water_plan_wider_margin': ('postpone the spare-box cleaning; essential use stays as planned and the cleaning remains to be done ({l} L projected at arrival)', '推迟备用周转箱清洗；必要用水照旧，清洗之后仍须完成（预计抵港余量 {l} 升）'),
   'core_hold2': ('Hold 2', '2 号货舱'), 'core_sea_chest': ('The sea-chest', '海底门'),
@@ -444,6 +460,7 @@ P('inner_photo_inner_photo_ss_d25_channel_mist', 'NL_SS_D25_02_008')
 
 # ═════════════ NOTES (filed records) ═════════════
 RADIO = {r['id']: r for r in CFG['localRadio']['records']}
+rows = lambda t: '\n'.join(x.strip() for x in re.split(r'\s*[|｜]\s*', t) if x.strip())   # a package status line, one item per row
 NOTES['inner_d24_jonas_note'] = {'style': 'log', 'evidence': 'EV_SS_D24_JONAS_WATCH', 'title': 'Jonas’s night watch report', 'heading': 'Wheelhouse · night watch · Jonas · reported Day 24, 07:45',
   # [DEC-ED-03, 2026-12-08] a watch summary, not his words again: only what NL_SS_D24_02_001 / _003 say (the far slope
   # hidden by the headland after the bend, conditions here as half an hour before, the engine steady all night; what
@@ -455,9 +472,13 @@ NOTES['inner_d24_shore_note'] = {'style': 'log', 'evidence': 'EV_SS_D24_SHORELIN
   'text': 'OBSERVED\n' + text('NL_SS_D24_06_013')[0] + '\n\nUNRESOLVED\nObservations not matched to a position stay separate; a fresh check is needed at the channel.'}
 NOTES_ZH['inner_d24_shore_note'] = {'title': '岸线与能见度记录', 'heading': '驾驶台 · 第 24 天 · 15:30', 'text': '观察到\n' + text('NL_SS_D24_06_013')[1] + '\n\n未确认\n未能对应船位的观察单独列出；进水道前需要重新核查。'}
 NOTES['inner_d25_water_note'] = {'style': 'log', 'evidence': 'EV_SS_D25_WATER_PLAN', 'title': 'Freshwater verification sheet', 'heading': 'Galley tanks · Day 25 · 16:00',
-  'text': 'VERIFIED\nThe 16:00 tank reading, recent consumption and the passage forecast were checked against each other. Measured values and projections are kept in separate columns.\n\nNOT YET\nThe operating plan is signed only when the Captain confirms it.'}
+  # [DEC-ED-01] the verified figures on demand: the package's own lines NL_SS_D25_05_011 (inputs) and _034
+  # (projections), one item per row; their {{values}} are filled from the Campaign State when the record is shown
+  # (engine Note / dayflow Journal). The record is filed only by a verification that had a passage forecast.
+  'text': 'VERIFIED\nThe 16:00 tank reading, recent consumption and the passage forecast were checked against each other.\n' + rows(text('NL_SS_D25_05_011')[0])
+          + '\n\nPROJECTED AT ARRIVAL (ESTIMATES, NOT MEASUREMENTS)\n' + rows(text('NL_SS_D25_05_034')[0]) + '\n\nNOT YET\nThe operating plan is signed only when the Captain confirms it.'}
 NOTES_ZH['inner_d25_water_note'] = {'title': '淡水核对表', 'heading': '厨房水舱 · 第 25 天 · 16:00',
-  'text': '已核实\n16:00 水舱读数、近期消耗与航程预测已相互核对；实测值与推算值分栏记录。\n\n尚未完成\n运行方案须由船长确认后才算签认。'}
+  'text': '已核实\n16:00 水舱读数、近期消耗与航程预测已相互核对。\n' + rows(text('NL_SS_D25_05_011')[1]) + '\n\n抵港预计（推算值，非实测）\n' + rows(text('NL_SS_D25_05_034')[1]) + '\n\n尚未完成\n运行方案须由船长确认后才算签认。'}
 NOTES['inner_d25_radio_note'] = {'style': 'log', 'evidence': 'EV_SS_D25_RADIO_LOG', 'title': 'Local radio log', 'heading': 'Wheelhouse · Day 25 · 16:30',
   'text': 'RECEIVED\n07:10 · ' + RADIO['E25-LOCAL-01']['en'] + '\n\nONBOARD GAZETTEER\n' + RADIO['E25-ALIAS']['en']}
 NOTES_ZH['inner_d25_radio_note'] = {'title': '本地无线电记录', 'heading': '驾驶台 · 第 25 天 · 16:30',
