@@ -171,8 +171,11 @@ they show the preview end card. `tests/inner_route_play.py` plays the inner rout
   thing must be done.
 - English and Simplified Chinese stay in step. A change to one is a change to both.
 - A voiced line whose wording changes no longer matches its recording: comment out its `voice:` id until a new take
-  exists (the line is then silent), and list the clip for re-recording. Exception decided 11-20: NL-CLAIRE-006, NL-SAM-007
-  and NL-MAREK-013 keep playing their old take over the new wording until the new recordings arrive.
+  exists (the line is then silent), and list the clip for re-recording. (NL-CLAIRE-006, NL-SAM-007 and NL-MAREK-013 were
+  re-recorded for their new wording on 2026-12-08.)
+- Voiced lines: a line names its clip with `voice:` in the content, or is listed by its place (`dialogue#index`,
+  `dialogue#index.option.index`) in `VOYAGE_VOICE_LINES` of a recordings file (shared: `recordings.js`; a route only its
+  own dialogues). Spoken takes (`NL-…`) are downloaded at load and decoded when their dialogue starts (`audio.js`).
 - Desktop is the main target. The opening and the Journal were also made usable on phones; the tests do not cover
   phone layouts, so check by eye before changing them.
 

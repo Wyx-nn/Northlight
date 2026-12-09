@@ -415,9 +415,9 @@ window.VOYAGE_CONTENT = {
       { who: 'claire', do: [{ log: { type: 'briefing_topic', data: { topic: 'voyage' } } }],
         voice: 'NL-CLAIRE-005', text: 'Morning, Captain. We reach Point Meridian at six, and that’s where we choose our route.' },
       { who: 'claire', do: [{ log: { type: 'briefing_topic', data: { topic: 'priority' } } }],
-        /* wording changed 11-20; the old take still plays until the new one is in (Xi Hu's decision) */ voice: 'NL-CLAIRE-006', text: 'The open-sea route is faster, but it leaves us more exposed to heavy seas. Sherrard Sound is sheltered, but fog could slow us. And there’s more work than hands today.' },
+        /* re-recorded for the 11-20 wording (VOICEOVER, 2026-12-08) */ voice: 'NL-CLAIRE-006', text: 'The open-sea route is faster, but it leaves us more exposed to heavy seas. Sherrard Sound is sheltered, but fog could slow us. And there’s more work than hands today.' },
       { who: 'sam', do: [{ actor: { id: 'jonas', hide: true, exit: 'down' } }, { log: { type: 'briefing_topic', data: { topic: 'knock' } } }, { log: { type: 'briefing_topic', data: { topic: 'cargo' } } }],
-        /* wording changed 11-20; the old take still plays until the new one is in (Xi Hu's decision) */ voice: 'NL-SAM-007', text: 'Jonas heard knocking from somewhere forward, below deck, last night. I’d like Hold 2 checked.' },
+        /* re-recorded for the 11-20 wording (VOICEOVER, 2026-12-08) */ voice: 'NL-SAM-007', text: 'Jonas heard knocking from somewhere forward, below deck, last night. I’d like Hold 2 checked.' },
       { who: 'marek', do: [{ log: { type: 'briefing_topic', data: { topic: 'engine' } } }],
         voice: 'NL-MAREK-004', text: 'The seawater intake’s overdue, too. It’s on the work board.' }
     ],
@@ -588,7 +588,7 @@ window.VOYAGE_CONTENT = {
     /* ── DIALOGUE · 14:10 Marek on the phone, and the replies after the decision ───────────────────── */
     /* 14:00 · The single conditional revision: what moving Marek would cost, then the spoken confirmation. */
     mid_marek_cost: [
-      { who: 'marek', note: 'on the engine-room phone', /* wording changed 11-17; the old take plays again until the new one is in (Xi Hu's decision 11-20) */ voice: 'NL-MAREK-013', text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. If you take me off this now, the engine work stays half-done.' }
+      { who: 'marek', note: 'on the engine-room phone', /* re-recorded for the 11-17 wording (VOICEOVER, 2026-12-08) */ voice: 'NL-MAREK-013', text: 'I’ve cleaned the filter, but I haven’t checked the cooling flow yet. If you take me off this now, the engine work stays half-done.' }
     ],
     rev_moved: [
       { who: 'captain', text: 'Leave the engine work there, Marek. Sam needs your help securing the cargo.' },

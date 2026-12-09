@@ -115,14 +115,17 @@ with sync_playwright() as p:
         ck(f'{name}: its files name nothing of the other route (no d24_{other}, {other}_ id, route-{other} file or "{other}" view)', not re.search(rf"d24_{other}|\b{other}_[a-z0-9_]+|route-{other}|['\"]{other}['\"]|NL-{other.upper()}-", text), re.findall(rf"d24_{other}|\b{other}_[a-z0-9_]+|route-{other}|['\"]{other}['\"]", text)[:5])
         art = code(src(files[2])); reg = re.findall(r"register(RouteView|Scene)\(\s*['\"]([^'\"]+)['\"]", art)
         ck(f'{name}: its art file registers only its own view and scenes, and assigns nothing else to the shared art', bool(reg) and all((k == 'RouteView' and n == r) or (k == 'Scene' and re.fullmatch(rf'{r}_[a-z0-9_]+', n)) for k, n in reg) and not re.search(r'\.scenes\s*[\[.=]|A\.(fg|inspect|actor|hotspotOutlines)\b|VOYAGE_ART\s*=', art), reg)
-        rec = code(src(files[3])); rid = re.findall(r'^\s*"([^"]+)"\s*:\s*"([^"]+)"', rec, re.M)
+        rec = code(src(files[3])); rid = [(i, pth) for i, pth in re.findall(r'^\s*"([^"]+)"\s*:\s*"([^"]+)"', rec, re.M) if '#' not in i]   # `dialogue#index` keys are voiced lines, checked below
         ck(f'{name}: its recordings carry the route in their id and live under assets/audio/route-{r}/; none replaces a shared recording', all(re.match(rf'(NL-{r.upper()}-|amb_{r}_|sfx_{r}_|bgm_{r}_)', i) and pth.startswith(f'assets/audio/route-{r}/') for i, pth in rid) and 'VOYAGE_AUDIO_FILES =' not in rec.replace('window.VOYAGE_AUDIO_FILES = window.VOYAGE_AUDIO_FILES ||', ''), rid)
     ck('the two routes share no id', not any(ids['outer'][g] & ids['inner'][g] for g in ID_GROUPS))
     shared = {f: code(src(f)) for f in ['content/day23.js', 'content/day23.zh.js', 'content/prologue.js', 'content/prologue.zh.js', 'content/galley.js', 'content/galley.zh.js', 'content/meta.js']}
     ck('shared content files define no route scene, dialogue or note (no d24_outer / d24_inner / outer_ / inner_ id as a key)', not any(re.search(r"^\s*(d24_(outer|inner)|(outer|inner)_[a-z0-9_]+)\s*:", t, re.M) for t in shared.values()), [f for f, t in shared.items() if re.search(r"^\s*(d24_(outer|inner)|(outer|inner)_[a-z0-9_]+)\s*:", t, re.M)])
     art = code(src('src/art/art.js')); sv = art[art.index('function seaview(st)'):]; sv = sv[:sv.index('return svg(s);')]
     ck('the shared art file draws nothing route-specific in the sea view: it asks the registered route view and adds the shared rail', 'routeViews[route]' in sv and 'skyAndSea(' not in sv and 'polygon points="0,${H}' not in sv and 'registerRouteView' in art and 'registerScene' in art)
-    shared_rec = set(re.findall(r'^\s*"([^"]+)"\s*:', src('src/audio/recordings.js'), re.M))
+    shared_rec = set(i for i in re.findall(r'^\s*"([^"]+)"\s*:', src('src/audio/recordings.js'), re.M) if '#' not in i)   # not the voiced-line map
+    route_rec = {r: [i for i in re.findall(r'^\s*"([^"]+)"\s*:\s*"assets/', src(f'src/audio/route-{r}.recordings.js'), re.M)] for r in ('outer', 'inner')}
+    route_lines = {r: re.findall(r'^\s*"([^"]+#[^"]+)"\s*:\s*"([^"]+)"', src(f'src/audio/route-{r}.recordings.js'), re.M) for r in ('outer', 'inner')}
+    ck('a route voices only lines of its own dialogues, with its own recordings', all(re.match(rf'({r}_|d24_{r})', l) and c in route_rec[r] for r in route_lines for l, c in route_lines[r]) and all(route_lines.values()), {r: len(v) for r, v in route_lines.items()})
     ck('the shared recordings list holds no route recording', not any(re.match(r'(NL-(OUTER|INNER)-|(amb|sfx|bgm)_(outer|inner)_)', i) for i in shared_rec) and len(shared_rec) > 20)
     html = src('index.html'); order = [m for m in re.findall(r'<script src="([^"]+)"', html)]
     pos = lambda f: order.index(f)
@@ -145,7 +148,7 @@ with sync_playwright() as p:
     ck('the sea view is drawn per route by the route files: open water for outer, land on both sides for inner, the same ship and rail on both', g['art'][0] > 5000 and g['art'][1] > 5000 and g['art'][2:] == [True, True, False, True], g['art'])
     ck('a route view is registered once: a second registration for either route, an unknown route or a non-function is refused and the drawing stays as it was', g['again'] == [False, False, False, False, False], g['again'])
     ck('a route can add scenes of its own (outer_… / inner_…) but can never replace a shared scene or use a name without its route', g['refuse'] == [False, False, False, False, False, True] and g['accept'] == [True, False, True], [g['refuse'], g['accept']])
-    ck('route recordings are registered apart (none yet) and the shared list is intact; pack.js reports no id defined twice', g['routeAudio'] == {'outer': [], 'inner': []} and g['files'] == len(shared_rec) and not any('[pack]' in w or '[audio] route' in w for w in warns), [g['routeAudio'], g['files'], len(shared_rec), [w for w in warns if '[pack]' in w]])
+    ck('route recordings are registered apart and the shared list is intact; pack.js reports no id defined twice', g['routeAudio'] == route_rec and g['files'] == len(shared_rec) + len(route_rec['outer']) + len(route_rec['inner']) and not any('[pack]' in w or '[audio] route' in w for w in warns), [g['routeAudio'], g['files'], len(shared_rec), [w for w in warns if '[pack]' in w]])
     cx2.close(); cx.close(); br.close()
 
 # ── 2 · the branch rule ────────────────────────────────────────────────────────────────────────────────────────────

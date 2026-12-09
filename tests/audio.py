@@ -11,7 +11,9 @@ with sync_playwright() as p:
     br = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']); pg = br.new_page(viewport={'width': 1440, 'height': 900}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
     pg.goto((__import__('os').environ.get('NORTHLIGHT_URL') or 'http://127.0.0.1:8765/index.html') + '#en'); pg.wait_for_timeout(500); pg.evaluate("Voyage.state.onboarding['coach:off'] = true"); pg.click('#start button'); pg.wait_for_timeout(5000)
-    s = a(pg); nrec = pg.evaluate("Object.keys(window.VOYAGE_AUDIO_FILES).length"); ck(f'all {nrec} recordings listed in recordings.js decode in the browser', s['dec'] == nrec and nrec >= 44, s); ck('audio context running after Start', s['state'] == 'running', s)
+    s = a(pg); nrec = pg.evaluate("Object.keys(window.VOYAGE_AUDIO_FILES).length"); vk = pg.evaluate("Object.keys(window.VOYAGE_AUDIO_FILES).filter(k => /^NL-/.test(k)).length")
+    vdec = pg.evaluate("(async () => { let n = 0; for (const k of Object.keys(window.VOYAGE_AUDIO_FILES).filter(k => /^NL-/.test(k))) if (await VoyageAudio.decodeVoice(k)) n++; return n; })()")
+    ck(f'all {nrec} recordings listed in the registries download and decode in the browser (music, ambience, effects at load; the {vk} spoken takes on demand)', pg.evaluate("VoyageAudio.downloaded.length") == nrec and s['dec'] >= nrec - vk and vdec == vk and nrec >= 44, [s, vdec, vk]); ck('audio context running after Start', s['state'] == 'running', s)
     ck('Day 22 wheelhouse: wheelhouse ambience + main theme (both lowered under the spoken lines)', on(s) == {'amb_wheelhouse', 'bgm_main'} and s['track'] == 'bgm_main' and s['lv']['amb_wheelhouse'] > 0.2 and s['lv']['bgm_main'] > 0.05, s)
     pg.click('#scene-motion [data-id="logbook"]'); pg.wait_for_timeout(1500)
     ck('logbook page turn uses the recording', pg.evaluate("Voyage.log.events.filter(e => e.type === 'sfx' && e.name === 'page').slice(-1)[0].file") is True)
