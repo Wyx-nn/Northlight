@@ -8,7 +8,8 @@ with sync_playwright() as p:
     br = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required']); pg = br.new_page(viewport={'width': 1440, 'height': 900}); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_' not in m.text else None)
     pg.goto((__import__('os').environ.get('NORTHLIGHT_URL') or 'http://127.0.0.1:8765/index.html') + '#en'); pg.wait_for_timeout(500)
-    pg.click('#start button'); pg.wait_for_timeout(2500); ck('every recording listed in recordings.js decoded', pg.evaluate("VoyageAudio.decoded.length === Object.keys(window.VOYAGE_AUDIO_FILES).length"), pg.evaluate("VoyageAudio.decoded.length"))
+    pg.click('#start button'); pg.wait_for_timeout(2500); ck('every recording downloaded; music, ambience and effects decoded (spoken takes are decoded when their dialogue starts)', pg.evaluate("(() => { const all = Object.keys(window.VOYAGE_AUDIO_FILES), d = VoyageAudio.decoded; return VoyageAudio.downloaded.length === all.length && all.filter(k => !/^NL-/.test(k)).every(k => d.includes(k)); })()"), pg.evaluate("[VoyageAudio.downloaded.length, VoyageAudio.decoded.length]"))
+    ck('every voiced line named in the registries is attached to its dialogue line', pg.evaluate("Object.keys(VOYAGE_VOICE_LINES).length") >= 170 and not [m for m in errs if 'voiced line not found' in m or 'ignored' in m], errs)
     t0 = pg.evaluate("Voyage.log.now()")
     for _ in range(400):
         if len(pg.evaluate("Voyage.log.events.filter(e => e.type === 'dialogue_end' && e.dialogue === 'opening')")): break

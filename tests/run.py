@@ -104,6 +104,8 @@ SUITES = {
                               [''], True, True),   # '' = runs whatever changed
     'voice':                 ('Recorded lines: decoding, order, subtitles wait for the recording',
                               ['src/audio/', 'assets/audio/voice', 'content/', 'src/core/engine'], False, True),
+    'voiceover':             ('Recorded audio in real voyages: both routes to the Day 25 end card with sound on; VOICEOVER takes, Gull Cut and engine-room beds, shutter, VHF, Debrief and ending music',
+                              ['src/audio/', 'assets/audio/', 'content/', 'src/core/engine'], False, True),
 }
 EVERYTHING = ['index.html', 'content/pack.js', 'content/meta.js', 'tests/_helpers.py', 'tests/_exec.py', 'tests/run.py']
 

@@ -44,5 +44,60 @@ window.VOYAGE_AUDIO_FILES = {
   "NL-SAM-005": "assets/audio/voice/sam/NL-SAM-005.mp3",
   "NL-MAREK-013": "assets/audio/voice/marek/NL-MAREK-013.mp3",
   "NL-MAREK-021": "assets/audio/voice/marek/NL-MAREK-021.mp3",
-  "NL-MAREK-003": "assets/audio/voice/marek/NL-MAREK-003.mp3"
+  "NL-MAREK-003": "assets/audio/voice/marek/NL-MAREK-003.mp3",
+  // [2026-12-08] third batch: Debrief / ending music, the shared camera, the VHF, the engine room, Gull Cut
+  "bgm_reflection": "assets/audio/music/bgm_reflection.mp3",
+  "bgm_ending_smooth": "assets/audio/music/bgm_ending_smooth.mp3",
+  "bgm_ending_cost": "assets/audio/music/bgm_ending_cost.mp3",
+  "bgm_ending_troubled": "assets/audio/music/bgm_ending_troubled.mp3",
+  "sfx_camera_shutter": "assets/audio/sfx/sfx_camera_shutter.mp3",
+  "sfx_radio_vhf": "assets/audio/sfx/sfx_radio_vhf.mp3",
+  "amb_engine_room": "assets/audio/ambience/amb_engine_room.mp3",
+  "amb_channel_fog": "assets/audio/ambience/amb_channel_fog.mp3",
+  // [2026-12-08] VOICEOVER batch 1: Day 23, crew life, Jonas
+  "NL-JONAS-001": "assets/audio/voice/jonas/NL-JONAS-001.mp3",
+  "NL-SAM-035": "assets/audio/voice/sam/NL-SAM-035.mp3",
+  "NL-SAM-037": "assets/audio/voice/sam/NL-SAM-037.mp3",
+  "NL-CLAIRE-027": "assets/audio/voice/claire/NL-CLAIRE-027.mp3",
+  "NL-CLAIRE-028": "assets/audio/voice/claire/NL-CLAIRE-028.mp3",
+  "NL-CLAIRE-029": "assets/audio/voice/claire/NL-CLAIRE-029.mp3",
+  "NL-CLAIRE-031": "assets/audio/voice/claire/NL-CLAIRE-031.mp3",
+  "NL-CLAIRE-039": "assets/audio/voice/claire/NL-CLAIRE-039.mp3",
+  "NL-MAREK-043": "assets/audio/voice/marek/NL-MAREK-043.mp3",
+  "NL-MAREK-044": "assets/audio/voice/marek/NL-MAREK-044.mp3",
+  "NL-MAREK-045": "assets/audio/voice/marek/NL-MAREK-045.mp3",
+  "NL-MAREK-046": "assets/audio/voice/marek/NL-MAREK-046.mp3",
+  "NL-MAREK-047": "assets/audio/voice/marek/NL-MAREK-047.mp3",
+  "NL-MAREK-048": "assets/audio/voice/marek/NL-MAREK-048.mp3",
+  "NL-SAM-040": "assets/audio/voice/sam/NL-SAM-040.mp3",
+  "NL-SAM-041": "assets/audio/voice/sam/NL-SAM-041.mp3",
+  "NL-SAM-051": "assets/audio/voice/sam/NL-SAM-051.mp3",
+  "NL-SAM-055": "assets/audio/voice/sam/NL-SAM-055.mp3",
+  "NL-SAM-056": "assets/audio/voice/sam/NL-SAM-056.mp3",
+  "NL-SAM-060": "assets/audio/voice/sam/NL-SAM-060.mp3"
 };
+/* Which dialogue line speaks which recording, by the line's place in its dialogue: `dialogue#index`, and for a line inside a
+   choice `dialogue#index.option.index` (the ids of the catalogue and of review/voiceover). audio.js sets `voice` on these lines.
+   A line that already names its own `voice` in the content keeps it. */
+window.VOYAGE_VOICE_LINES = Object.assign(window.VOYAGE_VOICE_LINES || {}, {
+  "watch_change#0": "NL-JONAS-001",
+  "ask_sam#0.camera.0": "NL-SAM-035",
+  "ask_sam#0.camera.2": "NL-SAM-037",
+  "ask_claire#0.weather.0": "NL-CLAIRE-027",
+  "ask_claire#0.fax.0": "NL-CLAIRE-028",
+  "ask_claire#0.fax.1": "NL-CLAIRE-029",
+  "wx_full#0": "NL-CLAIRE-031",
+  "wx_none#0": "NL-CLAIRE-039",
+  "end_extra_done#1": "NL-MAREK-043",
+  "end_sc_done#1": "NL-MAREK-044",
+  "end_sc_interrupted#1": "NL-MAREK-045",
+  "end_sc_none#1": "NL-MAREK-046",
+  "route_engine_done#0": "NL-MAREK-047",
+  "route_engine_open#0": "NL-MAREK-048",
+  "mid_hold2_slack#2": "NL-SAM-040",
+  "d23_h2_chalk#0": "NL-SAM-041",
+  "rev_kept#1": "NL-SAM-051",
+  "route_cargo_unsecured#0": "NL-SAM-055",
+  "route_cargo_resecured#0": "NL-SAM-056",
+  "route_cargo_unknown#0": "NL-SAM-060"
+});

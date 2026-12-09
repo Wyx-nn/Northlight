@@ -17,15 +17,22 @@
     // second batch: the door and the ladder peak at 0 dB in the files, so they are turned well down and low-passed (SOFT)
     sfx_door_steel: 0.2, sfx_ladder: 0.2, sfx_hull_creak_soft: 2.4, sfx_coffee_pour: 1.8, sfx_cup_clink: 0.28,
     amb_wheelhouse: 0.55, amb_hold: 0.22, amb_mess: 2.4, amb_sherrard: 2.2, amb_foredeck: 0.9, amb_ocean_waves: 1.35,
-    bgm_main: 0.23, bgm_decision: 0.24 };
+    bgm_main: 0.23, bgm_decision: 0.24,
+    // [2026-12-08] third batch, matched by measured loudness to the beds and music they sit beside: the channel fog to
+    // amb_sherrard (-29 dBFS as played), the engine room to amb_hold (-27), the reflection and ending cues to bgm_main (-31)
+    amb_channel_fog: 4.8, amb_engine_room: 1.3, bgm_reflection: 0.22, bgm_ending_smooth: 0.21, bgm_ending_cost: 0.23, bgm_ending_troubled: 0.35,
+    sfx_camera_shutter: 1.2, sfx_radio_vhf: 0.7 };
   const SOFT = { sfx_door_steel: 3200, sfx_ladder: 3600 };   // low-pass corner in Hz: takes the hard edge off
   const SPEECH_MUSIC_GAIN = 0.34, TEXT_MUSIC_GAIN = 0.58;
   const SPEECH_WAVE_GAIN = 0.30, SPEECH_AMBIENCE_GAIN = 0.62;
   const SPEECH_SONAR_GAIN = 0.15;
   const SFX = { page: 'sfx_page', stamp: 'sfx_stamp', creak: 'sfx_creak', bell: 'sfx_bell' };
-  const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves'];
-  const LOOPS = [...AMBIENCE, 'bgm_main', 'bgm_decision'];
-  const buf = {}, ch = {}, speaking = new Set();
+  const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves', 'amb_channel_fog', 'amb_engine_room'];
+  const MUSIC = ['bgm_main', 'bgm_decision', 'bgm_reflection', 'bgm_ending_smooth', 'bgm_ending_cost', 'bgm_ending_troubled'];
+  const LOOPS = [...AMBIENCE, ...MUSIC];
+  // The Day 28 ending previews (src/ui/ending-preview.js) by view: one melody, three treatments.
+  const ENDING_CUE = { a: 'bgm_ending_smooth', b: 'bgm_ending_cost', c: 'bgm_ending_troubled' };
+  const buf = {}, raw = {}, ch = {}, speaking = new Set(), speakingKeys = new Set();
   let ctx = null, out = null, decoding = false, track = null, sonar = null;
   const PHONE = { 'NL-MAREK-013': true };
   // Spoken replies when a crew member is put on a task (the quote already shown on the task card). Never blocks planning.
@@ -38,15 +45,63 @@
   const downloads = Object.entries(files).map(([key, url]) => {
     const data = fetch(url)
       .then(response => response.ok ? response.arrayBuffer() : null)
+      .then(bytes => { if (bytes) raw[key] = bytes; return bytes; })
       .catch(() => null);
     return [key, data];
   });
+  // [2026-12-08] Spoken lines (NL-…) are decoded when they are about to be needed, not all at page load: about 170 takes
+  // decoded at once would hold a few hundred MB of samples. A dialogue's takes are decoded when it starts; a take asked for
+  // before it is decoded still plays, a few ms late, and its length is read from the MP3 frames so the subtitle waits for it.
+  const isVoice = key => /^NL-/.test(key);
+  const VOICE_KEEP = 48, vOrder = [], vPending = {};
+  function decodeVoice(key) {
+    if (buf[key]) return Promise.resolve(buf[key]);
+    if (vPending[key]) return vPending[key];
+    if (!ready() || !raw[key]) return Promise.resolve(null);
+    return (vPending[key] = ctx.decodeAudioData(raw[key].slice(0)).then(b => {
+      buf[key] = b; vOrder.push(key);
+      while (vOrder.length > VOICE_KEEP) { const old = vOrder.shift(); if (!speakingKeys.has(old)) delete buf[old]; }
+      return b;
+    }).catch(() => null).finally(() => { delete vPending[key]; }));
+  }
+  // Length of an MP3 (MPEG-1/2 layer III) from its frame headers, in ms.
+  function mp3Ms(bytes) {
+    const b = new Uint8Array(bytes), BR = [[0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]];
+    const SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+    let i = 0, s = 0;
+    if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) i = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127));
+    while (i + 4 < b.length) {
+      if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) { i++; continue; }
+      const ver = (b[i + 1] >> 3) & 3, br = BR[ver === 3 ? 1 : 0][b[i + 2] >> 4], sr = (SR[ver] || [])[(b[i + 2] >> 2) & 3];
+      if (!br || !sr) { i++; continue; }
+      const spf = ver === 3 ? 1152 : 576; s += spf / sr;
+      i += Math.floor((spf / 8) * br * 1000 / sr) + ((b[i + 2] >> 1) & 1);
+    }
+    return Math.round(s * 1000);
+  }
+  // Voiced lines named in the recording registries (VOYAGE_VOICE_LINES: `dialogue#index`, `dialogue#index.option.index`).
+  (function attach() {
+    const L = window.VOYAGE_VOICE_LINES || {}, D = (V.content && V.content.dialogues) || {};
+    Object.keys(L).forEach(id => {
+      const [did, path] = id.split('#'); let lines = D[did], ln = null;
+      const parts = String(path).split('.');
+      for (let j = 0; j < parts.length; j++) {
+        if (j % 2 === 0) ln = lines ? lines[+parts[j]] : null;
+        else { const o = ln && Array.isArray(ln.choice) && ln.choice.find(x => x.id === parts[j]); lines = o && o.then; ln = null; }
+      }
+      if (!ln || ln.choice || !files[L[id]]) { console.warn('[audio] voiced line not found:', id); return; }
+      if (!ln.voice) ln.voice = L[id];
+    });
+  })();
+  const voiceKeys = lines => { const k = []; (lines || []).forEach(ln => { if (!ln) return; if (ln.voice) k.push(ln.voice);
+    if (Array.isArray(ln.choice)) ln.choice.forEach(o => k.push(...voiceKeys(o.then))); }); return k; };
   function ready() {
     const A = V.audio && V.audio(); if (!A) return false;
     if (!ctx) { ctx = A.ctx; out = A.out; }
     if (!decoding) {
       decoding = true;
       for (const [key, data] of downloads) {
+        if (isVoice(key)) continue;
         data.then(async bytes => {
           if (bytes) buf[key] = await ctx.decodeAudioData(bytes);
         }).catch(() => { /* keep the existing sound fallback */ });
@@ -79,14 +134,27 @@
   function want() {
     const st = V.state, sc = V.content.scenes[st.scene] || {}, art = sc.art, b = document.getElementById('cb'), mode = shown(b) ? b.dataset.mode : null;
     const live = st.started && !st.ended;
-    const w = { amb_wheelhouse: 0, amb_hold: 0, amb_mess: 0, amb_sherrard: 0, amb_foredeck: 0, amb_ocean_waves: 0, bgm_main: 0, bgm_decision: 0 };
+    const w = Object.fromEntries(LOOPS.map(k => [k, 0]));
+    // The Debrief and the ending previews cover the whole page: no ship beds, only their own music.
+    const EP = window.VoyageEndingPreview, DB = window.VoyageDebrief;
+    if ((EP && EP.isOpen()) || (DB && DB.isOpen())) {
+      const cue = EP && EP.isOpen() ? ENDING_CUE[EP.view()] : null;
+      w[cue || 'bgm_reflection'] = 1;
+      return w;
+    }
     // Day 24 keeps its route ambience after the run ends.
-    const inner = art === 'seaview' && (sc.artState || {}).route === 'inner', outer = art === 'seaview' && !inner;
+    // [2026-12-08] Sherrard Sound's own views: Cape Wren takes the inner-channel ambience of the route's sea view, Gull Cut
+    // its own channel-in-fog bed, the engine room the recorded engine room.
+    const inner = (art === 'seaview' && (sc.artState || {}).route === 'inner') || art === 'inner_gull' || art === 'inner_cape', outer = art === 'seaview' && !inner;
     const onDeck = live && art === 'vista';
-    if (st.started && inner) {
+    if (st.started && art === 'inner_gull') {   // Gull Cut: idling in the narrow channel, the recorded channel-in-fog bed
+      w.amb_channel_fog = 1;
+      w.amb_ocean_waves = 0.25;
+    } else if (st.started && inner) {
       w.amb_sherrard = 1;
       w.amb_ocean_waves = 0.4;
     }
+    if (st.started && art === 'inner_engine') w.amb_engine_room = 1;   // Days 24–25 run after Day 23 'ended': not under `live`
     if ((st.started && outer) || onDeck) {
       w.amb_ocean_waves = outer ? 1 : 0.85;
       // Keep the original deck bed at full strength if the new loop fails to load.
@@ -103,8 +171,7 @@
       for (const key of AMBIENCE) w[key] *= key === 'amb_ocean_waves' ? SPEECH_WAVE_GAIN : SPEECH_AMBIENCE_GAIN;
     }
     const music = speaking.size ? SPEECH_MUSIC_GAIN : dialogueOpen() ? TEXT_MUSIC_GAIN : 1;
-    w.bgm_main *= music;
-    w.bgm_decision *= music;
+    for (const key of MUSIC) w[key] *= music;
     return w;
   }
   function applyMix() {
@@ -162,7 +229,7 @@
     const place = w.amb_mess ? 'mess' : (w.amb_foredeck || w.amb_hold) ? 'hull' : null;
     if (place !== spot.place) { spot.place = place; spot.at = ctx.currentTime + 12 + Math.random() * 18; }
     else if (place && quiet && ctx.currentTime > spot.at) { shot(place === 'mess' ? 'sfx_cup_clink' : 'sfx_hull_creak_soft', { rate: 0.94 + Math.random() * 0.12, gain: 0.7 + Math.random() * 0.3 }); spot.at = ctx.currentTime + 24 + Math.random() * 30; }
-    const now = w.bgm_decision ? 'bgm_decision' : w.bgm_main ? 'bgm_main' : null;
+    const now = w.bgm_decision ? 'bgm_decision' : w.bgm_main ? 'bgm_main' : MUSIC.find(k => w[k]) || null;
     if (now !== track) { track = now; V.log.log('music', { track }); }
   }
   setInterval(tick, 300);
@@ -177,7 +244,13 @@
   }
   if (window.VoyageSfx) window.VoyageSfx.play = play;
   V.registerAction('sfx', (name, a) => { const p = play(name); return a && a.wait === false ? undefined : p; });
+  let radioAt = 0;
+  const radio = () => { if (ctx && ctx.currentTime - radioAt < 4) return; radioAt = ctx ? ctx.currentTime : 0; if (shot('sfx_radio_vhf')) V.log.log('sfx', { name: 'radio_vhf', played: true, file: true }); };
   V.onEvent(e => {
+    // [2026-12-08] the shared camera (a photograph actually taken), the VHF (the Day 25 11:30 call; local broadcasts heard)
+    if (e.type === 'photo_captured' && shot('sfx_camera_shutter')) V.log.log('sfx', { name: 'camera_shutter', played: true, file: true });
+    if ((e.type === 'dialogue_start' && e.dialogue === 'outer_d25_04_call') || e.type === 'day_local_radio') radio();
+    if (e.type === 'dialogue_start' || e.type === 'ambient_start') voiceKeys(V.content.dialogues[e.dialogue] || []).forEach(decodeVoice);
     if (bark && (e.type === 'run_turn' || e.type === 'chart_close')) { bark.pause(); bark = null; }
     if (e.type === 'assign' || e.type === 'tutorial_assign') { shot('sfx_card_place');
       const k = e.type === 'assign' ? BARK[e.crew + '>' + e.task] : null;
@@ -192,22 +265,29 @@
   });
   // Spoken lines (keys like NL-SAM-001). Returns a handle the engine's Voice can stop, or null if that line has no recording yet.
   function voice(key) {
-    if (!ready() || !buf[key]) return null;
-    const s = ctx.createBufferSource(), g = ctx.createGain(), who = (/^NL-([A-Z]+)-/.exec(key) || [])[1];
-    s.buffer = buf[key]; g.gain.value = (VOICE_LEVEL[who] || 0.85) * (PHONE[key] ? 1.1 : 1);
+    if (!ready()) return null;
+    if (!buf[key]) {   // not decoded yet: start it now and play it when it is ready (unless stopped first)
+      if (!raw[key]) return null;
+      let inner = null;
+      const h = { ms: mp3Ms(raw[key]) + 350, paused: false, pause() { h.paused = true; if (inner) inner.pause(); }, play() { return null; } };
+      decodeVoice(key).then(b => { if (b && !h.paused && V.settings.sound) inner = voice(key); });
+      return h;
+    }
+    const s = ctx.createBufferSource(), g = ctx.createGain(), who = (/^NL-(?:OUTER-|INNER-)?([A-Z]+)-/.exec(key) || [])[1];
+    s.buffer = buf[key]; speakingKeys.add(key); g.gain.value = (VOICE_LEVEL[who] || 0.85) * (PHONE[key] ? 1.1 : 1);
     if (PHONE[key]) {   // spoken over the engine-room phone: narrow band, as a telephone carries it
       const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 380; lp.type = 'lowpass'; lp.frequency.value = 2900;
       s.connect(hp); hp.connect(lp); lp.connect(g);
     } else s.connect(g);
     g.connect(out); s.start(ctx.currentTime + 0.03);
     speaking.add(s);
-    s.onended = () => { speaking.delete(s); applyMix(); };
+    s.onended = () => { speaking.delete(s); speakingKeys.delete(key); applyMix(); };
     applyMix();
     const h = { ms: Math.round(buf[key].duration * 1000) + 350, paused: false,
       pause() { if (h.paused) return; h.paused = true; try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); s.stop(ctx.currentTime + 0.15); } catch (_) { /* ended */ } },
       play() { return null; } };
     return h;
   }
-  window.VoyageAudio = { voice, get decoded() { return Object.keys(buf).sort(); }, want, get track() { return track; },
+  window.VoyageAudio = { voice, get decoded() { return Object.keys(buf).sort(); }, get downloaded() { return Object.keys(raw).sort(); }, decodeVoice, want, get track() { return track; },
     levels: () => Object.fromEntries(LOOPS.map(k => [k, ch[k] ? +ch[k].gain.value.toFixed(3) : 0])) };
 })();
