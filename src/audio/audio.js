@@ -25,7 +25,7 @@
   const SFX = { page: 'sfx_page', stamp: 'sfx_stamp', creak: 'sfx_creak', bell: 'sfx_bell' };
   const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves'];
   const LOOPS = [...AMBIENCE, 'bgm_main', 'bgm_decision'];
-  const buf = {}, ch = {}, speaking = new Set();
+  const buf = {}, raw = {}, ch = {}, speaking = new Set(), speakingKeys = new Set();
   let ctx = null, out = null, decoding = false, track = null, sonar = null;
   const PHONE = { 'NL-MAREK-013': true };
   // Spoken replies when a crew member is put on a task (the quote already shown on the task card). Never blocks planning.
@@ -38,15 +38,63 @@
   const downloads = Object.entries(files).map(([key, url]) => {
     const data = fetch(url)
       .then(response => response.ok ? response.arrayBuffer() : null)
+      .then(bytes => { if (bytes) raw[key] = bytes; return bytes; })
       .catch(() => null);
     return [key, data];
   });
+  // [2026-12-08] Spoken lines (NL-…) are decoded when they are about to be needed, not all at page load: about 170 takes
+  // decoded at once would hold a few hundred MB of samples. A dialogue's takes are decoded when it starts; a take asked for
+  // before it is decoded still plays, a few ms late, and its length is read from the MP3 frames so the subtitle waits for it.
+  const isVoice = key => /^NL-/.test(key);
+  const VOICE_KEEP = 48, vOrder = [], vPending = {};
+  function decodeVoice(key) {
+    if (buf[key]) return Promise.resolve(buf[key]);
+    if (vPending[key]) return vPending[key];
+    if (!ready() || !raw[key]) return Promise.resolve(null);
+    return (vPending[key] = ctx.decodeAudioData(raw[key].slice(0)).then(b => {
+      buf[key] = b; vOrder.push(key);
+      while (vOrder.length > VOICE_KEEP) { const old = vOrder.shift(); if (!speakingKeys.has(old)) delete buf[old]; }
+      return b;
+    }).catch(() => null).finally(() => { delete vPending[key]; }));
+  }
+  // Length of an MP3 (MPEG-1/2 layer III) from its frame headers, in ms.
+  function mp3Ms(bytes) {
+    const b = new Uint8Array(bytes), BR = [[0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]];
+    const SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+    let i = 0, s = 0;
+    if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) i = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127));
+    while (i + 4 < b.length) {
+      if (b[i] !== 0xff || (b[i + 1] & 0xe0) !== 0xe0) { i++; continue; }
+      const ver = (b[i + 1] >> 3) & 3, br = BR[ver === 3 ? 1 : 0][b[i + 2] >> 4], sr = (SR[ver] || [])[(b[i + 2] >> 2) & 3];
+      if (!br || !sr) { i++; continue; }
+      const spf = ver === 3 ? 1152 : 576; s += spf / sr;
+      i += Math.floor((spf / 8) * br * 1000 / sr) + ((b[i + 2] >> 1) & 1);
+    }
+    return Math.round(s * 1000);
+  }
+  // Voiced lines named in the recording registries (VOYAGE_VOICE_LINES: `dialogue#index`, `dialogue#index.option.index`).
+  (function attach() {
+    const L = window.VOYAGE_VOICE_LINES || {}, D = (V.content && V.content.dialogues) || {};
+    Object.keys(L).forEach(id => {
+      const [did, path] = id.split('#'); let lines = D[did], ln = null;
+      const parts = String(path).split('.');
+      for (let j = 0; j < parts.length; j++) {
+        if (j % 2 === 0) ln = lines ? lines[+parts[j]] : null;
+        else { const o = ln && Array.isArray(ln.choice) && ln.choice.find(x => x.id === parts[j]); lines = o && o.then; ln = null; }
+      }
+      if (!ln || ln.choice || !files[L[id]]) { console.warn('[audio] voiced line not found:', id); return; }
+      if (!ln.voice) ln.voice = L[id];
+    });
+  })();
+  const voiceKeys = lines => { const k = []; (lines || []).forEach(ln => { if (!ln) return; if (ln.voice) k.push(ln.voice);
+    if (Array.isArray(ln.choice)) ln.choice.forEach(o => k.push(...voiceKeys(o.then))); }); return k; };
   function ready() {
     const A = V.audio && V.audio(); if (!A) return false;
     if (!ctx) { ctx = A.ctx; out = A.out; }
     if (!decoding) {
       decoding = true;
       for (const [key, data] of downloads) {
+        if (isVoice(key)) continue;
         data.then(async bytes => {
           if (bytes) buf[key] = await ctx.decodeAudioData(bytes);
         }).catch(() => { /* keep the existing sound fallback */ });
@@ -178,6 +226,7 @@
   if (window.VoyageSfx) window.VoyageSfx.play = play;
   V.registerAction('sfx', (name, a) => { const p = play(name); return a && a.wait === false ? undefined : p; });
   V.onEvent(e => {
+    if (e.type === 'dialogue_start' || e.type === 'ambient_start') voiceKeys(V.content.dialogues[e.dialogue] || []).forEach(decodeVoice);
     if (bark && (e.type === 'run_turn' || e.type === 'chart_close')) { bark.pause(); bark = null; }
     if (e.type === 'assign' || e.type === 'tutorial_assign') { shot('sfx_card_place');
       const k = e.type === 'assign' ? BARK[e.crew + '>' + e.task] : null;
@@ -192,22 +241,29 @@
   });
   // Spoken lines (keys like NL-SAM-001). Returns a handle the engine's Voice can stop, or null if that line has no recording yet.
   function voice(key) {
-    if (!ready() || !buf[key]) return null;
-    const s = ctx.createBufferSource(), g = ctx.createGain(), who = (/^NL-([A-Z]+)-/.exec(key) || [])[1];
-    s.buffer = buf[key]; g.gain.value = (VOICE_LEVEL[who] || 0.85) * (PHONE[key] ? 1.1 : 1);
+    if (!ready()) return null;
+    if (!buf[key]) {   // not decoded yet: start it now and play it when it is ready (unless stopped first)
+      if (!raw[key]) return null;
+      let inner = null;
+      const h = { ms: mp3Ms(raw[key]) + 350, paused: false, pause() { h.paused = true; if (inner) inner.pause(); }, play() { return null; } };
+      decodeVoice(key).then(b => { if (b && !h.paused && V.settings.sound) inner = voice(key); });
+      return h;
+    }
+    const s = ctx.createBufferSource(), g = ctx.createGain(), who = (/^NL-(?:OUTER-|INNER-)?([A-Z]+)-/.exec(key) || [])[1];
+    s.buffer = buf[key]; speakingKeys.add(key); g.gain.value = (VOICE_LEVEL[who] || 0.85) * (PHONE[key] ? 1.1 : 1);
     if (PHONE[key]) {   // spoken over the engine-room phone: narrow band, as a telephone carries it
       const hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 380; lp.type = 'lowpass'; lp.frequency.value = 2900;
       s.connect(hp); hp.connect(lp); lp.connect(g);
     } else s.connect(g);
     g.connect(out); s.start(ctx.currentTime + 0.03);
     speaking.add(s);
-    s.onended = () => { speaking.delete(s); applyMix(); };
+    s.onended = () => { speaking.delete(s); speakingKeys.delete(key); applyMix(); };
     applyMix();
     const h = { ms: Math.round(buf[key].duration * 1000) + 350, paused: false,
       pause() { if (h.paused) return; h.paused = true; try { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); s.stop(ctx.currentTime + 0.15); } catch (_) { /* ended */ } },
       play() { return null; } };
     return h;
   }
-  window.VoyageAudio = { voice, get decoded() { return Object.keys(buf).sort(); }, want, get track() { return track; },
+  window.VoyageAudio = { voice, get decoded() { return Object.keys(buf).sort(); }, get downloaded() { return Object.keys(raw).sort(); }, decodeVoice, want, get track() { return track; },
     levels: () => Object.fromEntries(LOOPS.map(k => [k, ch[k] ? +ch[k].gain.value.toFixed(3) : 0])) };
 })();
