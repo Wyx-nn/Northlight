@@ -720,9 +720,9 @@ en.append("""
      opportunity only (offered at dusk with capephoto); a Day 25 arrival at W0 sees the Cape but never photographs it
      for Day 24. Captions: prompts inner_photo_<id>. ── */
   photos: {
-    inner_photo_ss_d24_shore_cabin: { day: 24, route: 'SHERRARD_SOUND', spot: 1 },
-    inner_photo_ss_d24_cape_wren: { day: 24, route: 'SHERRARD_SOUND', spot: 2 },
-    inner_photo_ss_d25_channel_mist: { day: 25, route: 'SHERRARD_SOUND', spot: 3 }
+    inner_photo_ss_d24_shore_cabin: { day: 24, route: 'SHERRARD_SOUND', spot: 1, art: 'assets/images/photography/inner_photo_ss_d24_shore_cabin.jpg' },
+    inner_photo_ss_d24_cape_wren: { day: 24, route: 'SHERRARD_SOUND', spot: 2, art: 'assets/images/photography/inner_photo_ss_d24_cape_wren.jpg' },
+    inner_photo_ss_d25_channel_mist: { day: 25, route: 'SHERRARD_SOUND', spot: 3, art: 'assets/images/photography/inner_photo_ss_d25_channel_mist.jpg' }
   },
 """)
 en.append('  /* ── Records this route\'s days file (texts: PLACEHOLDER wording to review, except the broadcasts, which are the runtime config\'s). ── */')

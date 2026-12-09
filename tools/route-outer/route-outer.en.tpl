@@ -450,9 +450,9 @@ window.VOYAGE_CONTENT = {
   /* ── Photography opportunities of this route (shared photography, Schema 5): ids and where they exist. One
      photograph each; the inventory, the capture and the wall are shared code. Captions: prompts outer_photo_<id>. ── */
   photos: {
-    outer_photo_d24_fulmars: { day: 24, route: 'OUTER_PELAGIC', spot: 1 },
-    outer_photo_d24_sunset: { day: 24, route: 'OUTER_PELAGIC', spot: 2 },
-    outer_photo_d25_mist: { day: 25, route: 'OUTER_PELAGIC', spot: 3 }
+    outer_photo_d24_fulmars: { day: 24, route: 'OUTER_PELAGIC', spot: 1, art: 'assets/images/photography/outer_photo_d24_fulmars.jpg' },
+    outer_photo_d24_sunset: { day: 24, route: 'OUTER_PELAGIC', spot: 2, art: 'assets/images/photography/outer_photo_d24_sunset.jpg' },
+    outer_photo_d25_mist: { day: 25, route: 'OUTER_PELAGIC', spot: 3, art: 'assets/images/photography/outer_photo_d25_mist.jpg' }
   },
 
   /* ── Records this route's days file. The text is the catalogue's; filing is the Campaign State's. ── */
