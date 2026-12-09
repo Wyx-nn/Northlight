@@ -124,7 +124,7 @@ window.VOYAGE_CONTENT = {
         { id: 'inner_board_d24', label: 'Open today’s assignment board (09:00)', kind: 'required', step: 1, rect: [230.5, 690, 291.5, 172], onClick: [{ goto: 'inner_d24_board', transition: 'fade' }] },
         { id: 'inner_door_deck', label: 'Door · out to the foredeck', kind: 'optional', rect: [1400, 220, 200, 700], onClick: [{ goto: 'inner_d24_walk_deck', transition: 'light' }] },
         { id: 'inner_stairs_mess', label: 'Stairs · down to the mess', kind: 'optional', rect: [1110, 792, 280, 208], onClick: [{ goto: 'inner_d24_walk_mess', transition: 'fade' }] },
-        { id: 'inner_ladder_engine', label: 'Ladder · down to the engine room', kind: 'optional', rect: [760, 760, 260, 220], onClick: [{ goto: 'inner_d24_walk_engine', transition: 'fade' }] }
+        { id: 'inner_ladder_engine', label: 'Engine Room — Click to enter', kind: 'optional', type: 'button', place: 'nav', onClick: [{ goto: 'inner_d24_walk_engine', transition: 'fade' }] }
       ],
       onFirstEnter: [
         { checkpoint: 'inner_d24_walk' }
@@ -388,7 +388,8 @@ window.VOYAGE_CONTENT = {
       hotspots: [
         { id: 'inner_board_d25', label: 'Open Day 25 assignment board (09:00)', kind: 'required', step: 1, rect: [230.5, 690, 291.5, 172], onClick: [{ goto: 'inner_d25_board', transition: 'fade' }] },
         { id: 'inner_door_deck_d25', label: 'Door · out to the foredeck', kind: 'optional', rect: [1400, 220, 200, 700], onClick: [{ goto: 'inner_d25_walk_deck', transition: 'light' }] },
-        { id: 'inner_stairs_mess_d25', label: 'Stairs · down to the mess', kind: 'optional', rect: [1110, 792, 280, 208], onClick: [{ goto: 'inner_d25_walk_mess', transition: 'fade' }] }
+        { id: 'inner_stairs_mess_d25', label: 'Stairs · down to the mess', kind: 'optional', rect: [1110, 792, 280, 208], onClick: [{ goto: 'inner_d25_walk_mess', transition: 'fade' }] },
+        { id: 'inner_engine_closed_d25', label: 'Engine Room', kind: 'optional', type: 'button', place: 'nav', unavailable: 'inner_engine_na' }
       ],
       onFirstEnter: [
         { checkpoint: 'inner_d25_walk' }
@@ -950,6 +951,7 @@ window.VOYAGE_CONTENT = {
   /* ── This route's texts for the shared board, results, Journal (`_jr_`), live values (`_val_`), the passage's authored checks (`_gull_obs_` / `_gull_unk_`) and photo captions. ── */
   prompts: {
     inner_d24_board_when: 'Day 24 · 09:00 ST',
+    inner_engine_na: 'Engine room access is not available at this stage.',
     inner_d25_board_when: 'Day 25 · 09:00 ST',
     inner_board_confirm: 'Confirm Assignments & Advance',
     inner_card_h2_inspect_t: 'Hold 2: Inspect & Secure',

@@ -84,5 +84,6 @@ def day24(br, route, lang='en', reduced=False, full=True):
 with sync_playwright() as p:
     br = p.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
     day24(br, 'OUTER_PELAGIC', 'en'); day24(br, 'SHERRARD_SOUND', 'en'); day24(br, 'SHERRARD_SOUND', 'zh'); day24(br, 'OUTER_PELAGIC', 'zh', reduced=True)
-ck('voice: briefing, task replies, 14:00 finding, route lines, in order (Marek’s phone line plays its old take until the new one is recorded, 11-20)', all(v == ['NL-CLAIRE-005', 'NL-CLAIRE-006', 'NL-SAM-007', 'NL-MAREK-004', 'NL-SAM-029', 'NL-MAREK-021', 'NL-CLAIRE-025', 'NL-SAM-013', 'NL-MAREK-013', 'NL-CLAIRE-021', 'NL-CLAIRE-022', 'NL-MAREK-017'] for v in VOICE), VOICE)
+NEW23 = {'NL-CLAIRE-027', 'NL-CLAIRE-028', 'NL-CLAIRE-029', 'NL-CLAIRE-031', 'NL-CLAIRE-039', 'NL-MAREK-043', 'NL-MAREK-044', 'NL-MAREK-045', 'NL-MAREK-046', 'NL-MAREK-047', 'NL-MAREK-048', 'NL-SAM-040', 'NL-SAM-041', 'NL-SAM-051', 'NL-SAM-055', 'NL-SAM-056', 'NL-SAM-060'}   # VOICEOVER batch 1 (2026-12-08)
+ck('voice: briefing, task replies, 14:00 finding, route lines, in order; the Day 23 takes of VOICEOVER batch 1 in between (NL-CLAIRE-006, NL-SAM-007, NL-MAREK-013 re-recorded 12-08)', all(any(k in NEW23 for k in v) and [k for k in v if k not in NEW23] == ['NL-CLAIRE-005', 'NL-CLAIRE-006', 'NL-SAM-007', 'NL-MAREK-004', 'NL-SAM-029', 'NL-MAREK-021', 'NL-CLAIRE-025', 'NL-SAM-013', 'NL-MAREK-013', 'NL-CLAIRE-021', 'NL-CLAIRE-022', 'NL-MAREK-017'] for v in VOICE), VOICE)
 print(f'\n{sum(R)} passed, {len(R) - sum(R)} failed')

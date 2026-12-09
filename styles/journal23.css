@@ -10,6 +10,8 @@
 .jr { z-index: 108; }
 .jb { width: min(100%, 1440px); margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
 .jb-tabs { display: flex; gap: 6px; padding-left: 58px; margin-bottom: -2px; position: relative; z-index: 2; }
+/* [12-08 final polish] the tabs and Close stay in view however far the Journal is scrolled (playtest: Close was lost) */
+.cb[data-paper="1"] .jb-tabs, .jr .jb-tabs { position: sticky; top: -6px; padding-top: 6px; background: #0c1a21; z-index: 5; }
 .jb-tab { border: 1px solid #8f7a45; border-bottom: 0; border-radius: 8px 8px 0 0; padding: 9px 20px 9px; cursor: pointer; background: #b9a56f; color: #2a2616;
   font: 700 17px/1.1 var(--f-serif, 'Alegreya', Georgia, serif); letter-spacing: .01em; }
 .jb-tab.is-on { background: var(--jp); color: var(--jink); padding-top: 12px; font-size: 19px; cursor: default; }
@@ -224,8 +226,8 @@
 .cb[data-mode="revise"] .jb-box { display: none; }
 .jb .cb-crew-pic { height: clamp(46px, 6.4vh, 76px); }
 
-.jb-close { margin-left: auto; margin-right: 8px; align-self: center; border: 1px solid #5d6f78; background: transparent; color: #e7ebe4; border-radius: 4px; padding: 7px 12px; cursor: pointer; font: 700 13px/1 var(--f-body); }
-.jb-close:hover { border-color: var(--jbrass); }
+.jb-close { margin-left: auto; margin-right: 8px; align-self: center; border: 2px solid var(--jbrass); background: #17323d; color: #f3e9cc; border-radius: 6px; padding: 9px 16px; min-height: 40px; cursor: pointer; font: 700 15px/1 var(--f-body); }
+.jb-close:hover, .jb-close:focus-visible { background: #24424b; color: #fff; }
 .jb .cb-back { text-transform: none; letter-spacing: 0; }
 
 .jr-dhead { margin-bottom: 10px; }

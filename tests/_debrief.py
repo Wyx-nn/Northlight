@@ -74,7 +74,7 @@ def common(pg, errs, tag, T, s0):
     pg.click('#debrief .dbf-foot [data-act="finish"]'); pg.wait_for_timeout(300)
     ck(f'{tag} Finish leads to the Ending Preview Hub', pg.evaluate("VoyageEndingPreview.isOpen() && VoyageEndingPreview.view() === 'hub'") and not pg.evaluate("VoyageDebrief.isOpen()"))
     s1 = pg.evaluate(DSNAP); new = pg.evaluate(f"Voyage.log.events.slice({s0['events']}).map(e => e.type)")
-    ck(f'{tag} the Debrief changed nothing: Campaign State, flags, persistent, Day 23 record, storage; no event but the language switches', all(s0[k] == s1[k] for k in s0 if k != 'events') and set(new) <= {'language_changed'}, ([k for k in s0 if k != 'events' and s0[k] != s1[k]], new))
+    ck(f'{tag} the Debrief changed nothing: Campaign State, flags, persistent, Day 23 record, storage; no event but the language switches (and the music the audio mixer logs when its track changes)', all(s0[k] == s1[k] for k in s0 if k != 'events') and set(new) <= {'language_changed', 'music'}, ([k for k in s0 if k != 'events' and s0[k] != s1[k]], new))
     ck(f'{tag} no page errors', not errs, errs[:3])
 
 LAYOUT = """() => { const r = document.getElementById('debrief'), vw = innerWidth, vh = innerHeight, pane = r.querySelector('.dbf-pane').getBoundingClientRect();

@@ -532,6 +532,35 @@
     const point = new DOMPoint(x, y).matrixTransform(transform.inverse());
     return path.isPointInFill(point) || path.isPointInStroke(point);
   }
+  /* [12-08 final polish] Scene objects: one rule for what a room's drawn objects do (playtest feedback). Data in
+     content/meta.js `config.affordances`; scenes keep their own hotspots, nothing here changes a rule, a time or a state.
+       exits  the exit drawn in a room's art (the mess door) does what the room's Back button does, where that Back leads to
+              a room that has a way back here (never a forward step such as "End Day").
+       props  objects drawn in a shared room that are usable on other days: in a scene that does not use them they either
+              run an existing function (`onClick`) or answer "not available at this stage" (`unavailable`: a prompt / ui key).
+     Only scenes whose id starts with one of `scenes`, and only rooms the player can walk (the scene has hotspots). */
+  function affordances(sid, sc) {
+    const A = C.meta && C.meta.config && C.meta.config.affordances; if (!A || !sc.hotspots || !sc.hotspots.length) return [];
+    if (!(A.scenes || []).some(p => sid.indexOf(p) === 0)) return [];
+    const have = new Set(sc.hotspots.map(h => h.id)), out = [];
+    const ex = A.exits && A.exits[sc.art], to = sc.back && C.scenes[sc.back.to];
+    if (ex && to && !have.has(ex.id) && (to.hotspots || []).some(h => (h.onClick || []).some(a => a && a.goto === sid)))
+      out.push({ id: ex.id, rect: ex.rect, label: ui(ex.label), kind: 'nav', back: true });
+    ((A.props && A.props[sc.art]) || []).forEach(o => { if (!have.has(o.id)) out.push(Object.assign({ kind: 'optional' }, o, { label: ui(o.label) })); });
+    return out;
+  }
+  const naText = k => (Settings.lang !== 'en' && at(['prompts', k])) || (C.prompts && C.prompts[k]) || ui(k);
+  // A drawn object that is not available now: say so beside it for a moment; nothing else happens (no time, no state).
+  function sayUnavailable(b, h) {
+    const old = b.querySelector('.hs-tip.is-na-tip'); if (old) old.remove();
+    const [x, y, w, hh] = h.rect || [0, 0, 0, 0], cx = x + w / 2;
+    const sp = document.createElement('span');
+    sp.className = 'hs-tip is-na-tip ' + (h.type === 'button' ? (h.place === 'nav' ? 'is-below is-left' : 'is-above is-right') : (y + hh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : ''));
+    sp.setAttribute('role', 'status'); sp.textContent = naText(h.unavailable); b.appendChild(sp);
+    clearTimeout(b._naT); b._naT = setTimeout(() => sp.remove(), 3200);
+    Log.log('hotspot_unavailable', { id: h.id, scene: State.scene });
+  }
+
   const Hotspots = {
     clear() {
       dom.hotspots.innerHTML = '';
@@ -544,7 +573,7 @@
       // Subtitles played with { hold: true } keep the room closed until they end or the player closes them (×).
       if (Ambient.run && Ambient.run.hold) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
-      const available = (sc.hotspots || []).filter(h => test(h.when));
+      const available = (sc.hotspots || []).filter(h => test(h.when)).concat(affordances(State.scene, sc));
       const target = available.find(h => Guide.isTarget(h));
       const guideId = State.guide?.id;
       const tip = target ? ((Settings.lang !== 'en' && at(['prompts', guideId])) || C.prompts?.[guideId] || '') : '';
@@ -568,7 +597,7 @@
         }
         let path = '';
         if (h.type === 'button') {
-          b.className = 'hs-btn';
+          b.className = h.place === 'nav' ? 'hs-back hs-nav' : 'hs-btn';   // `place: 'nav'`: where the room's Back button sits (top left)
           b.innerHTML = `${h.icon && ICONS[h.icon] ? ICONS[h.icon] : ''}<span>${esc(label)}</span>`;
         } else {
           const [x, y, w, hh] = h.rect;
@@ -604,10 +633,13 @@
           sp.className = 'hs-chip ' + (gy + gh / 2 > SH * 0.5 ? 'is-above' : 'is-below') + (cx < SW * 0.3 ? ' is-left' : cx > SW * 0.7 ? ' is-right' : '');
           sp.textContent = chip; b.appendChild(sp); b.classList.add('is-tour');
         }
+        if (h.unavailable) { b.classList.add('is-na'); b.setAttribute('aria-disabled', 'true'); }
         b.addEventListener('click', e => {
           e.stopPropagation();
           // The rectangular button stays keyboard accessible; pointer input must land in the lit silhouette.
           if (opening && e.detail > 0 && !spotlightContains(opening, e.clientX, e.clientY)) return;
+          if (h.unavailable) return sayUnavailable(b, h);
+          if (h.back) return goBack(sc.back);
           onHotspot(h);
         });
         if (h.shipMotion && !shipHotspots) {

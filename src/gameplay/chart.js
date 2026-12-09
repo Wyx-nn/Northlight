@@ -2149,6 +2149,8 @@
     Object.keys(S).filter(k => k !== 'd23' && Object.keys(S[k].hidden).length).forEach(k => log('hidden_state', { day: k, hidden: S[k].hidden, knowledge: S[k].knowledge }));
   });
 
+  // [12-08 final polish] a drawn record in a room can open the Journal, as the top bar's Journal button does (content/meta.js affordances)
+  V.registerAction('journal', via => { openJournal(typeof via === 'string' ? via : 'scene'); });
   window.Day23 = { get D() { return S.d23; }, world, X: X23, openTrace, openJournal, t };
   /* ── Reading side of a resume: the day states and Voyage.persistent [Save/Load stage 1 · §8.4 MRF-3] ──────────
      Neither function takes anything from its caller: what is restored is the record src/core/boot.js read and froze
