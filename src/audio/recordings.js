@@ -45,6 +45,15 @@ window.VOYAGE_AUDIO_FILES = {
   "NL-MAREK-013": "assets/audio/voice/marek/NL-MAREK-013.mp3",
   "NL-MAREK-021": "assets/audio/voice/marek/NL-MAREK-021.mp3",
   "NL-MAREK-003": "assets/audio/voice/marek/NL-MAREK-003.mp3",
+  // [2026-12-08] third batch: Debrief / ending music, the shared camera, the VHF, the engine room, Gull Cut
+  "bgm_reflection": "assets/audio/music/bgm_reflection.mp3",
+  "bgm_ending_smooth": "assets/audio/music/bgm_ending_smooth.mp3",
+  "bgm_ending_cost": "assets/audio/music/bgm_ending_cost.mp3",
+  "bgm_ending_troubled": "assets/audio/music/bgm_ending_troubled.mp3",
+  "sfx_camera_shutter": "assets/audio/sfx/sfx_camera_shutter.mp3",
+  "sfx_radio_vhf": "assets/audio/sfx/sfx_radio_vhf.mp3",
+  "amb_engine_room": "assets/audio/ambience/amb_engine_room.mp3",
+  "amb_channel_fog": "assets/audio/ambience/amb_channel_fog.mp3",
   // [2026-12-08] VOICEOVER batch 1: Day 23, crew life, Jonas
   "NL-JONAS-001": "assets/audio/voice/jonas/NL-JONAS-001.mp3",
   "NL-SAM-035": "assets/audio/voice/sam/NL-SAM-035.mp3",

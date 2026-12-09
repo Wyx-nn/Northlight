@@ -17,14 +17,21 @@
     // second batch: the door and the ladder peak at 0 dB in the files, so they are turned well down and low-passed (SOFT)
     sfx_door_steel: 0.2, sfx_ladder: 0.2, sfx_hull_creak_soft: 2.4, sfx_coffee_pour: 1.8, sfx_cup_clink: 0.28,
     amb_wheelhouse: 0.55, amb_hold: 0.22, amb_mess: 2.4, amb_sherrard: 2.2, amb_foredeck: 0.9, amb_ocean_waves: 1.35,
-    bgm_main: 0.23, bgm_decision: 0.24 };
+    bgm_main: 0.23, bgm_decision: 0.24,
+    // [2026-12-08] third batch, matched by measured loudness to the beds and music they sit beside: the channel fog to
+    // amb_sherrard (-29 dBFS as played), the engine room to amb_hold (-27), the reflection and ending cues to bgm_main (-31)
+    amb_channel_fog: 4.8, amb_engine_room: 1.3, bgm_reflection: 0.22, bgm_ending_smooth: 0.21, bgm_ending_cost: 0.23, bgm_ending_troubled: 0.35,
+    sfx_camera_shutter: 1.2, sfx_radio_vhf: 0.7 };
   const SOFT = { sfx_door_steel: 3200, sfx_ladder: 3600 };   // low-pass corner in Hz: takes the hard edge off
   const SPEECH_MUSIC_GAIN = 0.34, TEXT_MUSIC_GAIN = 0.58;
   const SPEECH_WAVE_GAIN = 0.30, SPEECH_AMBIENCE_GAIN = 0.62;
   const SPEECH_SONAR_GAIN = 0.15;
   const SFX = { page: 'sfx_page', stamp: 'sfx_stamp', creak: 'sfx_creak', bell: 'sfx_bell' };
-  const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves'];
-  const LOOPS = [...AMBIENCE, 'bgm_main', 'bgm_decision'];
+  const AMBIENCE = ['amb_wheelhouse', 'amb_hold', 'amb_mess', 'amb_sherrard', 'amb_foredeck', 'amb_ocean_waves', 'amb_channel_fog', 'amb_engine_room'];
+  const MUSIC = ['bgm_main', 'bgm_decision', 'bgm_reflection', 'bgm_ending_smooth', 'bgm_ending_cost', 'bgm_ending_troubled'];
+  const LOOPS = [...AMBIENCE, ...MUSIC];
+  // The Day 28 ending previews (src/ui/ending-preview.js) by view: one melody, three treatments.
+  const ENDING_CUE = { a: 'bgm_ending_smooth', b: 'bgm_ending_cost', c: 'bgm_ending_troubled' };
   const buf = {}, raw = {}, ch = {}, speaking = new Set(), speakingKeys = new Set();
   let ctx = null, out = null, decoding = false, track = null, sonar = null;
   const PHONE = { 'NL-MAREK-013': true };
@@ -127,16 +134,27 @@
   function want() {
     const st = V.state, sc = V.content.scenes[st.scene] || {}, art = sc.art, b = document.getElementById('cb'), mode = shown(b) ? b.dataset.mode : null;
     const live = st.started && !st.ended;
-    const w = { amb_wheelhouse: 0, amb_hold: 0, amb_mess: 0, amb_sherrard: 0, amb_foredeck: 0, amb_ocean_waves: 0, bgm_main: 0, bgm_decision: 0 };
+    const w = Object.fromEntries(LOOPS.map(k => [k, 0]));
+    // The Debrief and the ending previews cover the whole page: no ship beds, only their own music.
+    const EP = window.VoyageEndingPreview, DB = window.VoyageDebrief;
+    if ((EP && EP.isOpen()) || (DB && DB.isOpen())) {
+      const cue = EP && EP.isOpen() ? ENDING_CUE[EP.view()] : null;
+      w[cue || 'bgm_reflection'] = 1;
+      return w;
+    }
     // Day 24 keeps its route ambience after the run ends.
-    // [2026-12-08] Sherrard Sound's own views had no bed: Gull Cut and Cape Wren take the inner-channel ambience of the
-    // route's sea view; its engine room takes the below-deck engine bed of the holds. Existing recordings only.
+    // [2026-12-08] Sherrard Sound's own views: Cape Wren takes the inner-channel ambience of the route's sea view, Gull Cut
+    // its own channel-in-fog bed, the engine room the recorded engine room.
     const inner = (art === 'seaview' && (sc.artState || {}).route === 'inner') || art === 'inner_gull' || art === 'inner_cape', outer = art === 'seaview' && !inner;
     const onDeck = live && art === 'vista';
-    if (st.started && inner) {
+    if (st.started && art === 'inner_gull') {   // Gull Cut: idling in the narrow channel, the recorded channel-in-fog bed
+      w.amb_channel_fog = 1;
+      w.amb_ocean_waves = 0.25;
+    } else if (st.started && inner) {
       w.amb_sherrard = 1;
       w.amb_ocean_waves = 0.4;
     }
+    if (st.started && art === 'inner_engine') w.amb_engine_room = 1;   // Days 24–25 run after Day 23 'ended': not under `live`
     if ((st.started && outer) || onDeck) {
       w.amb_ocean_waves = outer ? 1 : 0.85;
       // Keep the original deck bed at full strength if the new loop fails to load.
@@ -144,7 +162,7 @@
     }
     if (live) {
       if (art === 'wheelhouse' || art === 'logbook' || art === 'chart') w.amb_wheelhouse = 1;
-      if (art === 'hold' || art === 'hold2' || art === 'inner_engine') w.amb_hold = st.scene === 'd11_cove' ? 0.5 : 1;   // at anchor the engine is off: half level
+      if (art === 'hold' || art === 'hold2') w.amb_hold = st.scene === 'd11_cove' ? 0.5 : 1;   // at anchor the engine is off: half level
       if (art === 'mess') w.amb_mess = 1;
       if (mode === 'revise' || mode === 'route') w.bgm_decision = 1;
       else if (mode === 'plan' || (art === 'wheelhouse' && sc.period !== 'memory')) w.bgm_main = 1;
@@ -153,8 +171,7 @@
       for (const key of AMBIENCE) w[key] *= key === 'amb_ocean_waves' ? SPEECH_WAVE_GAIN : SPEECH_AMBIENCE_GAIN;
     }
     const music = speaking.size ? SPEECH_MUSIC_GAIN : dialogueOpen() ? TEXT_MUSIC_GAIN : 1;
-    w.bgm_main *= music;
-    w.bgm_decision *= music;
+    for (const key of MUSIC) w[key] *= music;
     return w;
   }
   function applyMix() {
@@ -212,7 +229,7 @@
     const place = w.amb_mess ? 'mess' : (w.amb_foredeck || w.amb_hold) ? 'hull' : null;
     if (place !== spot.place) { spot.place = place; spot.at = ctx.currentTime + 12 + Math.random() * 18; }
     else if (place && quiet && ctx.currentTime > spot.at) { shot(place === 'mess' ? 'sfx_cup_clink' : 'sfx_hull_creak_soft', { rate: 0.94 + Math.random() * 0.12, gain: 0.7 + Math.random() * 0.3 }); spot.at = ctx.currentTime + 24 + Math.random() * 30; }
-    const now = w.bgm_decision ? 'bgm_decision' : w.bgm_main ? 'bgm_main' : null;
+    const now = w.bgm_decision ? 'bgm_decision' : w.bgm_main ? 'bgm_main' : MUSIC.find(k => w[k]) || null;
     if (now !== track) { track = now; V.log.log('music', { track }); }
   }
   setInterval(tick, 300);
@@ -227,7 +244,12 @@
   }
   if (window.VoyageSfx) window.VoyageSfx.play = play;
   V.registerAction('sfx', (name, a) => { const p = play(name); return a && a.wait === false ? undefined : p; });
+  let radioAt = 0;
+  const radio = () => { if (ctx && ctx.currentTime - radioAt < 4) return; radioAt = ctx ? ctx.currentTime : 0; if (shot('sfx_radio_vhf')) V.log.log('sfx', { name: 'radio_vhf', played: true, file: true }); };
   V.onEvent(e => {
+    // [2026-12-08] the shared camera (a photograph actually taken), the VHF (the Day 25 11:30 call; local broadcasts heard)
+    if (e.type === 'photo_captured' && shot('sfx_camera_shutter')) V.log.log('sfx', { name: 'camera_shutter', played: true, file: true });
+    if ((e.type === 'dialogue_start' && e.dialogue === 'outer_d25_04_call') || e.type === 'day_local_radio') radio();
     if (e.type === 'dialogue_start' || e.type === 'ambient_start') voiceKeys(V.content.dialogues[e.dialogue] || []).forEach(decodeVoice);
     if (bark && (e.type === 'run_turn' || e.type === 'chart_close')) { bark.pause(); bark = null; }
     if (e.type === 'assign' || e.type === 'tutorial_assign') { shot('sfx_card_place');
