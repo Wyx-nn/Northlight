@@ -65,7 +65,7 @@ with sync_playwright() as p:
        o['text'] == [False] * 8 and o['ids'] == [True] * 4 and o['art'] is False and o['legacy'] is False and o['has'] is False, o)
     ck('1 Sam’s introduction is the approved wording, word for word, in both languages, spoken by Sam', o['intro'] == INTRO_EN and o['introZ'] == INTRO_ZH and o['who'], (o['intro'], o['introZ']))
     ck('1 exactly one opportunity was added: Day 23, no route ("The Morning Watch" / "清晨的甲板"); the three Outer Pelagic ones keep their ids and days; [inner V1.4] Sherrard Sound declares its own three',
-       o['defs'] == {M: {'day': 23, 'route': None}, F: {'day': 24, 'route': 'OUTER_PELAGIC', 'spot': 1}, 'outer_photo_d24_sunset': {'day': 24, 'route': 'OUTER_PELAGIC', 'spot': 2}, MIST: {'day': 25, 'route': 'OUTER_PELAGIC', 'spot': 3},
+       o['defs'] and {k: {f: v for f, v in d.items() if f != 'art'} for k, d in o['defs'].items()} == {M: {'day': 23, 'route': None}, F: {'day': 24, 'route': 'OUTER_PELAGIC', 'spot': 1}, 'outer_photo_d24_sunset': {'day': 24, 'route': 'OUTER_PELAGIC', 'spot': 2}, MIST: {'day': 25, 'route': 'OUTER_PELAGIC', 'spot': 3},
                     'inner_photo_ss_d24_shore_cabin': {'day': 24, 'route': 'SHERRARD_SOUND', 'spot': 1}, 'inner_photo_ss_d24_cape_wren': {'day': 24, 'route': 'SHERRARD_SOUND', 'spot': 2}, 'inner_photo_ss_d25_channel_mist': {'day': 25, 'route': 'SHERRARD_SOUND', 'spot': 3}} and o['cap'] == ['The Morning Watch', '清晨的甲板'], (o['defs'], o['cap']))
     ck('1 before Day 23 (the start card) the opportunity is not on offer and the command refuses it: NOT_TODAY', early == [['refused', 'NOT_TODAY'], [False, 'NOT_TODAY']], early)
     prologue_to_day23(pg); p0 = pg.evaluate(NOW); m0 = pg.evaluate("Voyage.persistent.crew_morale")

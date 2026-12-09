@@ -573,7 +573,12 @@
       // Subtitles played with { hold: true } keep the room closed until they end or the player closes them (×).
       if (Ambient.run && Ambient.run.hold) return;
       const sc = C.scenes[State.scene]; if (!sc) return;
-      const available = (sc.hotspots || []).filter(h => test(h.when)).concat(affordances(State.scene, sc));
+      const own = (sc.hotspots || []).filter(h => test(h.when));
+      // A room object added by affordances() never covers one of the scene's own (a crew member standing in front of it,
+      // a photo spot): where they overlap on the stage, the added one is left out.
+      const ownRects = own.map(h => (h.actor ? (Actors.nodes[h.actor] ? Actors.stageRect(h.actor, h.rect) : null) : h.rect)).filter(r => r && r.length === 4);
+      const clear = r => !r || !ownRects.some(o => r[0] < o[0] + o[2] && o[0] < r[0] + r[2] && r[1] < o[1] + o[3] && o[1] < r[1] + r[3]);
+      const available = own.concat(affordances(State.scene, sc).filter(h => clear(h.rect)));
       const target = available.find(h => Guide.isTarget(h));
       const guideId = State.guide?.id;
       const tip = target ? ((Settings.lang !== 'en' && at(['prompts', guideId])) || C.prompts?.[guideId] || '') : '';
