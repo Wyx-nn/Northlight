@@ -367,6 +367,7 @@ D('inner_d25_08_log',
 
 # ═════════════ PROMPTS (board, results, journal, values) ═════════════
 P('inner_d24_board_when', en='Day 24 · 09:00 ST', zh='第 24 天 · 船时 09:00')
+P('inner_engine_na', en='Engine room access is not available at this stage.', zh='当前阶段暂不可进入轮机舱。')   # [12-08 final polish] provisional wording (task text)
 P('inner_d25_board_when', en='Day 25 · 09:00 ST', zh='第 25 天 · 船时 09:00')
 P('inner_board_confirm', 'NL_D24_04_012')
 for k, src in (('h2_inspect_t', 'NL_D24_04_001'), ('h2_inspect_b', 'NL_D24_04_002'), ('h2_secure_t', 'NL_D24_04_003'), ('h2_secure_b', 'NL_D24_04_004'), ('sc_t', 'NL_D24_04_005'), ('sc_half_b', 'NL_D24_04_006'), ('sc_full_b', 'NL_D24_04_007'),
@@ -540,7 +541,7 @@ scene('inner_d24_walk_bridge', 24, 'Wheelhouse', '08:00 ST', 'wheelhouse', 'SS-D
       hotspots=[hs('inner_board_d24', 'NL_D24_02_020', kind='required', step=1, rect=BOARD_RECT, onClick=[go('inner_d24_board')]),
                 hs('inner_door_deck', 'Door · out to the foredeck', '舱门 · 去前甲板', kind='optional', rect=DOOR_RECT, onClick=[go('inner_d24_walk_deck', 'light')]),
                 hs('inner_stairs_mess', 'Stairs · down to the mess', '楼梯 · 下到餐厅', kind='optional', rect=STAIRS_RECT, onClick=[go('inner_d24_walk_mess')]),
-                hs('inner_ladder_engine', 'Ladder · down to the engine room', '梯道 · 下到轮机舱', kind='optional', rect=[760, 760, 260, 220], onClick=[go('inner_d24_walk_engine')])])
+                hs('inner_ladder_engine', 'Engine Room — Click to enter', '轮机舱 — 点击进入', kind='optional', type='button', place='nav', onClick=[go('inner_d24_walk_engine')])])   # [12-08] was a rect on the ship's wheel (no ladder is drawn)
 scene('inner_d24_walk_deck', 24, 'Foredeck', '08:00 ST', 'seaview', 'SS-D24-03 · Foredeck. STAND-IN: the route’s own sea view with the shared rail (no shore cabin or sketch picture yet)',
       artState={'route': 'inner'}, audio={'engine': 0.2, 'sea': 0.2, 'wind': 0.2}, actors=[{'id': 'claire', 'x': 30, 'bottom': 6, 'h': 21}, {'id': 'sam', 'x': 66, 'bottom': 6, 'h': 21}],
       back={'to': 'inner_d24_walk_bridge', 'label': 'Back to the wheelhouse', 'transition': 'fade', 'zh': '返回驾驶台'},
@@ -614,7 +615,8 @@ scene('inner_d25_morning', 25, 'Wheelhouse', '07:30 ST', 'wheelhouse', 'SS-D25-0
 scene('inner_d25_walk_bridge', 25, 'Wheelhouse', '08:30 ST', 'wheelhouse', 'SS-D25-02 · free look before work (optional)', artState=WH(), onFirstEnter=[{'checkpoint': 'inner_d25_walk'}],
       hotspots=[hs('inner_board_d25', 'NL_D25_01_011', kind='required', step=1, rect=BOARD_RECT, onClick=[go('inner_d25_board')]),
                 hs('inner_door_deck_d25', 'Door · out to the foredeck', '舱门 · 去前甲板', kind='optional', rect=DOOR_RECT, onClick=[go('inner_d25_walk_deck', 'light')]),
-                hs('inner_stairs_mess_d25', 'Stairs · down to the mess', '楼梯 · 下到餐厅', kind='optional', rect=STAIRS_RECT, onClick=[go('inner_d25_walk_mess')])])
+                hs('inner_stairs_mess_d25', 'Stairs · down to the mess', '楼梯 · 下到餐厅', kind='optional', rect=STAIRS_RECT, onClick=[go('inner_d25_walk_mess')]),
+                hs('inner_engine_closed_d25', 'Engine Room', '轮机舱', kind='optional', type='button', place='nav', unavailable='inner_engine_na')])   # [12-08] the Day 24 entry, not open today: says so
 scene('inner_d25_walk_deck', 25, 'Foredeck', '08:30 ST', 'seaview', 'SS-D25-02 · Foredeck, photo spot #3. STAND-IN: the route’s sea view', artState={'route': 'inner'}, audio={'engine': 0.2, 'sea': 0.2, 'wind': 0.1},
       back={'to': 'inner_d25_walk_bridge', 'label': 'Back to the wheelhouse', 'transition': 'fade', 'zh': '返回驾驶台'},
       hotspots=[hs('inner_spot_mist', 'NL_SS_D25_02_008', kind='optional', when='!state:photo.inner_photo_ss_d25_channel_mist', rect=[560, 300, 520, 260], onClick=[{'dialogue': 'inner_d25_02_mist'}])])
@@ -718,9 +720,9 @@ en.append("""
      opportunity only (offered at dusk with capephoto); a Day 25 arrival at W0 sees the Cape but never photographs it
      for Day 24. Captions: prompts inner_photo_<id>. ── */
   photos: {
-    inner_photo_ss_d24_shore_cabin: { day: 24, route: 'SHERRARD_SOUND', spot: 1 },
-    inner_photo_ss_d24_cape_wren: { day: 24, route: 'SHERRARD_SOUND', spot: 2 },
-    inner_photo_ss_d25_channel_mist: { day: 25, route: 'SHERRARD_SOUND', spot: 3 }
+    inner_photo_ss_d24_shore_cabin: { day: 24, route: 'SHERRARD_SOUND', spot: 1, art: 'assets/images/photography/inner_photo_ss_d24_shore_cabin.jpg' },
+    inner_photo_ss_d24_cape_wren: { day: 24, route: 'SHERRARD_SOUND', spot: 2, art: 'assets/images/photography/inner_photo_ss_d24_cape_wren.jpg' },
+    inner_photo_ss_d25_channel_mist: { day: 25, route: 'SHERRARD_SOUND', spot: 3, art: 'assets/images/photography/inner_photo_ss_d25_channel_mist.jpg' }
   },
 """)
 en.append('  /* ── Records this route\'s days file (texts: PLACEHOLDER wording to review, except the broadcasts, which are the runtime config\'s). ── */')

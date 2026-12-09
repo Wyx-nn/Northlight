@@ -104,6 +104,8 @@ SUITES = {
                               [''], True, True),   # '' = runs whatever changed
     'voice':                 ('Recorded lines: decoding, order, subtitles wait for the recording',
                               ['src/audio/', 'assets/audio/voice', 'content/', 'src/core/engine'], False, True),
+    'final_polish':          ('Final polish (12-08 playtest): Journal Close at three sizes, scene objects of the route days, engine-room entry, Ending Preview tag; EN and ZH',
+                              ['src/core/engine', 'src/gameplay/chart', 'src/ui/', 'content/', 'styles/'], False, True),
     'voiceover':             ('Recorded audio in real voyages: both routes to the Day 25 end card with sound on; VOICEOVER takes, Gull Cut and engine-room beds, shutter, VHF, Debrief and ending music',
                               ['src/audio/', 'assets/audio/', 'content/', 'src/core/engine'], False, True),
 }

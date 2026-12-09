@@ -100,7 +100,7 @@ def route_checks(pg, errs, r, saved):
     if 'storage' in diff: a0, a1 = dict(json.loads(s0['storage'])), dict(json.loads(s1['storage'])); diff.append(sorted(k for k in set(a0) | set(a1) if a0.get(k) != a1.get(k)))
     new = pg.evaluate(f"Voyage.log.events.slice({s0['events']}).map(e => e.type)")
     ck(f'I {L} the previews changed nothing: Campaign State, flags, persistent days, scene, day, save, storage (other than the language preference), photographs ({len(s0["campaign"] or "")} chars of Campaign State compared)', not diff, diff)
-    ck(f'I {L} no event recorded for viewing an ending (only the language switches the player made)', set(new) <= {'language_changed'}, new)
+    ck(f'I {L} no event recorded for viewing an ending (only the language switches the player made, and the audio mixer\'s track changes)', set(new) <= {'language_changed', 'music'}, new)
     # and on to the start screen
     store = pg.evaluate("(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; })()")
     pg.click('[data-ep-menu]'); pg.wait_for_timeout(100); pg.click('[data-ep-menu-go]'); pg.wait_for_timeout(1800)

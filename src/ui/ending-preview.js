@@ -94,8 +94,9 @@
         <p class="ep-cls">${esc(ui(e.cls[d]))}</p><p class="ep-res">${esc(ui(`ep_${k}_${d}`))}</p><p class="ep-cons">${esc(ui(`ep_${k}_${d}_c`))}</p></article>`).join('');
     return `<div class="ep-page ep-ending" data-mood="${e.mood}">
       <header class="ep-scene">${sceneArt(e)}
-        <div class="ep-scene-text"><p class="ep-label">${esc(ui('ep_label'))}</p><h1 class="ep-title" tabindex="-1">${esc(ui('ep_choice_' + k))}</h1></div>
-        <p class="ep-ph" title="${esc(ui('ep_art_note'))}">${esc(ui('placeholder'))}</p>${langButtons()}</header>
+        <div class="ep-scene-text"><p class="ep-label">${esc(ui('ep_label'))}</p><h1 class="ep-title" tabindex="-1">${esc(ui('ep_choice_' + k))}</h1>
+          <p class="ep-disclaimer">${esc(ui('ep_disclaimer'))}</p></div>
+        <p class="ep-ph" title="${esc(ui('ep_art_note'))}">${esc(ui('ep_tag'))}</p>${langButtons()}</header>
       <div class="ep-main"><div class="ep-wrap">
         <h2 class="ep-h">${esc(ui('ep_outcome_h'))}</h2><div class="ep-cards">${cards}</div>
         <section class="ep-log"><h2 class="ep-log-h">${esc(ui('ep_log_h'))}</h2><p>${esc(ui(`ep_${k}_log`))}</p></section>

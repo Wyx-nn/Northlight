@@ -199,6 +199,10 @@ button { font: inherit; color: inherit; }
 .hs-btn { right: 2.5%; bottom: 4%; background: var(--signal); color: var(--on-signal); border: 0; padding: 11px 15px; }
 .hs-btn svg { flex: none; }
 .hs-btn:hover { filter: brightness(1.08); }
+/* [12-08 final polish] a drawn object not available at this stage: no glow, a quiet dashed edge on hover, a short note when used */
+.hs.is-na { cursor: help; } .hs.is-na .hs-outline { animation: none; opacity: 0; } .hs.is-na:hover .hs-outline, .hs.is-na:focus-visible .hs-outline { opacity: .55; }
+.hs.is-na .hs-outline path { stroke-dasharray: 8 6; }
+.hs-back.is-na { opacity: .62; cursor: help; } .hs-back.is-na:hover { opacity: .8; }
 .hs-back { left: 2%; top: 3%; background: #0f161ad9; color: var(--ink); border: 1px solid var(--rule); padding: 9px 12px; }
 .hs-back:hover { border-color: var(--signal); }
 .begin-btn {

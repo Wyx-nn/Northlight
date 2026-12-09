@@ -137,8 +137,9 @@
     const w = Object.fromEntries(LOOPS.map(k => [k, 0]));
     // The Debrief and the ending previews cover the whole page: no ship beds, only their own music.
     const EP = window.VoyageEndingPreview, DB = window.VoyageDebrief;
-    if ((EP && EP.isOpen()) || (DB && DB.isOpen())) {
-      const cue = EP && EP.isOpen() ? ENDING_CUE[EP.view()] : null;
+    const on = o => !!(o && typeof o.isOpen === 'function' && o.isOpen());
+    if (on(EP) || on(DB)) {
+      const cue = on(EP) && typeof EP.view === 'function' ? ENDING_CUE[EP.view()] : null;
       w[cue || 'bgm_reflection'] = 1;
       return w;
     }

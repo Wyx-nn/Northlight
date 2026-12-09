@@ -399,7 +399,7 @@ window.VOYAGE_CONTENT = {
   /* [Schema 5] Photography opportunities of the shared days (before the routes part): { day, route: null }. The
      inventory and the rules are in campaign-state.js; this only declares that the opportunity exists. */
   photos: {
-    photo_d23_morning_watch: { day: 23, route: null }
+    photo_d23_morning_watch: { day: 23, route: null, art: 'assets/images/photography/photo_d23_morning_watch.jpg' }
   },
 
   dialogues: {

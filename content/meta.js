@@ -20,7 +20,25 @@ VoyagePack.meta({
     { id: 'prologue', scene: 'd22_wheelhouse', label: 'Prologue' },
     { id: 'day23', scene: 'd23_brief', label: 'Day 23' }
   ],
-  config: { beginDayMode: 'auto', idleNudgeMs: 20000 },
+  config: { beginDayMode: 'auto', idleNudgeMs: 20000,
+    // [12-08 final polish] Scene objects of the route days (engine.js affordances()). Rects in the 1600 × 1000 stage, the
+    // same as the Day 23 rooms' own hotspots for the same drawn objects (their ids give the outlines in art.js).
+    affordances: {
+      scenes: ['outer_d24_', 'outer_d25_', 'inner_d24_', 'inner_d25_'],
+      exits: { mess: { id: 'mess_door_wheelhouse', rect: [1340, 112, 196, 506], label: 'aff_door_wheelhouse' } },
+      props: {
+        wheelhouse: [
+          { id: 'night_log', rect: [266, 452, 236, 84], label: 'aff_night_log', onClick: [{ journal: 'night_log' }] },
+          { id: 'desk_chart', rect: [0, 690, 230.5, 250], label: 'aff_desk_chart', onClick: [{ map: 'desk_chart' }] },
+          { id: 'radio', rect: [1000, 572, 205, 122], label: 'aff_radio', unavailable: 'aff_na' },
+          { id: 'weather_fax', rect: [995, 695, 120, 90], label: 'aff_weather_fax', unavailable: 'aff_na' }
+        ],
+        vista: [
+          { id: 'hold2_below', rect: [428, 792, 156, 176], label: 'aff_hold2_ladder', unavailable: 'aff_na' },
+          { id: 'hold2_hatch', rect: [650, 756, 300, 138], label: 'aff_hold2_hatch', unavailable: 'aff_na' }
+        ]
+      }
+    } },
   // Crew Morale [v0.8; SPEC §4, §11: one of the three ending dimensions]. One shared value across chapters.
   // PROVISIONAL: the spec sets no range, start value or step size yet (§12 "具体幅度待定"). These numbers only make small
   // changes visible in the prototype; they are not balancing decisions. Players see a bar, never the number.
@@ -156,7 +174,13 @@ VoyagePack.meta({
     ep_c_log: 'Day 28. Alongside at Northlight late, in the long dim light of a northern summer evening. Only a few lights were on at the station. What remained of the cargo was signed for crate by crate, and the losses were written down one by one. The crew went below without much said. The ship is in; the rest of this voyage is still to be accounted for.',
     ep_menu_h: 'Return to the main menu?', ep_menu_saved: 'Your saved voyage stays on this device. You can continue it from the main menu.',
     ep_menu_unsaved: 'This voyage is not saved on this device. From the main menu, a voyage starts again from the beginning.', ep_menu_stay: 'Stay here',
-    ep_art_note: 'Placeholder art: the sea view from the Cormorant’s rail with a sketched station; the final illustration is not made yet.'
+    ep_art_note: 'Placeholder art: the sea view from the Cormorant’s rail with a sketched station; the final illustration is not made yet.',
+    // [12-08 final polish] the ending page's tag (was "Placeholder") and its line under the title
+    ep_tag: 'Ending Preview', ep_disclaimer: 'Illustrative ending — not the outcome of your playthrough.',
+    // [12-08 final polish] scene objects of the route days (config.affordances)
+    aff_door_wheelhouse: 'Door · back up to the wheelhouse', aff_night_log: 'Night watch log · filed in the Journal',
+    aff_desk_chart: 'Chart · open the Map', aff_radio: 'Radio', aff_weather_fax: 'Weather fax',
+    aff_hold2_ladder: 'Ladder · Hold 2', aff_hold2_hatch: 'Hold 2 hatch', aff_na: 'Not available at this stage.'
   }
 }, {
   ui: {
@@ -233,7 +257,11 @@ VoyagePack.meta({
     ep_c_log: '第 28 天。北方夏夜漫长而昏暗的光里，迟迟靠泊 Northlight。研究站只亮着几盏灯。剩下的货物一箱一箱签收，损失也逐项记了下来。船员没说什么，各自回了舱室。船是到了，这一程的其余部分还有待交代。',
     ep_menu_h: '返回主菜单？', ep_menu_saved: '已保存的航程会保留在本设备上，可以在主菜单继续。',
     ep_menu_unsaved: '本次航程没有保存在本设备上。回到主菜单后，航程将从头开始。', ep_menu_stay: '留在这里',
-    ep_art_note: '占位图：沿用从 Cormorant 号船舷看出去的海景，加上一座简笔研究站；正式插画尚未绘制。'
+    ep_art_note: '占位图：沿用从 Cormorant 号船舷看出去的海景，加上一座简笔研究站；正式插画尚未绘制。',
+    ep_tag: '结局预览', ep_disclaimer: '结局设计示例，并非本次航程的实际结果。',
+    aff_door_wheelhouse: '舱门 · 回驾驶台', aff_night_log: '值班记录 · 已归入航海日志',
+    aff_desk_chart: '海图 · 打开航海图', aff_radio: '无线电', aff_weather_fax: '天气传真',
+    aff_hold2_ladder: '梯子 · 2 号货舱', aff_hold2_hatch: '2 号货舱舱口', aff_na: '当前阶段暂不可用。'
   },
   chapters: { prologue: '序章', day23: '第 23 天' }
 });

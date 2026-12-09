@@ -43,7 +43,9 @@ html.ep-open, html.ep-open body { overflow: hidden; }
 .ep-scene-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px max(24px, 6vw) 16px; background: linear-gradient(to top, rgba(10, 22, 26, .86), rgba(10, 22, 26, 0)); }
 .ep-label { margin: 0 0 4px; font: 600 12.5px/1.2 var(--f-mono); letter-spacing: .2em; color: var(--sh-gold, #EAC48A); }
 .ep-scene .ep-title { font-size: clamp(30px, 3vw, 42px); color: #fbf6ea; text-shadow: 0 1px 12px rgba(0, 0, 0, .35); }
-.ep-ph { position: absolute; top: 18px; left: max(20px, env(safe-area-inset-left, 0px)); margin: 0; padding: 3px 9px; border: 1px dashed rgba(245, 240, 229, .6); border-radius: 3px;
+/* [12-08 final polish] under the title: these endings are design examples, not this voyage's result */
+.ep-disclaimer { margin: 6px 0 0; font: 500 14px/1.35 var(--f-body); color: #f1e7d0; text-shadow: 0 1px 8px rgba(0, 0, 0, .45); }
+.ep-ph { position: absolute; top: 18px; left: max(20px, env(safe-area-inset-left, 0px)); margin: 0; padding: 3px 9px; border: 1px solid rgba(234, 196, 138, .7); border-radius: 3px;
   font: 500 11.5px/1.3 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: #f5f0e5; background: rgba(12, 27, 31, .45); }
 /* the light of each ending (art stays the same picture; only its light changes) */
 .ep-ending[data-mood="clear"] .ep-art svg { filter: saturate(1.05) brightness(1.04); }
